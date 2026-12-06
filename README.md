@@ -47,9 +47,9 @@ Repository layout and conventions: [AGENTS.md](/AGENTS.md). Project standards:
 
 ## Assignments: start review here
 
-| Assignment | Defense (read first)                              | Spec                         | ADRs                                                                        | Submitted state |
-| ---------- | ------------------------------------------------- | ---------------------------- | --------------------------------------------------------------------------- | --------------- |
-| Task 1     | [tasks/task1/DEFENSE.md](/tasks/task1/DEFENSE.md) | [spec](/tasks/task1/spec.md) | [0001](/adr/0001-node-typescript-fullstack.md)–[0009](/adr/0009-tooling.md) | tag `task1`     |
+| Assignment | Defense (read first)                              | Spec                         | ADRs                                                                        | Submitted state       |
+| ---------- | ------------------------------------------------- | ---------------------------- | --------------------------------------------------------------------------- | --------------------- |
+| Task 1     | [tasks/task1/DEFENSE.md](/tasks/task1/DEFENSE.md) | [spec](/tasks/task1/spec.md) | [0001](/adr/0001-node-typescript-fullstack.md)–[0009](/adr/0009-tooling.md) | tag `task1-submitted` |
 
 Each assignment folder (`tasks/taskN/`) contains:
 

@@ -24,4 +24,5 @@
 - [ ] The author has written `tasks/taskN/DEFENSE.md`, including the top-3 audit
       with links to fix commits and the trail.
 - [ ] The root `README.md` table links the assignment.
-- [ ] The submitted commit is tagged `taskN` and pushed.
+- [ ] The assignment's `taskN` branch is merged into `master` through a pull request,
+      and the merge commit is tagged `taskN-submitted` and pushed.

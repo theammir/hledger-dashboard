@@ -103,7 +103,14 @@ When the author corrects AI output, leave a trace that the audit can link to:
   Do not add `Co-Authored-By` trailers for AI assistants.
 - Commits referenced from a `DEFENSE.md` audit are immutable: never amend,
   rebase, or force-push them. Fix forward with a new commit.
-- Each submitted assignment is tagged `taskN` on the commit that was handed in.
+- Each assignment is developed on its own branch, `taskN`, created from `master`.
+  Work reaches `master` only through a pull request from that branch, which the
+  author reviews and merges. Agents do not commit to `master`, and do not open or
+  merge pull requests unless asked.
+- Pull requests are merged with a merge commit, not squash or rebase, so the commit
+  hashes cited in `DEFENSE.md` stay valid on `master`.
+- Each submitted assignment is tagged `taskN-submitted` on the merge commit that was
+  handed in. The tag cannot be plain `taskN`: git would confuse it with the branch.
 
 ## ADRs
 
