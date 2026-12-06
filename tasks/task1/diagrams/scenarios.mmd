@@ -1,0 +1,44 @@
+sequenceDiagram
+  autonumber
+  actor A as Author
+  participant R as Git remote
+  participant S as Repo service
+  participant P as Price store
+  participant I as Ingest + rates
+  participant D as Dashboard
+
+  rect rgba(127,127,127,0.08)
+  note over A,D: S1. Push from the local editor
+  A->>R: git push
+  R-->>S: webhook (or next poll)
+  S->>R: fetch, fast-forward
+  S->>P: take pending prices
+  S->>R: commit "prices: …" on top, push
+  S->>I: new revision
+  I->>I: hledger print → postings, probe → daily rates
+  I-->>D: SSE "revision" → widgets re-query
+  end
+
+  rect rgba(127,127,127,0.08)
+  note over A,D: S2. Save in the web editor
+  A->>S: save file (via API)
+  S->>S: hledger check
+  S->>P: take pending prices
+  S->>S: one commit: edit + prices
+  S->>R: push
+  alt remote moved
+    S->>R: fetch, rebase, push again
+    opt conflict
+      S-->>A: 409 with conflict, nothing pushed
+    end
+  end
+  S->>I: new revision
+  I-->>D: SSE "revision"
+  end
+
+  rect rgba(127,127,127,0.08)
+  note over A,D: S3. Daily price fetch
+  P->>P: pricehist, trailing 10 days, skip known
+  P->>I: rebuild rates only
+  I-->>D: SSE "rates"
+  end

@@ -1,0 +1,83 @@
+erDiagram
+  %% Source of truth: journal files in the git repository.
+  %% cache.duckdb (rebuilt on every revision): REVISION .. RATE.
+  %% state.duckdb (persistent): SETTING, WIDGET, PENDING_PRICE.
+
+  REVISION ||--o{ TXN : contains
+  TXN ||--|{ POSTING : has
+  ACCOUNT ||--o{ POSTING : "posted to"
+  ACCOUNT |o--o{ ACCOUNT : "parent of"
+  COMMODITY ||--o{ POSTING : "amount in"
+  COMMODITY ||--o{ PRICE : "base"
+  COMMODITY ||--o{ PRICE : "quote"
+  COMMODITY ||--o{ RATE : "valued"
+  COMMODITY ||--o{ RATE : "in currency (kind=currency)"
+  COMMODITY ||--o{ PENDING_PRICE : "base / quote"
+  SETTING }o--|| COMMODITY : "main_currency"
+
+  REVISION {
+    text sha PK "git commit"
+    timestamp ingested_at
+  }
+  TXN {
+    int id PK
+    text revision FK
+    date date
+    text status "unmarked, pending, cleared"
+    text description
+    text source "file:line"
+  }
+  POSTING {
+    int id PK
+    int txn_id FK
+    text account FK
+    text commodity FK
+    decimal amount
+    text tags
+  }
+  ACCOUNT {
+    text name PK "expenses:food:groceries"
+    text parent FK
+    text type "asset, liability, equity, revenue, expense"
+  }
+  COMMODITY {
+    text symbol PK
+    text kind "currency or asset (journal tag)"
+    int precision
+    text price_source "pricehist source"
+  }
+  PRICE {
+    date date
+    text base FK
+    text quote FK
+    decimal rate
+    text origin "journal or pending"
+  }
+  RATE {
+    date date "one row per day"
+    text commodity FK
+    text currency FK
+    decimal rate "computed by hledger -X"
+  }
+  SETTING {
+    text key PK
+    text value
+  }
+  WIDGET {
+    text id PK
+    text title
+    text query "SQL over cache views"
+    json chart "ECharts option"
+    int x
+    int y
+    int w
+    int h
+    text origin "user or llm"
+  }
+  PENDING_PRICE {
+    date date
+    text base FK
+    text quote FK
+    decimal rate
+    timestamp fetched_at
+  }
