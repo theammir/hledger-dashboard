@@ -31,9 +31,9 @@ save sends `If-Match`. The sync job uses the git and pricehist adapters
 - the global error handler: [ADR 0012](/adr/0012-error-handling.md);
 - the widget format: [ADR 0013](/adr/0013-widget-definition-sql-echarts.md).
 
-**Before stage A code:** a domain spec settles account classification ("invested"),
-the formulas (net worth, savings rate, expense rate), signs, and the column-level
-schema.
+**Domain rules** are in [tasks/task2/domain.md](/tasks/task2/domain.md):
+account roles from an editable config, formulas, signs, time windows, and the
+column-level schema.
 
 **Later:** the LSP relay and editor completion, LLM-generated widgets, custom code
 widgets.

@@ -1,4 +1,4 @@
-> 🤖 Drafted by AI from [tasks/task2/ai/02-scope-answers.md](/tasks/task2/ai/02-scope-answers.md) and [tasks/task2/ai/05-spike-widget-format.md](/tasks/task2/ai/05-spike-widget-format.md); reviewed by the author.
+> 🤖 Drafted by AI from [tasks/task2/ai/02-scope-answers.md](/tasks/task2/ai/02-scope-answers.md) and [tasks/task2/ai/05-spike-widget-format.md](/tasks/task2/ai/05-spike-widget-format.md) and [tasks/task2/ai/06-domain-input.md](/tasks/task2/ai/06-domain-input.md); reviewed by the author.
 
 # 0013. A widget is an SQL query plus an ECharts option, also in the static stage
 
@@ -55,14 +55,17 @@ Chosen: **Option A**. A widget definition is:
 ```
 { title, grid: {x, y, w, h},
   query:  { sql, params },
-  window: "inherit" | { last: "6M" },
+  window: "inherit" | "ytd" | { last: "6M" },
+  windowChoices?: [ "inherit", "1M", "ytd", … ],
   view:   { echarts, seriesFor? },
   interactions?: { drilldown: { param, from, when? } } }
 ```
 
 - The SQL uses DuckDB's own named parameters. The dashboard binds `$from`, `$to`,
   `$interval` and `$currency`; `query.params` adds widget parameters with defaults.
-  `window: {last}` counts back from the end of the selected range.
+  `window: {last}` counts back from the end of the selected range. `windowChoices`
+  adds a selector to the tile, and the choice stays in the browser. The time rules
+  are in [tasks/task2/domain.md](/tasks/task2/domain.md).
 - Query rows fill the ECharts `dataset`, and series pick columns with `encode`. The
   `transform` from ADR 0005 is dropped, because the SQL does it.
 - A drill-down click pushes a value from the clicked row (`from`) into the widget's

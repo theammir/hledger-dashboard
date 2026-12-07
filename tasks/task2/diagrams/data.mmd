@@ -2,7 +2,7 @@ erDiagram
   %% Source of truth: journal files in git (stage A: fixture directory).
   %% Cache (stage A in memory, stage B cache.duckdb): REVISION .. RATE; rebuilt per revision.
   %% State (stage A in memory, stage B state.duckdb): SETTING, WIDGET, PENDING_PRICE, SYNC_RUN.
-  %% Column-level schema and formulas: domain spec (next step).
+  %% Column-level schema and formulas: tasks/task2/domain.md.
 
   REVISION ||--o{ TXN : contains
   TXN ||--|{ POSTING : has
@@ -35,10 +35,11 @@ erDiagram
   ACCOUNT {
     text name PK
     text type "hledger A L E R X C V"
+    list roles "from server/config/accounts.json"
   }
   COMMODITY {
     text symbol PK
-    text kind "currency or asset"
+    text kind "tag kind: currency (default asset)"
   }
   PRICE {
     date date
