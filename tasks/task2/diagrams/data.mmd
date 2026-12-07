@@ -1,0 +1,72 @@
+erDiagram
+  %% Source of truth: journal files in git (stage A: fixture directory).
+  %% Cache (stage A in memory, stage B cache.duckdb): REVISION .. RATE; rebuilt per revision.
+  %% State (stage A in memory, stage B state.duckdb): SETTING, WIDGET, PENDING_PRICE, SYNC_RUN.
+  %% Column-level schema and formulas: domain spec (next step).
+
+  REVISION ||--o{ TXN : contains
+  TXN ||--|{ POSTING : has
+  ACCOUNT ||--o{ POSTING : "posted to"
+  ACCOUNT |o--o{ ACCOUNT : "parent of"
+  COMMODITY ||--o{ POSTING : "amount in"
+  COMMODITY ||--o{ PRICE : "base / quote"
+  COMMODITY ||--o{ RATE : "valued / in currency"
+  COMMODITY ||--o{ PENDING_PRICE : "base / quote"
+  SETTING }o--|| COMMODITY : "main_currency (kind=currency)"
+  SYNC_RUN }o--o| REVISION : "ingested"
+
+  REVISION {
+    text sha PK "idempotency key of ingest"
+    timestamp ingested_at
+  }
+  TXN {
+    int id PK
+    date date
+    text status "unmarked, pending (!), cleared (*)"
+    text source "file:line"
+  }
+  POSTING {
+    int id PK
+    int txn_id FK
+    text account FK
+    text commodity FK
+    decimal amount
+  }
+  ACCOUNT {
+    text name PK
+    text type "hledger A L E R X C V"
+  }
+  COMMODITY {
+    text symbol PK
+    text kind "currency or asset"
+  }
+  PRICE {
+    date date
+    decimal rate
+  }
+  RATE {
+    date date
+    decimal rate "from hledger -X probe"
+  }
+  SETTING {
+    text key PK
+    json value
+    int version "optimistic lock"
+  }
+  WIDGET {
+    text id PK
+    json definition "query, window, view, interactions (ADR 0013)"
+    json grid
+    int version "optimistic lock"
+  }
+  PENDING_PRICE {
+    date date
+    decimal rate
+    timestamp fetched_at
+  }
+  SYNC_RUN {
+    uuid process_id PK
+    json caused_by "absorbed trigger ids"
+    text outcome "ok, skipped, failed"
+    text error_code
+  }

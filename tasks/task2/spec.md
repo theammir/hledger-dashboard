@@ -1,0 +1,116 @@
+> 🤖 Drafted by AI from [tasks/task2/ai/01-task2-input.md](/tasks/task2/ai/01-task2-input.md), [tasks/task2/ai/02-scope-answers.md](/tasks/task2/ai/02-scope-answers.md) and [tasks/task2/ai/03-sync-and-architecture-answers.md](/tasks/task2/ai/03-sync-and-architecture-answers.md); reviewed by the author.
+
+# Task 2: Specification
+
+## Intent
+
+Turn the task 1 architecture into a working prototype of every basic use case, in the
+API and in the web app. It is built first on a fixed test journal, then on the real
+persistent stores. Every business process must be traceable in the logs by one id. The
+layers must let the second stage replace storage and subprocess code without touching
+routes or business rules.
+
+## Scope
+
+**Stage A (static data).** A test journal in `server/fixtures/journal/`, split into
+several files with `include`. At startup, hledger output for it is loaded into an
+in-memory DuckDB. Every use case below works end to end. Widget and settings state is
+kept in memory. Journal saves go to a temporary copy of the fixtures. Sync and price
+fetching are stubs that return fixed results.
+
+**Stage B (real DB).** A persistent `cache.duckdb` and `state.duckdb` with schema
+migrations. Ingest is keyed by revision, and the new cache is switched in with one
+transaction. Widget and settings writes are validated and carry row versions. A web
+save sends `If-Match`. The sync job uses the git and pricehist adapters
+([ADR 0014](/adr/0014-single-flight-sync-job.md)).
+
+**Cross-cutting decisions:**
+
+- layers and DI: [ADR 0010](/adr/0010-layers-and-dependency-injection.md);
+- logging by business process id: [ADR 0011](/adr/0011-logging-and-process-tracing.md);
+- the global error handler: [ADR 0012](/adr/0012-error-handling.md);
+- the widget format: [ADR 0013](/adr/0013-widget-definition-sql-echarts.md).
+
+**Before stage A code:** a domain spec settles account classification ("invested"),
+the formulas (net worth, savings rate, expense rate), signs, and the column-level
+schema.
+
+**Later:** the LSP relay and editor completion, LLM-generated widgets, custom code
+widgets.
+
+## Components / modules
+
+![Components](/tasks/task2/diagrams/components.svg)
+
+- **`server/src/` layers:**
+  - `http/`: routes, validation, process context, `onError`.
+  - `app/`: one function per use case.
+  - `domain/`: pure types, rules and errors.
+  - `ports/`: interfaces.
+  - `adapters/`: hledger, DuckDB, git, pricehist, plus in-memory versions.
+  - `jobs/`: the sync runner and the price timer.
+  - `main.ts`: the only place that wires the adapters.
+  - `domain/` and `app/` never import from `adapters/` or `http/`.
+- **The Repo adapter** runs all git operations one at a time
+  ([ADR 0007](/adr/0007-git-sync-single-writer.md)).
+- **`web/`:**
+  - a dashboard of preset widget definitions;
+  - a generic widget runtime: SQL rows fill an ECharts `dataset`;
+  - a journal editor;
+  - an `api` wrapper that sends `X-Process-Id` and turns errors into `ApiError`.
+
+**Preset widgets:**
+
+- journal stats: transaction count, `!` count, first and last date;
+- net-worth timeline: net worth, invested, and liabilities in red;
+- big numbers with a sparkline: net worth, invested, savings rate;
+- a cash-flow histogram: spending, investments and unspent per period, plus an
+  expense-rate line;
+- a spending pie with drill-down and back;
+- an exchange-rate explorer with its own zoom.
+
+## Data
+
+![Data model](/tasks/task2/diagrams/data.svg)
+
+The journals are the source of truth. The cache (`REVISION`…`RATE`) is derived and
+rebuilt per revision; widgets query only its read-only views. State (`SETTING`,
+`WIDGET`, `PENDING_PRICE`, `SYNC_RUN`) is the app's own data. It lives in memory in
+stage A and persists in stage B, where writes carry a `version` for optimistic locking.
+
+## Key scenarios
+
+![Scenarios](/tasks/task2/diagrams/scenarios.svg)
+
+Each row runs as one business process with its own `processId`.
+
+| #   | Trigger                               | Data flow                                                                                         | Result                                                 |
+| --- | ------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| UC1 | Open dashboard, change range          | Widgets listed. Each widget's SQL runs with `:from :to :interval :currency` and its own `window`. | Tiles render; a failing query breaks only its own tile |
+| UC2 | Click a pie slice, or back            | The widget's `:prefix` is pushed or popped, and the query runs again                              | Deeper or shallower breakdown                          |
+| UC3 | Switch main currency                  | Rejected unless `kind = currency`. Stage B builds missing rates.                                  | Widgets re-query in the new currency                   |
+| UC4 | Create, edit, move or delete a widget | zod schema, then a dry run of the SQL (`LIMIT 0`), then stored with a version check               | Saved, or 422 for bad SQL / 409 for a stale version    |
+| UC5 | Save a journal file                   | `If-Match` checked, then `hledger check`, commit (stage B: push), ingest, SSE                     | 200 and new revision, 422 with the line, or 409        |
+| UC6 | Webhook, poll, Sync now               | Single-flight run: fetch, commit prices, push; ingest the HEAD unless `REVISION` already has it   | SSE `revision`; `SYNC_RUN` recorded                    |
+| UC7 | Timer, Refresh prices                 | Prices fetched (a stub in stage A) into `PENDING_PRICE`, then the rates rebuilt                   | SSE `rates`                                            |
+
+## Acceptance criteria
+
+- [ ] AC1: Stage A: the server starts on the fixture journal, and every preset widget's
+      SQL returns rows (`server/test/widgets.test.ts`).
+- [ ] AC2: UC1–UC7 have routes in the typed client, each covered by an `app.request()`
+      test, and are reachable in the web app.
+- [ ] AC3: The layer rule is checked automatically. A forbidden import fails `pnpm verify`.
+- [ ] AC4: For one UC5 request with `X-Process-Id`, the test captures the logs. Every
+      line, including those from ingest, carries that id. The response echoes it.
+- [ ] AC5: Each `AppError` maps to its status and a `problem+json` body with `code` and
+      `processId`. An unknown error gives a 500 without a stack in the body (test).
+      `rg -n 'try \{' server/src` lists only adapters and `jobs/`.
+- [ ] AC6: Stage B: widgets and settings survive a restart. A repeated sync for an
+      ingested HEAD is a no-op. Three triggers during a run cause exactly one more run.
+      A stale version or a stale `If-Match` returns 409 (tests).
+- [ ] AC7: Stage B: on the fixture journal, the net-worth preset's SQL matches
+      `hledger bal --value=end,<CUR>` (parity test).
+- [ ] AC8: ADRs [0010](/adr/0010-layers-and-dependency-injection.md)–[0014](/adr/0014-single-flight-sync-job.md)
+      exist; the diagrams exist as `.mmd` and `.svg` in [tasks/task2/diagrams/](/tasks/task2/diagrams/).
+- [ ] AC9: `pnpm verify` passes.

@@ -1,0 +1,11 @@
+# Task 2: AI trace index
+
+Each file covers one topic. **🧑 Human** blocks are the author's words verbatim;
+**🤖 AI** blocks are generated. Files 01–03 hold the author's input saved by hand
+before the spec was drafted; the exported chat turns are added at the end of the task.
+
+| File | Turns | Summary |
+| --- | --- | --- |
+| [01-task2-input.md](/tasks/task2/ai/01-task2-input.md) | 1 | **Author's input:** assignment text for task 2 (static-data prototype, layers, logging by process id, DI, global error handler) |
+| [02-scope-answers.md](/tasks/task2/ai/02-scope-answers.md) | 2–3 | **Author's answers:** two stages in one task (test journal, then real DB); the preset widget list; widgets must allow new aggregations and custom visuals |
+| [03-sync-and-architecture-answers.md](/tasks/task2/ai/03-sync-and-architecture-answers.md) | 4–6 | Author's question on sync idempotency; approval of the revision-keyed single-flight sync and of the layers, DI, logging and error design |
