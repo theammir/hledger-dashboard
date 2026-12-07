@@ -41,9 +41,10 @@ with the role and pattern named. An account that matches no role is still
 ingested and shown in account breakdowns, but no formula counts it (for example
 `Equity:*`).
 
-The alternative was tags on `account` directives in the journals. It was rejected
-for now because the author's journals do not declare most accounts, and the
-regular expressions cover undeclared accounts too.
+The alternative is tags on `account` directives in the journals. It is not used in
+this task, because the author's journals do not declare most accounts and the
+regular expressions cover undeclared accounts too. The author wants to explore it
+later ([tasks/task2/ai/06-domain-input.md](/tasks/task2/ai/06-domain-input.md)).
 
 ## Commodities
 
