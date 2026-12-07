@@ -24,11 +24,13 @@ standards/              spec format, ADR rules + template, Definition of Done, l
 tasks/taskN/
   DEFENSE.md            1 page, written by the author after the work is done — agents never write it
   spec.md               ≤1 page, drafted by the agent from the author's input (standards/spec-format.md)
+  domain.md             optional: domain rules, formulas and schema that do not fit the spec's page
   ai/                   prompt trace, verbatim and redacted (excluded from the formatter)
     README.md           index: file → turns → one-line summary
     NN-<topic>.md       one topic per file: a range of chat turns exported with
                         .agents/skills/ai-trace, never overlapping another file;
                         or a hand-written feedback note / extra spec
+    NN-<topic>/         optional: images referenced from NN-<topic>.md (e.g. spike screenshots)
   diagrams/             Mermaid source (.mmd) next to the rendered .svg
 .agents/skills/         project skills (ai-trace: export jcode chats to ai/)
 flake.nix, lefthook.yml, biome.jsonc, pnpm-workspace.yaml   tooling (ADR 0009)
