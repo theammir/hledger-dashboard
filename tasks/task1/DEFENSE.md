@@ -69,13 +69,13 @@ ADR: [0006 DuckDB як кеш, оцінка через hledger](/adr/0006-duckdb
 
 ## Перевірка (на реально запущеній системі): make \<ціль> → результат; версія /version: <sha>.
 
-| Команда | Результат |
+| Команда                                                                     | Результат                                                                                                     |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `pnpm install --frozen-lockfile` | ок; встановлює git-хуки ([lefthook.yml](/lefthook.yml)) |
-| `pnpm verify` | exit 0: Biome — 41 файл без зауважень; `svelte-check` — 0 помилок; smoke-тест 1/1 pass; збірка web 16 KB gzip |
-| `pnpm build && node server/dist/main.js` + `curl localhost:8787/api/health` | `{"ok":true,"hledger":"1.52.4"}`, HTTP 200 |
-| те саме з `HLEDGER_BIN=/nonexistent` | `{"ok":false,"error":"…ENOENT"}`, HTTP 503 |
-| `git commit` / `git push` | pre-commit: Biome на staged-файлах; pre-push: check, typecheck, smoke, build — пройшли на пуші `83e2ab4` |
+| `pnpm install --frozen-lockfile`                                            | ок; встановлює git-хуки ([lefthook.yml](/lefthook.yml))                                                       |
+| `pnpm verify`                                                               | exit 0: Biome — 41 файл без зауважень; `svelte-check` — 0 помилок; smoke-тест 1/1 pass; збірка web 16 KB gzip |
+| `pnpm build && node server/dist/main.js` + `curl localhost:8787/api/health` | `{"ok":true,"hledger":"1.52.4"}`, HTTP 200                                                                    |
+| те саме з `HLEDGER_BIN=/nonexistent`                                        | `{"ok":false,"error":"…ENOENT"}`, HTTP 503                                                                    |
+| `git commit` / `git push`                                                   | pre-commit: Biome на staged-файлах; pre-push: check, typecheck, smoke, build — пройшли на пуші `83e2ab4`      |
 
 Smoke-тест: [server/test/smoke.test.ts](/server/test/smoke.test.ts); перелік
 перевірок: [standards/checks.md](/standards/checks.md).
