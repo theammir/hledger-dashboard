@@ -2,7 +2,7 @@
 
 # 0012. Typed application errors and one global error handler
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-07
 - Assignment: task2
 

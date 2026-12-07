@@ -2,7 +2,7 @@
 
 # 0013. A widget is an SQL query plus an ECharts option, also in the static stage
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-07
 - Assignment: task2
 

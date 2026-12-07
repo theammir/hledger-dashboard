@@ -2,7 +2,7 @@
 
 # 0010. Server layers, and dependencies wired by hand in one place
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-07
 - Assignment: task2
 

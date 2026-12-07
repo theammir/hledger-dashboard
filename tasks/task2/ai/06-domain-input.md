@@ -12,3 +12,9 @@ Okay, for the domain spec: this project is for my personal finance tracking, so 
 Reply to the agent's draft of [tasks/task2/domain.md](/tasks/task2/domain.md) and its open assumptions (taxes in spending, roles in the repo or in journal tags, rate indexing, layout entry):
 
 Tags on account declarations is something to explore later. Commit the draft, yes.
+
+## 🧑 Human (author), 2026-12-07 03:31 UTC
+
+Reply to the agent's open assumptions (taxes in spending, indexing several commodities in the rate explorer, `domain.md` in the AGENTS.md layout) and the proposed ADRs 0010–0014:
+
+I am fine with your assumptions. Let's accept the ADRs

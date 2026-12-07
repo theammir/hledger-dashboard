@@ -2,7 +2,7 @@
 
 # 0014. Sync as a single-flight job that converges on the remote HEAD
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-07
 - Assignment: task2
 

@@ -2,7 +2,7 @@
 
 # 0011. Structured logs with a business process id carried in `AsyncLocalStorage`
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-07
 - Assignment: task2
 
