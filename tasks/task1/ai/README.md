@@ -11,3 +11,6 @@ blocks are generated. Personal and machine-specific details are marked `[redacte
 | [03-stack-answers.md](/tasks/task1/ai/03-stack-answers.md) | 11 | Author's answers (LSP, Node, editor, charts, DuckDB, write paths, prices, lefthook); the agent's follow-up findings |
 | [04-sync-and-prices-answers.md](/tasks/task1/ai/04-sync-and-prices-answers.md) | 12–13 | Author's decisions (single user, price commits on top of edits); the agent builds tooling, standards, ADRs, spec |
 | [05-trace-feedback.md](/tasks/task1/ai/05-trace-feedback.md) | 14–15 | **Author's feedback** on the trace (overlapping files, wrong image attribution, missing redaction) and approval of the ADRs; the agent splits exports by turn, adds redaction with a cheap-model review pass, commits |
+| [06-branch-workflow.md](/tasks/task1/ai/06-branch-workflow.md) | 16–18, 21–23, 25 | **Author's correction:** work belongs on a branch, not `master`; `master` reset, `task1` branch, branch-per-assignment rule; one commit per iteration for brainstorming tasks |
+| [07-android-question.md](/tasks/task1/ai/07-android-question.md) | 19 | Side question: how the stack would adapt to an Android app (wrapped web app vs native client) |
+| [08-defense.md](/tasks/task1/ai/08-defense.md) | 20, 24 | Candidates for the DEFENSE top-3; the agent adds links and verification results to the author's draft |
