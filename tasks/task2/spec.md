@@ -1,4 +1,4 @@
-> 🤖 Drafted by AI from [tasks/task2/ai/01-task2-input.md](/tasks/task2/ai/01-task2-input.md), [tasks/task2/ai/02-scope-answers.md](/tasks/task2/ai/02-scope-answers.md) and [tasks/task2/ai/03-sync-and-architecture-answers.md](/tasks/task2/ai/03-sync-and-architecture-answers.md); reviewed by the author.
+> 🤖 Drafted by AI from [tasks/task2/ai/01-task2-input.md](/tasks/task2/ai/01-task2-input.md), [tasks/task2/ai/02-scope-answers.md](/tasks/task2/ai/02-scope-answers.md), [tasks/task2/ai/03-sync-and-architecture-answers.md](/tasks/task2/ai/03-sync-and-architecture-answers.md) and [tasks/task2/ai/04-feedback-uuidv7-and-widgets.md](/tasks/task2/ai/04-feedback-uuidv7-and-widgets.md); reviewed by the author.
 
 # Task 2: Specification
 
@@ -82,7 +82,8 @@ stage A and persists in stage B, where writes carry a `version` for optimistic l
 
 ![Scenarios](/tasks/task2/diagrams/scenarios.svg)
 
-Each row runs as one business process with its own `processId`.
+Each row runs as one business process with its own `processId`, a UUIDv7
+([ADR 0011](/adr/0011-logging-and-process-tracing.md)).
 
 | #   | Trigger                               | Data flow                                                                                         | Result                                                 |
 | --- | ------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |

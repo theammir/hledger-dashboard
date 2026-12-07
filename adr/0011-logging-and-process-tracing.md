@@ -1,4 +1,4 @@
-> 🤖 Drafted by AI from [tasks/task2/ai/01-task2-input.md](/tasks/task2/ai/01-task2-input.md) and [tasks/task2/ai/03-sync-and-architecture-answers.md](/tasks/task2/ai/03-sync-and-architecture-answers.md); reviewed by the author.
+> 🤖 Drafted by AI from [tasks/task2/ai/01-task2-input.md](/tasks/task2/ai/01-task2-input.md), [tasks/task2/ai/03-sync-and-architecture-answers.md](/tasks/task2/ai/03-sync-and-architecture-answers.md) and [tasks/task2/ai/04-feedback-uuidv7-and-widgets.md](/tasks/task2/ai/04-feedback-uuidv7-and-widgets.md); reviewed by the author.
 
 # 0011. Structured logs with a business process id carried in `AsyncLocalStorage`
 
@@ -55,8 +55,10 @@ middleware, the sync job runner and the price timer are the only callers. pino's
 
 Chosen: **Option A**.
 
-- The id is a random UUID. An HTTP request reuses an incoming `X-Process-Id` header
-  if it is a valid UUID, and every response echoes it.
+- The id is a UUIDv7 (`crypto.randomUUIDv7()` on the server, a small helper in the
+  web client). Its leading timestamp makes ids sort roughly by start time and tells
+  when a process began without a log lookup. An HTTP request reuses an incoming
+  `X-Process-Id` header if it is a valid UUIDv7, and every response echoes it.
 - The web client creates one id per user action, so the save, the push, the
   ingest and the SSE notification of one edit share it.
 - A sync run that absorbed several triggers logs their ids as `causedBy`
