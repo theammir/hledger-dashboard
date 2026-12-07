@@ -1,0 +1,9 @@
+{
+  "//": "Copy to redact.local.json (gitignored) and list names that must not appear in exported traces. Keys are matched case-insensitively on word boundaries; values are the label shown as [redacted: <label>].",
+  "terms": {
+    "my-work-github-handle": "work GitHub account",
+    "acme-corp": "employer",
+    "my-laptop-hostname": "hostname"
+  },
+  "allowEmails": []
+}

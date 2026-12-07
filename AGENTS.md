@@ -15,19 +15,23 @@ current `tasks/taskN/spec.md` asks for.
 ## Layout
 
 ```
-README.md               project overview + index table: assignment → DEFENSE, spec, tag
+README.md               project idea, dev setup, index table: assignment → DEFENSE, spec, ADRs, tag
 AGENTS.md               this file
-src/, test/             the code (shared across all assignments)
+server/                 backend: Node + Hono (src/, test/)
+web/                    frontend: Svelte SPA built with Vite
 adr/NNNN-<slug>.md      architecture decisions, numbered across the whole project (MADR)
+standards/              spec format, ADR rules + template, Definition of Done, list of checks
 tasks/taskN/
   DEFENSE.md            1 page, written by the author after the work is done — agents never write it
-  spec.md               ≤1 page, drafted by the agent from the author's input: intent, entities/steps, acceptance criteria
-  ai/                   prompt trace, verbatim
-    README.md           index: file → one-line summary
-    NN-<topic>.md       prompts, clarifying Q&A, feedback, extra specs
-    NN-chat-<topic>.md  exported chats (see .agents/skills/ai-trace)
-  diagrams/             declarative source (.mmd/.puml) next to the rendered .svg/.png
+  spec.md               ≤1 page, drafted by the agent from the author's input (standards/spec-format.md)
+  ai/                   prompt trace, verbatim and redacted (excluded from the formatter)
+    README.md           index: file → turns → one-line summary
+    NN-<topic>.md       one topic per file: a range of chat turns exported with
+                        .agents/skills/ai-trace, never overlapping another file;
+                        or a hand-written feedback note / extra spec
+  diagrams/             Mermaid source (.mmd) next to the rendered .svg
 .agents/skills/         project skills (ai-trace: export jcode chats to ai/)
+flake.nix, lefthook.yml, biome.jsonc, pnpm-workspace.yaml   tooling (ADR 0009)
 ```
 
 ## Authorship boundaries
@@ -50,6 +54,20 @@ AI's. Keep that boundary visible:
   improved version, labelled.
 - Answers the author gave to an agent's clarifying questions go into `tasks/taskN/ai/` too.
 
+## Private information in committed files
+
+The repository is public. Nothing that the reader could not already see may be
+committed: personal names other than the author's public GitHub handle, work or
+client accounts and projects, hostnames, local usernames and absolute paths,
+installed software and machine configuration, tokens, private emails.
+
+- Exported traces are redacted by the exporter. Names only the author knows to be
+  private go in `.agents/skills/ai-trace/redact.local.json` (gitignored). Each
+  export then gets a first-pass review by a cheap model, and the main agent
+  decides what to redact (see the ai-trace skill).
+- Agents also check every other file they write (docs, comments, test fixtures) for
+  the same kinds of detail before staging it.
+
 ## Paths in documents
 
 Every path written in a document or comment is relative to the repository
@@ -63,10 +81,12 @@ targets use a leading slash so GitHub resolves them from the root:
 When the author corrects AI output, leave a trace that the audit can link to:
 
 - Small, local correction — a comment block at the place of the fix:
+
   ```js
   // FEEDBACK(task1): AI read the whole file into memory; spec requires streaming.
   // Author's correction; see tasks/task1/ai/03-feedback-streaming.md
   ```
+
   Use exactly the `FEEDBACK(taskN):` prefix so `rg 'FEEDBACK\(task1\)'` finds all of them.
 - Larger correction or an additional spec written to steer the AI — a file
   `tasks/taskN/ai/NN-feedback-<topic>.md` or `NN-spec-<topic>.md`.
@@ -83,17 +103,26 @@ When the author corrects AI output, leave a trace that the audit can link to:
   Do not add `Co-Authored-By` trailers for AI assistants.
 - Commits referenced from a `DEFENSE.md` audit are immutable: never amend,
   rebase, or force-push them. Fix forward with a new commit.
-- Each submitted assignment is tagged `taskN` on the commit that was handed in.
+- Each assignment is developed on its own branch, `taskN`, created from `master`.
+  Work reaches `master` only through a pull request from that branch, which the
+  author reviews and merges. Agents do not commit to `master`, and do not open or
+  merge pull requests unless asked.
+- Pull requests are merged with a merge commit, not squash or rebase, so the commit
+  hashes cited in `DEFENSE.md` stay valid on `master`.
+- Each submitted assignment is tagged `taskN-submitted` on the merge commit that was
+  handed in. The tag cannot be plain `taskN`: git would confuse it with the branch.
 
 ## ADRs
 
-`adr/NNNN-<slug>.md`, copied from `adr/0000-template.md` (MADR). Required
-sections: Status, Context, Decision Drivers, Considered Options (each with pros
-and cons), Decision, Consequences. An option without pros/cons, or an ADR
-without consequences, is incomplete. Superseded ADRs stay in place with
-`Status: Superseded by NNNN`.
+Rules and template: [standards/adr.md](/standards/adr.md). Agents draft ADRs as
+`proposed`; only the author moves them to `accepted`.
 
 ## Code
 
-- Node.js (see `package.json` for the version and scripts once it exists).
-- Run tests before saying something works.
+- Enter the dev shell first (`nix develop` or direnv). It provides node, pnpm,
+  hledger, pricehist and lefthook.
+- `pnpm verify` before saying something works; the full list of checks is in
+  [standards/checks.md](/standards/checks.md).
+- `server/` runs TypeScript directly through Node's type stripping: relative imports
+  end in `.ts`, and only erasable syntax is allowed (no `enum`, no parameter properties).
+- Definition of Done: [standards/definition-of-done.md](/standards/definition-of-done.md).

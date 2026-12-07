@@ -1,0 +1,54 @@
+flowchart LR
+  subgraph Browser["web/ (Svelte SPA)"]
+    Dash["Dashboard<br/>grid of widgets, date range,<br/>main currency"]
+    Widget["Widget runtime<br/>(ECharts, lazy)"]
+    Editor["Journal editor<br/>(CodeMirror 6 + vim)"]
+    Dash --> Widget
+  end
+
+  subgraph Server["server/ (Node + Hono)"]
+    API["HTTP API<br/>(typed routes)"]
+    Events["Live updates<br/>(SSE)"]
+    LspRelay["LSP relay<br/>(WebSocket ↔ stdio)"]
+    Repo["Repo service<br/>single writer: fetch,<br/>commit, push, rebase"]
+    Ingest["Ingest<br/>journal → cache"]
+    Rates["Rate builder<br/>hledger probe → daily rates"]
+    Prices["Price fetcher<br/>(daily job)"]
+    Query["Query service<br/>widget SQL + date range"]
+    Cache[("cache.duckdb<br/>derived, rebuildable")]
+    State[("state.duckdb<br/>widgets, settings,<br/>pending prices")]
+  end
+
+  subgraph Tools["Subprocesses"]
+    HL["hledger"]
+    PH["pricehist"]
+    LSP["hledger-lsp"]
+    Git["git working copy"]
+  end
+
+  Remote[("Git remote<br/>(GitHub / Forgejo)")]
+  Local["Author's local editor"]
+
+  Widget -->|queries| API
+  Dash -->|subscribe| Events
+  Editor -->|save| API
+  Editor <-->|LSP| LspRelay
+  LspRelay <--> LSP
+
+  API --> Query --> Cache
+  API --> State
+  API -->|save| Repo
+  Remote -->|push webhook / poll| Repo
+  Repo <--> Git <-->|fetch / push| Remote
+  Local -->|push| Remote
+
+  Repo -->|new revision| Ingest
+  Ingest --> HL
+  Ingest --> Cache
+  Ingest --> Rates --> HL
+  Rates --> Cache
+  Prices --> PH
+  Prices --> State
+  Prices -->|pending changed| Rates
+  Repo -->|commit pending prices| State
+  Ingest -->|revision ready| Events
