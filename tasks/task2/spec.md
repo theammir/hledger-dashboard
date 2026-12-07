@@ -87,8 +87,8 @@ Each row runs as one business process with its own `processId`, a UUIDv7
 
 | #   | Trigger                               | Data flow                                                                                         | Result                                                 |
 | --- | ------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| UC1 | Open dashboard, change range          | Widgets listed. Each widget's SQL runs with `:from :to :interval :currency` and its own `window`. | Tiles render; a failing query breaks only its own tile |
-| UC2 | Click a pie slice, or back            | The widget's `:prefix` is pushed or popped, and the query runs again                              | Deeper or shallower breakdown                          |
+| UC1 | Open dashboard, change range          | Widgets listed. Each widget's SQL runs with `$from $to $interval $currency` and its own `window`. | Tiles render; a failing query breaks only its own tile |
+| UC2 | Click a pie slice, or back            | The widget's `$prefix` is pushed or popped, and the query runs again                              | Deeper or shallower breakdown                          |
 | UC3 | Switch main currency                  | Rejected unless `kind = currency`. Stage B builds missing rates.                                  | Widgets re-query in the new currency                   |
 | UC4 | Create, edit, move or delete a widget | zod schema, then a dry run of the SQL (`LIMIT 0`), then stored with a version check               | Saved, or 422 for bad SQL / 409 for a stale version    |
 | UC5 | Save a journal file                   | `If-Match` checked, then `hledger check`, commit (stage B: push), ingest, SSE                     | 200 and new revision, 422 with the line, or 409        |

@@ -13,3 +13,9 @@ Let's use UUIDv7 for process ids? For widgets, the design is fine, but i don't k
 Reply to the agent's question whether to commit the draft first and apply UUIDv7 as a separate commit:
 
 yes, document the spec and then make a separate commit for the amendment
+
+## 🧑 Human (author), 2026-12-07 03:03 UTC
+
+Reply to the agent's offer of a throwaway widget-format spike:
+
+ok, run the test

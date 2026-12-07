@@ -1,4 +1,4 @@
-> 🤖 Drafted by AI from [tasks/task2/ai/02-scope-answers.md](/tasks/task2/ai/02-scope-answers.md); reviewed by the author.
+> 🤖 Drafted by AI from [tasks/task2/ai/02-scope-answers.md](/tasks/task2/ai/02-scope-answers.md) and [tasks/task2/ai/05-spike-widget-format.md](/tasks/task2/ai/05-spike-widget-format.md); reviewed by the author.
 
 # 0013. A widget is an SQL query plus an ECharts option, also in the static stage
 
@@ -56,16 +56,37 @@ Chosen: **Option A**. A widget definition is:
 { title, grid: {x, y, w, h},
   query:  { sql, params },
   window: "inherit" | { last: "6M" },
-  view:   { echarts, encode },
-  interactions?: { drilldown: { param, from } } }
+  view:   { echarts, seriesFor? },
+  interactions?: { drilldown: { param, from, when? } } }
 ```
 
-- The dashboard binds `:from`, `:to`, `:interval` and `:currency`. `window: {last}`
-  counts back from the end of the selected range.
-- Query rows fill the ECharts `dataset`. The `transform` from ADR 0005 is dropped,
-  because the SQL does it.
-- A drill-down click pushes a value into the widget's own parameter (for example
-  `:prefix`), and the back button pops it.
+- The SQL uses DuckDB's own named parameters. The dashboard binds `$from`, `$to`,
+  `$interval` and `$currency`; `query.params` adds widget parameters with defaults.
+  `window: {last}` counts back from the end of the selected range.
+- Query rows fill the ECharts `dataset`, and series pick columns with `encode`. The
+  `transform` from ADR 0005 is dropped, because the SQL does it.
+- A drill-down click pushes a value from the clicked row (`from`) into the widget's
+  own parameter (for example `$prefix`), if the row's `when` column is true. The
+  back button pops it.
+
+The widget runtime in `web/` adds four things that plain ECharts JSON cannot express.
+The spike in [tasks/task2/ai/05-spike-widget-format.md](/tasks/task2/ai/05-spike-widget-format.md)
+needed each of them:
+
+- **Named formatters.** Options that ECharts accepts only as functions (for example
+  `tooltip.valueFormatter`) take the strings `"$fmt:money"`, `"$fmt:compact"` or
+  `"$fmt:percent"`, which the runtime replaces with functions.
+- **Value templates.** Any string may contain `{{last.<column>}}`,
+  `{{first.<column>}}` or `{{params.<name>}}`, optionally with `|money`,
+  `|compact` or `|percent`. Big numbers, the journal stats tile and the starting
+  zoom of the rate explorer use them.
+- **`seriesFor: {column, template}`.** One series per distinct value of a column,
+  for long-format rows whose set of values is not known in advance (rates per
+  commodity).
+- **Shape adapters.** Series types that do not read `dataset` get the rows
+  converted: `sankey` and `graph` from `encode: {source, target, value}` into
+  nodes and links. `sunburst` and `treemap` get a tree built from account paths
+  in the same way.
 - The built-in widgets are preset definitions, not special components.
 - In stage A, hledger output for the test journal is loaded at startup into an
   in-memory DuckDB with the same schema that stage B persists.
@@ -82,6 +103,10 @@ the widget format and the stage A store.
   `hledger bal --value` on the test journal.
 - Negative: the read-only schema becomes a public interface. Changing it breaks
   saved widgets, so it needs versioned views.
-- Negative: ECharts formatter functions are not JSON; only string templates are
-  allowed.
+- Negative: ECharts formatter functions are not JSON. Only string templates and
+  the named formatters are allowed, so a new kind of formatting needs a runtime
+  change.
+- Negative: the four runtime additions are our own dialect. The LLM prompt must
+  describe them, together with rules the spike found the hard way: time series use
+  `xAxis.type: "time"`, and a category axis with long-format rows misaligns series.
 - Follow-up: a fully custom widget (a JS module in a sandboxed iframe) is left for later.
