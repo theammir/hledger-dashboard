@@ -105,6 +105,24 @@ test("columns read by select and drill-down must be in the dry-run result", asyn
   assert.deepEqual(error.errors, [{ path: "query.sql", message: 'no column "end" in the result' }]);
 });
 
+test("a repeated widget's column must be in the dry-run result (ADR 0018)", async () => {
+  const definition = {
+    title: "{{repeat}}",
+    query: { sql: "SELECT 'USD' AS commodity, 1 AS rate" },
+    view: { echarts: {}, repeat: { column: "symbol" } },
+  };
+  const error = await createWidget(deps, { definition, grid }).catch((e: unknown) => e);
+  assert.ok(error instanceof ValidationError);
+  assert.deepEqual(error.errors, [
+    { path: "query.sql", message: 'no column "symbol" in the result' },
+  ]);
+  const saved = await createWidget(deps, {
+    definition: { ...definition, view: { echarts: {}, repeat: { column: "commodity" } } },
+    grid: { ...grid, hidden: ["EUR"] },
+  });
+  assert.deepEqual(saved.grid.hidden, ["EUR"]);
+});
+
 test("followed values must be declared; a widget cannot set and follow one variable", async () => {
   const issues = async (definition: Record<string, unknown>) => {
     const error = await createWidget(deps, {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildOption } from "./build-option.ts";
+import { buildOption, fillTemplates } from "./build-option.ts";
 
 const ctx = (rows: Array<Record<string, unknown>>) => ({
   rows,
@@ -152,4 +152,10 @@ test("the selected row is shaded on the x axis of the first series", () => {
     [{ xAxis: "2025-02-01" }, { xAxis: "2025-02-01" }],
   ]);
   assert.equal(option.series[1]?.markArea, undefined);
+});
+
+test("{{repeat}} is the copy's value, and templates read the copy's rows", () => {
+  const context = { ...ctx([{ currency: "UAH", rate: 41 }]), repeat: "USD" };
+  assert.equal(fillTemplates("{{repeat}} in {{last.currency}}", context), "USD in UAH");
+  assert.equal(fillTemplates("{{repeat}}", ctx([])), "—");
 });

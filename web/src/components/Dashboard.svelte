@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Widget } from "@hledger-dashboard/server/widget";
   import { startAction, unwrap } from "../lib/api.ts";
+  import { layout } from "../lib/dashboard/layout.ts";
   import {
     type DashboardState,
     type DateRange,
@@ -36,6 +37,31 @@
 
   const today = new Date().toLocaleDateString("sv");
   const range = $derived(resolveRange(dash.range, today, span));
+  // Tiles per widget, reported by each tile once its rows are in (ADR 0018).
+  let copies = $state<Record<string, number>>({});
+  const placement = $derived(
+    layout(widgets.map((w) => ({ id: w.id, grid: w.grid, copies: copies[w.id] ?? 1 }))),
+  );
+
+  /** Hides one copy of a repeated widget; the choice is saved with its grid. */
+  async function hide(widget: Widget, value: string) {
+    const { api } = startAction();
+    try {
+      await unwrap(
+        api.api.widgets[":id"].$put({
+          param: { id: widget.id },
+          json: {
+            definition: widget.definition,
+            grid: { ...widget.grid, hidden: [...(widget.grid.hidden ?? []), value] },
+            version: widget.version,
+          },
+        }),
+      );
+    } catch (e) {
+      showError(e);
+    }
+    await load();
+  }
 
   async function load() {
     const { api } = startAction();
@@ -108,29 +134,32 @@
 <div class="grid">
   {#if loaded}
     {#each widgets as widget (widget.id)}
-      <div
-        style="grid-column: {widget.grid.x + 1} / span {widget.grid.w}; grid-row: {widget.grid.y + 1} / span {widget.grid.h}"
-      >
-        <svelte:boundary>
-          <Tile
-            {widget}
-            {range}
-            vars={dash.vars}
-            currency={settings.mainCurrency}
-            {tick}
-            onvars={(changes: Record<string, Variable | null>) => go(withVars(dash, changes))}
-            onedit={(w) => (editing = { widget: w })}
-          />
-          {#snippet failed(error, reset)}
-            <div class="failed">
-              <p>
-                This widget failed to render: {error instanceof Error ? error.message : String(error)}
-              </p>
-              <button onclick={reset}>Retry</button>
-            </div>
-          {/snippet}
-        </svelte:boundary>
-      </div>
+      <svelte:boundary>
+        <Tile
+          {widget}
+          rects={placement.get(widget.id) ?? []}
+          {range}
+          vars={dash.vars}
+          currency={settings.mainCurrency}
+          {tick}
+          onvars={(changes: Record<string, Variable | null>) => go(withVars(dash, changes))}
+          onedit={(w) => (editing = { widget: w })}
+          oncopies={(count) => (copies[widget.id] = count)}
+          onhide={(value) => hide(widget, value)}
+        />
+        {#snippet failed(error, reset)}
+          {@const r = placement.get(widget.id)?.[0] ?? widget.grid}
+          <div
+            class="failed"
+            style="grid-column: {r.x + 1} / span {r.w}; grid-row: {r.y + 1} / span {r.h}"
+          >
+            <p>
+              This widget failed to render: {error instanceof Error ? error.message : String(error)}
+            </p>
+            <button onclick={reset}>Retry</button>
+          </div>
+        {/snippet}
+      </svelte:boundary>
     {/each}
   {/if}
 </div>

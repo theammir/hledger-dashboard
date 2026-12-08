@@ -82,6 +82,19 @@
         <label>{key} <input type="number" bind:value={grid[key]}></label>
       {/each}
     </div>
+    {#if (grid.hidden ?? []).length > 0}
+      <!-- Copies of a repeated widget hidden on the dashboard (ADR 0018). -->
+      <div class="hidden">
+        Hidden charts:
+        {#each grid.hidden ?? [] as value (value)}
+          <button
+            title="Show {value} again (on Save)"
+            onclick={() => (grid.hidden = (grid.hidden ?? []).filter((v) => v !== value))}
+            >{value} ✕</button
+          >
+        {/each}
+      </div>
+    {/if}
     {#each problems as p}
       <p class="problem">{p}</p>
     {/each}
@@ -111,4 +124,5 @@
   .problem { color: #ff8a80; margin: 2px 0; font-size: 13px; }
   .warning { color: #ffca28; margin: 2px 0; font-size: 13px; }
   .actions { display: flex; gap: 8px; }
+  .hidden { display: flex; gap: 6px; align-items: center; margin: 4px 0 8px; font-size: 13px; }
 </style>

@@ -22,6 +22,16 @@ test("AC1: every preset returns rows on the fixture journal", async () => {
   }
 });
 
+test("exchange rates: one copy per commodity but the main currency, with actual rates", async () => {
+  const { rows } = await runWidgetQuery(deps, ids.get("rates") ?? "", year2025);
+  const commodities = new Set(rows.map((r) => r.commodity));
+  assert.deepEqual([...commodities].sort(), ["EUR", "USD", "VOO"]);
+  const usd = rows.filter((r) => r.commodity === "USD").at(-1) as { date: string; rate: number };
+  assert.equal(usd.date, "2025-12-31");
+  // The fixture's last USD price, 2025-12-15, carried to the end of the year.
+  assert.equal(usd.rate, 40.83);
+});
+
 test("net worth and invested at year end match hledger -X", async () => {
   const { rows } = await runWidgetQuery(deps, ids.get("netWorth") ?? "", year2025);
   const last = rows.at(-1) as { date: string; net_worth: number; invested: number; owed: number };

@@ -1,4 +1,4 @@
-// The widget format of ADR 0013, amended by ADR 0016; described for people and
+// The widget format of ADR 0013, amended by ADR 0016 and ADR 0018; described for people and
 // LLMs in tasks/task2/domain.md ("Widget format"). Shared with web/ (package
 // export "./widget").
 import { z } from "zod";
@@ -24,6 +24,8 @@ export const GridSchema = z
     y: z.int().min(0).max(200),
     w: z.int().min(1).max(12),
     h: z.int().min(1).max(24),
+    /** Values of a repeated widget (ADR 0018) whose copies the author hid. */
+    hidden: z.array(z.string()).max(500).optional(),
   })
   .refine((g) => g.x + g.w <= 12, { message: "x + w must fit the 12-column grid", path: ["w"] });
 
@@ -56,6 +58,8 @@ export const WidgetDefinitionSchema = z
     view: z.object({
       echarts: Json,
       seriesFor: z.object({ column: z.string().min(1), template: Json }).optional(),
+      /** One tile per distinct value of `column`, each drawn from its own rows (ADR 0018). */
+      repeat: z.object({ column: Column }).optional(),
     }),
     interactions: z
       .object({
@@ -133,6 +137,7 @@ export function referencedColumns(def: WidgetDefinition): string[] {
     }
   }
   if (def.view.seriesFor) columns.add(def.view.seriesFor.column);
+  if (def.view.repeat) columns.add(def.view.repeat.column);
   return [...columns];
 }
 

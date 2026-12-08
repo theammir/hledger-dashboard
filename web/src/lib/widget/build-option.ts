@@ -1,6 +1,7 @@
 // Turns a widget definition plus query rows into an ECharts option (ADR 0013).
 // Adds the four things plain ECharts JSON cannot express: named formatters,
 // value templates, seriesFor, and data shapes for series that ignore `dataset`.
+// A repeated widget (ADR 0018) builds one option per copy, from that copy's rows.
 import type { WidgetDefinition } from "@hledger-dashboard/server/widget";
 import { type FormatName, formatters } from "./format.ts";
 
@@ -12,9 +13,32 @@ export interface RenderContext {
   currency: string;
   /** Index of the row whose click set the dashboard variables (ADR 0016), if any. */
   selected?: number | undefined;
+  /** The value of this copy of a repeated widget (ADR 0018); its rows are `rows`. */
+  repeat?: string | undefined;
 }
 
 const TEMPLATE = /\{\{(last|first|params)\.([A-Za-z0-9_]+)(?:\|(money|compact|percent))?\}\}/g;
+
+/**
+ * Fills value templates in a string: `{{last.<column>}}`, `{{first.<column>}}`,
+ * `{{params.<name>}}` with an optional format, and `{{repeat}}`. Also used for
+ * the tile title.
+ */
+export function fillTemplates(text: string, context: Omit<RenderContext, "selected">): string {
+  if (!text.includes("{{")) return text;
+  const format = formatters(context.currency);
+  const last = context.rows.at(-1) ?? {};
+  const first = context.rows[0] ?? {};
+  return text
+    .replaceAll("{{repeat}}", context.repeat ?? "—")
+    .replace(TEMPLATE, (_, scope: string, key: string, fmt?: FormatName) => {
+      const source: Record<string, unknown> =
+        scope === "last" ? last : scope === "first" ? first : context.params;
+      const value = source[key];
+      if (fmt) return format[fmt](value);
+      return value === null || value === undefined ? "—" : String(value);
+    });
+}
 
 function walk(value: unknown, fn: (leaf: unknown) => unknown): unknown {
   if (Array.isArray(value)) return value.map((v) => walk(v, fn));
@@ -114,8 +138,6 @@ export function buildOption(
   const selectedRow = context.selected === undefined ? undefined : context.rows[context.selected];
   if (selectedRow) highlight(option, selectedRow);
 
-  const last = context.rows.at(-1) ?? {};
-  const first = context.rows[0] ?? {};
   const filled = walk(option, (leaf) => {
     if (typeof leaf !== "string") return leaf;
     if (leaf.startsWith("$fmt:")) {
@@ -125,14 +147,7 @@ export function buildOption(
         throw new Error(`Unknown formatter ${leaf}; use $fmt:money, $fmt:compact or $fmt:percent`);
       return fn;
     }
-    if (!leaf.includes("{{")) return leaf;
-    return leaf.replace(TEMPLATE, (_, scope: string, key: string, fmt?: FormatName) => {
-      const source: Record<string, unknown> =
-        scope === "last" ? last : scope === "first" ? first : context.params;
-      const value = source[key];
-      if (fmt) return format[fmt](value);
-      return value === null || value === undefined ? "—" : String(value);
-    });
+    return fillTemplates(leaf, context);
   }) as Json;
   filled.backgroundColor = "transparent";
   return filled;

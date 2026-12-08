@@ -136,15 +136,11 @@ Consequences that are accepted for now:
   use it instead of the dashboard range; see "Dashboard variables" below.
 
 **The rate explorer** uses `windowChoices: ["inherit", "1W", "1M", "1Y", "ytd", "5Y"]`.
-It follows the dashboard by default. It shows the rates of the selected commodities
-against the main currency:
-
-- several commodities are indexed to 100 at the start of the window, so their
-  changes are comparable;
-- one commodity is shown as its actual rate. The widget has a `commodity`
-  parameter: empty means all commodities, indexed; a symbol means that one, actual.
-  It is set in the widget editor. The y axis says which of the two it shows, and
-  the tooltip always gives the actual rate.
+It follows the dashboard by default. It is one chart per commodity, except the main
+currency, each showing the actual rate in the main currency
+([ADR 0018](/adr/0018-repeated-widgets.md)). A commodity that gets rates appears by
+itself; a chart hidden with its ✕ stays hidden until it is shown again in the
+widget editor. The window selector on the first chart applies to all of them.
 
 ## Prices
 
@@ -237,7 +233,8 @@ the posting date) and the account's `type` and `roles`.
 
 This section is the current widget format, kept up to date as decisions change. The
 reasons are in [ADR 0013](/adr/0013-widget-definition-sql-echarts.md), amended by
-[ADR 0016](/adr/0016-widget-buckets-and-dashboard-variables.md); the zod schema in
+[ADR 0016](/adr/0016-widget-buckets-and-dashboard-variables.md) and
+[ADR 0018](/adr/0018-repeated-widgets.md); the zod schema in
 `server/src/domain/widget.ts` is the check. It is also the reference that a prompt
 for LLM-generated widgets is built from.
 
@@ -245,8 +242,8 @@ A widget is stored as a definition plus its place on the grid:
 
 | Field                    | Meaning                                                                                                               |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `title`                  | 1–80 characters, shown in the tile header                                                                             |
-| `grid`                   | `{x, y, w, h}` on a 12-column grid; `x + w ≤ 12`; one row is 70 px                                                    |
+| `title`                  | 1–80 characters, shown in the tile header; value templates and `{{repeat}}` are filled                                |
+| `grid`                   | `{x, y, w, h}` on a 12-column grid; `x + w ≤ 12`; one row is 70 px; `hidden`: values of a repeated widget not shown   |
 | `query.sql`              | one DuckDB `SELECT` (or `WITH … SELECT`) over the `w1` views and `valued_postings(currency)`                          |
 | `query.params`           | the widget's own parameters with defaults: `{name: string \| number}`                                                 |
 | `window`                 | `inherit` (default), `ytd` or `{last: "<n><D\|W\|M\|Y>"}`; see Time                                                   |
@@ -256,6 +253,7 @@ A widget is stored as a definition plus its place on the grid:
 | `follows`                | optional `{range?, values?}`: dashboard variables the query uses; see Dashboard variables                             |
 | `view.echarts`           | an ECharts option as JSON, plus the runtime additions below                                                           |
 | `view.seriesFor`         | optional `{column, template}`: one series per distinct value of `column`                                              |
+| `view.repeat`            | optional `{column}`: one tile per distinct value of `column`, each drawn from that value's rows                       |
 | `interactions.drilldown` | optional `{param, from, when?}`: a click sets `param` from column `from` of the clicked row, if column `when` is true |
 | `interactions.select`    | optional `{set: {variable: column \| {from, to}}}`: a click sets dashboard variables from the clicked row             |
 
@@ -278,7 +276,14 @@ A widget is stored as a definition plus its place on the grid:
 - The rows become `dataset[0]`; series pick columns by name with `encode`, for example
   `{x: "date", y: "net_worth"}`.
 - Rows in long format (one row per date and commodity) use `seriesFor` instead of
-  listing series, because the values are not known in advance.
+  listing series, because the values are not known in advance; or `repeat`, for one
+  chart per value instead of one series.
+- **A repeated widget** takes its `grid` size for every copy. The copies run left to
+  right from its `x` and wrap back to that `x`; then every tile, from the top and
+  from the left, moves down until it overlaps no tile placed before it. Copies are
+  not moved one by one. Selectors (window, bucket) and the drill-down back button
+  are on the first copy and apply to all. With every copy hidden, or no rows, one
+  tile stays so the widget can still be edited.
 - Time series use `xAxis.type: "time"`. A category axis with long-format rows
   misaligns series that have gaps.
 - The background is transparent and the theme is dark.
@@ -290,6 +295,7 @@ A widget is stored as a definition plus its place on the grid:
 | Named formatter | the string `"$fmt:money"`, `"$fmt:compact"` or `"$fmt:percent"` anywhere                                               | replaced by a function; use where ECharts expects a formatter function                         |
 | Value template  | `{{last.<column>}}`, `{{first.<column>}}`, `{{params.<name>}}`, with an optional `\|money`, `\|compact` or `\|percent` | replaced by the value from the last or first row, or a bound parameter; a missing value is `—` |
 | `seriesFor`     | `{column, template}`                                                                                                   | one series per value, each reading a filtered dataset                                          |
+| `repeat`        | `{column}`; `{{repeat}}` in the title or the option                                                                    | one tile per value, from that value's rows; `{{repeat}}` is the value                          |
 | Shape adapters  | `sankey`/`graph` with `encode: {source, target, value}`; `sunburst`/`treemap` with `encode: {path, value}`             | rows turned into nodes and links, or into a tree split on `:` in `path`                        |
 
 Formats: `money` is whole units with the currency code (`1,234 UAH`); `compact` is
@@ -333,25 +339,26 @@ names, not each other.
 - **Reuse names:** `focus` for a range and `account` for an account prefix.
 
 **Checks when a widget is saved:** the schema; then a dry run (`LIMIT 0`), whose
-column names must include every column named in `interactions` and `seriesFor`.
+column names must include every column named in `interactions`, `seriesFor` and
+`repeat`.
 The schema also rejects a followed value that is not declared in `query.params`, and
 a widget that sets and follows the same variable. Following a variable that no
 widget sets is saved, with a warning, since the setter may be added later.
 
 ## Validation
 
-| Rule                                                                                          | Error                     |
-| --------------------------------------------------------------------------------------------- | ------------------------- |
-| Main currency is a known commodity with `kind = currency`                                     | `Validation`              |
-| A widget definition matches the widget format above                                           | `Validation`              |
-| Widget SQL is one statement, a `SELECT` or `WITH … SELECT`, and runs with `LIMIT 0` on `w1`   | `QueryFailed`             |
-| Columns named in a widget's `interactions` and `seriesFor` are in that dry run's result       | `Validation`              |
-| A widget's grid fits the 12-column grid                                                       | `Validation`              |
-| A write to `widget` or `setting` carries the current `version`                                | `Conflict`                |
-| A journal save carries the current revision in `If-Match`, and `hledger check` passes         | `Conflict` / `Validation` |
-| A price source names a pricehist source, a quote from the journal other than itself, a ticker | `Validation`              |
-| The prices file is one the main journal reads                                                 | `Validation`              |
-| After the first `P` record, the prices file has only `P` records and blank lines              | `Validation`              |
+| Rule                                                                                              | Error                     |
+| ------------------------------------------------------------------------------------------------- | ------------------------- |
+| Main currency is a known commodity with `kind = currency`                                         | `Validation`              |
+| A widget definition matches the widget format above                                               | `Validation`              |
+| Widget SQL is one statement, a `SELECT` or `WITH … SELECT`, and runs with `LIMIT 0` on `w1`       | `QueryFailed`             |
+| Columns named in a widget's `interactions`, `seriesFor` and `repeat` are in that dry run's result | `Validation`              |
+| A widget's grid fits the 12-column grid                                                           | `Validation`              |
+| A write to `widget` or `setting` carries the current `version`                                    | `Conflict`                |
+| A journal save carries the current revision in `If-Match`, and `hledger check` passes             | `Conflict` / `Validation` |
+| A price source names a pricehist source, a quote from the journal other than itself, a ticker     | `Validation`              |
+| The prices file is one the main journal reads                                                     | `Validation`              |
+| After the first `P` record, the prices file has only `P` records and blank lines                  | `Validation`              |
 
 ## Test journal
 
