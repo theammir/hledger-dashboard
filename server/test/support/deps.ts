@@ -29,6 +29,7 @@ export async function createTestDeps(): Promise<Deps> {
     prices: createStubPrices({ "USDUAH=X": "41.50", "EURUAH=X": "45.10", VOO: "500" }),
     events: createMemoryEvents(),
     sync: { trigger: () => ({ running: false }) },
+    inference: null,
   };
   deps.sync = createSyncRunner({
     clock,

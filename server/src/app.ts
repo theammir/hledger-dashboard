@@ -1,4 +1,5 @@
 import { createBaseApp } from "./http/base.ts";
+import { assistRoutes } from "./http/routes/assist.ts";
 import { dashboardRoutes } from "./http/routes/dashboard.ts";
 import { eventRoutes } from "./http/routes/events.ts";
 import { journalRoutes } from "./http/routes/journal.ts";
@@ -21,6 +22,7 @@ export function createApp(deps: Deps, options: { webhook?: WebhookConfig | null 
     .route("/journal", journalRoutes(deps))
     .route("/sync", syncRoutes(deps, options.webhook ?? null))
     .route("/prices", priceRoutes(deps))
+    .route("/assist", assistRoutes(deps))
     .route("/events", eventRoutes(deps));
 }
 

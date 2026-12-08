@@ -1,0 +1,365 @@
+// The assistant (ADR 0020): the draft rules, the tool loop against a scripted
+// model, saving a draft, the routes, and the OpenAI-compatible adapter's wire format.
+import assert from "node:assert/strict";
+import { before, test } from "node:test";
+import { createOpenAiCompatibleInference } from "../src/adapters/openai/inference.ts";
+import { assist, LIMITS, saveDraft } from "../src/app/assist.ts";
+import { createApp } from "../src/app.ts";
+import { type Draft, mergeProposal, overlay, type StoredWidget } from "../src/domain/draft.ts";
+import { ConflictError, UnavailableError, ValidationError } from "../src/domain/errors.ts";
+import type { Widget } from "../src/domain/widget.ts";
+import type { Deps } from "../src/ports/deps.ts";
+import type { ChatMessage, Completion, Inference, ToolCall } from "../src/ports/inference.ts";
+import { createTestDeps } from "./support/deps.ts";
+import { captureLogs } from "./support/logs.ts";
+
+let deps: Deps;
+let cashflow: { id: string; widgets: Widget[] };
+before(async () => {
+  deps = await createTestDeps();
+  const section = (await deps.state.listSections()).find((s) => s.title === "Cash flow");
+  assert.ok(section);
+  cashflow = {
+    id: section.id,
+    widgets: (await deps.state.listWidgets()).filter((w) => w.sectionId === section.id),
+  };
+});
+
+/** A model that answers from a script and keeps every request it got. */
+function scripted(steps: Array<(messages: readonly ChatMessage[]) => Completion>) {
+  const seen: ChatMessage[][] = [];
+  const inference: Inference = {
+    model: "test/model",
+    async complete({ messages }) {
+      seen.push([...messages]);
+      const step = steps[seen.length - 1];
+      if (!step) throw new Error("the script ran out");
+      return step(messages);
+    },
+  };
+  return { inference, seen };
+}
+
+const call = (name: string, args: unknown, id = `c${Math.random()}`): ToolCall => ({
+  id,
+  name,
+  arguments: args,
+});
+const tools = (...calls: ToolCall[]): Completion => ({ content: null, toolCalls: calls });
+
+const bigNumber = {
+  title: "Transactions",
+  query: { sql: "SELECT count(*) AS txns FROM txn WHERE date BETWEEN $from AND $to" },
+  view: { echarts: { graphic: [{ type: "text", style: { text: "{{last.txns}}" } }] } },
+};
+const grid = { x: 0, y: 0, w: 4, h: 3 };
+const stored = (id: string, version = 1): StoredWidget => ({
+  id,
+  definition: { title: id },
+  grid,
+  version,
+});
+
+test("a proposal folds into the draft: drafted widgets are updated, not added twice", () => {
+  const saved = [stored("w1"), stored("w2", 4)];
+  const first = mergeProposal(
+    saved,
+    [],
+    [
+      { op: "add", definition: { title: "new" } },
+      { op: "replace", widgetId: "w1", definition: { title: "w1 v2" } },
+    ],
+  );
+  assert.ok("draft" in first);
+  assert.deepEqual(
+    first.draft.map((c) => [c.op, c.op === "add" ? c.id : c.widgetId]),
+    [
+      ["add", "draft-1"],
+      ["replace", "w1"],
+    ],
+  );
+  // The new widget goes under the others.
+  assert.equal(first.draft[0]?.op === "add" && first.draft[0].grid.y, 3);
+
+  const second = mergeProposal(saved, first.draft, [
+    { op: "replace", widgetId: "draft-1", definition: { title: "new v2" } },
+    { op: "remove", widgetId: "w1" },
+    { op: "remove", widgetId: "w2" },
+  ]);
+  assert.ok("draft" in second);
+  assert.deepEqual(
+    overlay(saved, second.draft).map((i) => [
+      i.id,
+      i.mark,
+      (i.definition as { title: string }).title,
+    ]),
+    [
+      ["w1", "removed", "w1"],
+      ["w2", "removed", "w2"],
+      ["draft-1", "added", "new v2"],
+    ],
+  );
+  // Removal keeps the version the draft was first based on.
+  assert.deepEqual(
+    second.draft.filter((c) => c.op === "remove").map((c) => c.op === "remove" && c.baseVersion),
+    [1, 4],
+  );
+  const third = mergeProposal(saved, second.draft, [{ op: "remove", widgetId: "draft-1" }]);
+  assert.ok("draft" in third);
+  assert.equal(third.draft.length, 2);
+});
+
+test("a proposal naming an unknown widget is rejected per change", () => {
+  const result = mergeProposal([stored("w1")], [], [{ op: "remove", widgetId: "nope" }]);
+  assert.deepEqual(result, {
+    errors: [{ path: "changes.0.widgetId", message: 'no widget "nope" in this section' }],
+  });
+});
+
+test("UC8: the model reads a widget, fixes a rejected query, and the draft comes back unsaved", async () => {
+  const target = cashflow.widgets[0];
+  assert.ok(target);
+  const { inference, seen } = scripted([
+    () => tools(call("get_widget", { id: target.id })),
+    () =>
+      tools(
+        call("propose_changes", {
+          summary: "Added a count",
+          changes: [{ op: "add", definition: { ...bigNumber, query: { sql: "SELECT nope" } } }],
+        }),
+      ),
+    () =>
+      tools(
+        call("propose_changes", {
+          summary: "Added a transaction count",
+          changes: [{ op: "add", definition: bigNumber }],
+        }),
+      ),
+  ]);
+  const before = (await deps.state.listWidgets()).length;
+  const logs = captureLogs();
+  const result = await assist(
+    { ...deps, inference },
+    { sectionId: cashflow.id, prompt: "count my transactions", draft: [] },
+  );
+  logs.restore();
+
+  assert.equal(result.outcome, "proposed");
+  assert.equal(result.outcome === "proposed" && result.summary, "Added a transaction count");
+  assert.deepEqual(
+    result.draft.map((c) => c.op),
+    ["add"],
+  );
+  assert.equal((await deps.state.listWidgets()).length, before, "nothing is saved");
+
+  const [system, user] = seen[0] ?? [];
+  assert.match(String(system?.content), /Expenses:/, "account names are in the prompt");
+  assert.match(String(system?.content), /posting: .*account VARCHAR/);
+  assert.match(String(user?.content), new RegExp(target.id));
+  assert.doesNotMatch(String(user?.content), /SELECT/, "the summary leaves out the SQL");
+  const widgetReply = seen[1]?.at(-1);
+  assert.equal(widgetReply?.role, "tool");
+  assert.match(String(widgetReply?.role === "tool" && widgetReply.content), /SELECT/);
+  const rejection = seen[2]?.at(-1);
+  assert.match(String(rejection?.role === "tool" && rejection.content), /Rejected/);
+
+  const rounds = logs.lines.filter((l) => l.event === "assist.round");
+  assert.equal(rounds.length, 3);
+  assert.ok(rounds.every((l) => l.kind === "assist"));
+});
+
+test("UC8: a follow-up prompt sees the draft as the section, and can replace a drafted widget", async () => {
+  const draft: Draft = [{ op: "add", id: "draft-1", definition: bigNumber, grid }];
+  const { inference, seen } = scripted([
+    () =>
+      tools(
+        call("propose_changes", {
+          summary: "Renamed",
+          changes: [
+            { op: "replace", widgetId: "draft-1", definition: { ...bigNumber, title: "Count" } },
+          ],
+        }),
+      ),
+  ]);
+  const result = await assist(
+    { ...deps, inference },
+    { sectionId: cashflow.id, prompt: "call it Count", draft },
+  );
+  assert.match(String(seen[0]?.[1]?.content), /draft-1 \(new in this draft\): "Transactions"/);
+  assert.equal(result.draft.length, 1);
+  const change = result.draft[0];
+  assert.equal(change?.op === "add" && change.definition.title, "Count");
+});
+
+test("UC8: a text reply ends the loop; repeated rejections and missing config fail", async () => {
+  const answer = scripted([() => ({ content: "Which account?", toolCalls: [] })]);
+  const result = await assist(
+    { ...deps, inference: answer.inference },
+    { sectionId: cashflow.id, prompt: "chart it", draft: [] },
+  );
+  assert.deepEqual(result, { outcome: "answered", message: "Which account?", draft: [] });
+
+  const bad = () =>
+    tools(call("propose_changes", { summary: "x", changes: [{ op: "remove", widgetId: "nope" }] }));
+  const stubborn = scripted(Array.from({ length: LIMITS.failedProposals }, () => bad));
+  await assert.rejects(
+    assist(
+      { ...deps, inference: stubborn.inference },
+      { sectionId: cashflow.id, prompt: "x", draft: [] },
+    ),
+    ValidationError,
+  );
+
+  await assert.rejects(
+    assist(deps, { sectionId: cashflow.id, prompt: "x", draft: [] }),
+    UnavailableError,
+  );
+});
+
+test("UC8: saving a draft writes every change, and a stale one writes nothing", async () => {
+  const fresh = await createTestDeps();
+  const section = (await fresh.state.listSections()).find((s) => s.title === "Cash flow");
+  assert.ok(section);
+  const [first, second] = (await fresh.state.listWidgets()).filter(
+    (w) => w.sectionId === section.id,
+  );
+  assert.ok(first && second);
+  const draft: Draft = [
+    { op: "add", id: "draft-1", definition: bigNumber, grid: { ...grid, y: 9 } },
+    {
+      op: "replace",
+      widgetId: first.id,
+      baseVersion: first.version,
+      definition: { ...first.definition, title: "Flow" },
+      grid: first.grid,
+    },
+  ];
+
+  await fresh.state.updateWidget(
+    second.id,
+    { sectionId: section.id, definition: second.definition, grid: second.grid },
+    second.version,
+  );
+  const stale: Draft = [
+    ...draft,
+    { op: "remove", widgetId: second.id, baseVersion: second.version },
+  ];
+  const count = (await fresh.state.listWidgets()).length;
+  await assert.rejects(saveDraft(fresh, section.id, stale), ConflictError);
+  assert.equal((await fresh.state.listWidgets()).length, count, "nothing written");
+
+  const saved = await saveDraft(fresh, section.id, draft);
+  assert.equal(saved.added.length, 1);
+  assert.deepEqual(saved.replaced, [first.id]);
+  const widgets = await fresh.state.listWidgets();
+  const added = widgets.find((w) => w.id === saved.added[0]);
+  assert.equal(added?.origin, "llm");
+  assert.equal(widgets.find((w) => w.id === first.id)?.definition.title, "Flow");
+});
+
+test("UC8 routes: the assistant flag, preview rows, a saved draft, and a 503 when off", async () => {
+  const app = createApp(deps);
+  const post = (path: string, body: unknown) =>
+    app.request(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const dash = await (await app.request("/api/dashboard")).json();
+  assert.equal(dash.assistant, null);
+
+  const rows = await post("/api/widgets/preview/data", {
+    definition: bigNumber,
+    from: "2025-01-01",
+    to: "2025-12-31",
+  });
+  assert.equal(rows.status, 200);
+  assert.ok(((await rows.json()).rows[0]?.txns as number) > 0);
+
+  const off = await post("/api/assist", { sectionId: cashflow.id, prompt: "x", draft: [] });
+  assert.equal(off.status, 503);
+
+  const on = createApp({
+    ...deps,
+    inference: scripted([() => ({ content: "ok", toolCalls: [] })]).inference,
+  });
+  assert.deepEqual((await (await on.request("/api/dashboard")).json()).assistant, {
+    model: "test/model",
+  });
+
+  const saved = await post(`/api/sections/${cashflow.id}/draft`, {
+    changes: [{ op: "add", id: "draft-1", definition: bigNumber, grid }],
+  });
+  assert.equal(saved.status, 200);
+  assert.equal((await saved.json()).added.length, 1);
+});
+
+test("the adapter speaks Chat Completions with tools, and maps failures to Unavailable", async () => {
+  const requests: Array<{ url: string; body: Record<string, unknown>; auth: string | null }> = [];
+  const reply = (status: number, body: unknown): typeof fetch =>
+    (async (url: string, init: RequestInit) => {
+      requests.push({
+        url,
+        body: JSON.parse(String(init.body)),
+        auth: new Headers(init.headers).get("authorization"),
+      });
+      return new Response(JSON.stringify(body), { status });
+    }) as typeof fetch;
+
+  const ok = createOpenAiCompatibleInference({
+    baseUrl: "https://example.test/v1/",
+    apiKey: "k",
+    model: "m",
+    fetch: reply(200, {
+      choices: [
+        {
+          message: {
+            content: null,
+            tool_calls: [
+              {
+                id: "a",
+                type: "function",
+                function: { name: "get_widget", arguments: '{"id":"w"}' },
+              },
+              { id: "b", type: "function", function: { name: "get_widget", arguments: "{oops" } },
+            ],
+          },
+        },
+      ],
+      usage: { prompt_tokens: 10, completion_tokens: 2 },
+    }),
+  });
+  const result = await ok.complete({
+    messages: [
+      { role: "user", content: "hi" },
+      { role: "assistant", content: null, toolCalls: [call("get_widget", { id: "w" }, "a")] },
+      { role: "tool", toolCallId: "a", content: "{}" },
+    ],
+    tools: [{ name: "get_widget", description: "d", parameters: { type: "object" } }],
+  });
+  assert.equal(requests[0]?.url, "https://example.test/v1/chat/completions");
+  assert.equal(requests[0]?.auth, "Bearer k");
+  const sent = requests[0]?.body as { messages: Array<Record<string, unknown>>; tools: unknown[] };
+  assert.equal(sent.messages[2]?.tool_call_id, "a");
+  assert.deepEqual(sent.messages[1]?.tool_calls, [
+    { id: "a", type: "function", function: { name: "get_widget", arguments: '{"id":"w"}' } },
+  ]);
+  assert.deepEqual(sent.tools[0], {
+    type: "function",
+    function: { name: "get_widget", description: "d", parameters: { type: "object" } },
+  });
+  assert.deepEqual(result.toolCalls[0]?.arguments, { id: "w" });
+  assert.match(String(result.toolCalls[1]?.invalid), /not JSON/);
+  assert.deepEqual(result.usage, { promptTokens: 10, completionTokens: 2 });
+
+  const failing = createOpenAiCompatibleInference({
+    baseUrl: "https://example.test/v1",
+    apiKey: "k",
+    model: "m",
+    fetch: reply(401, { error: { message: "No auth credentials found" } }),
+  });
+  await assert.rejects(
+    failing.complete({ messages: [], tools: [] }),
+    (e: unknown) => e instanceof UnavailableError && /401: No auth/.test(e.message),
+  );
+});

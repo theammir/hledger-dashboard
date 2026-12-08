@@ -50,4 +50,9 @@ export interface Cache {
   ): Promise<QueryResult>;
   /** Single SELECT that runs with LIMIT 0; returns its column names. Throws QueryFailedError. */
   validate(sql: string, params: QueryParams): Promise<string[]>;
+  /**
+   * Like `validate`, but a query that does not run is reported, not thrown: for
+   * callers that pass the error on, such as the assistant telling the model.
+   */
+  describe(sql: string, params: QueryParams): Promise<{ columns: string[] } | { error: string }>;
 }

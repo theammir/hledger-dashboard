@@ -2,6 +2,7 @@ import type { AccountsConfig } from "../domain/roles.ts";
 import type { Cache } from "./cache.ts";
 import type { Clock } from "./clock.ts";
 import type { Events } from "./events.ts";
+import type { Inference } from "./inference.ts";
 import type { SyncTrigger } from "./jobs.ts";
 import type { Ledger } from "./ledger.ts";
 import type { PriceFeed } from "./prices.ts";
@@ -19,4 +20,6 @@ export interface Deps {
   events: Events;
   accounts: AccountsConfig;
   sync: SyncTrigger;
+  /** Null when no model is configured: the assistant is off (ADR 0020). */
+  inference: Inference | null;
 }

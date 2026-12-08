@@ -12,6 +12,7 @@ import { createDuckDbState } from "./adapters/duckdb/state.ts";
 import { createGitRepo, seedBareRemote } from "./adapters/git/repo.ts";
 import { createHledgerLedger } from "./adapters/hledger/ledger.ts";
 import { createMemoryEvents } from "./adapters/memory/events.ts";
+import { createOpenAiCompatibleInference } from "./adapters/openai/inference.ts";
 import { createPricehistFeed } from "./adapters/pricehist/feed.ts";
 import { systemClock } from "./adapters/system-clock.ts";
 import { ingest } from "./app/ingest.ts";
@@ -50,6 +51,19 @@ if (!remote) {
   });
   log.warn({ event: "git.dev_remote", remote });
 }
+// Bring your own key (ADR 0020): any OpenAI-compatible API, OpenRouter by default.
+const aiKey = process.env.AI_API_KEY;
+const aiModel = process.env.AI_MODEL;
+const inference =
+  aiKey && aiModel
+    ? createOpenAiCompatibleInference({
+        baseUrl: process.env.AI_BASE_URL ?? "https://openrouter.ai/api/v1",
+        apiKey: aiKey,
+        model: aiModel,
+      })
+    : null;
+if (inference) log.info({ event: "assistant.on", model: inference.model });
+else log.warn({ event: "assistant.off", reason: "AI_API_KEY or AI_MODEL is not set" });
 const deps: Deps = {
   accounts,
   clock,
@@ -73,6 +87,7 @@ const deps: Deps = {
   prices: createPricehistFeed(),
   events: createMemoryEvents(),
   sync: { trigger: () => ({ running: false }) },
+  inference,
 };
 deps.sync = createSyncRunner({
   clock,

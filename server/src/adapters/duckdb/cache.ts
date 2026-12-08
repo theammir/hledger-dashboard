@@ -184,6 +184,16 @@ export async function createDuckDbCache(
     appender.closeSync();
   }
 
+  async function validate(sql: string, params: QueryParams): Promise<string[]> {
+    await readOnly((connection) => prepareSelect(connection, sql));
+    const dry = await run(
+      `SELECT * FROM (${sql}) AS widget_query LIMIT 0`,
+      params,
+      DEFAULT_TIMEOUT_MS,
+    );
+    return dry.columns;
+  }
+
   return {
     async revision() {
       const reader = await writer.runAndReadAll("SELECT sha FROM store.revision");
@@ -302,13 +312,15 @@ export async function createDuckDbCache(
     query: (sql, params, options) => run(sql, params, options?.timeoutMs ?? DEFAULT_TIMEOUT_MS),
 
     async validate(sql, params) {
-      await readOnly((connection) => prepareSelect(connection, sql));
-      const dry = await run(
-        `SELECT * FROM (${sql}) AS widget_query LIMIT 0`,
-        params,
-        DEFAULT_TIMEOUT_MS,
-      );
-      return dry.columns;
+      return validate(sql, params);
+    },
+
+    async describe(sql, params) {
+      try {
+        return { columns: await validate(sql, params) };
+      } catch (error) {
+        return { error: failure(error).message };
+      }
     },
 
     close() {

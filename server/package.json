@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./app": "./src/app.ts",
+    "./draft": "./src/domain/draft.ts",
     "./widget": "./src/domain/widget.ts"
   },
   "scripts": {

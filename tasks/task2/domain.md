@@ -250,14 +250,43 @@ section's first row.
   "Cash flow" (cash flow, spending) and "Exchange rates" (collapsed). A dashboard
   from before sections had its widgets moved into one section, "Dashboard", in place.
 
+## The assistant
+
+With `AI_API_KEY` and `AI_MODEL` set, each section and each widget has a ✨ button
+that opens a prompt ([ADR 0020](/adr/0020-ai-widget-assistant.md)). The model
+changes widgets of that one section only.
+
+- **What the model gets:** the widget format, its JSON schema, the columns of the
+  `w1` tables, the account roles, account names and commodities, the main currency
+  and today's date; then one line per widget of the section (id, title, grid, chart
+  types, the columns its query returns) and, for a prompt on a widget, that widget's
+  definition. It reads other definitions with the `get_widget` tool. Balances and
+  transactions are not sent.
+- **The answer** is a call to `propose_changes`: add, replace or remove. Every
+  added or replaced definition gets the widget editor's checks; failures go back to
+  the model, three times at most. A text answer instead (a question, or why it
+  cannot) is shown in the prompt.
+- **The draft:** the accepted changes are not saved. The section shows them in
+  place: new widgets marked "new", replaced ones "changed", removed ones dimmed.
+  They work like saved ones; new and changed ones read their rows through
+  `POST /api/widgets/preview/data`. A bar lists each prompt's summary with Refine,
+  Save and Discard. The draft lives in the page; a reload drops it.
+- **Refining:** a further prompt, on the section or on any of its widgets, sends the
+  draft along, and the model sees the section as the preview shows it. Earlier
+  prompts are not sent. A change to a drafted widget updates its entry in the draft.
+- **Saving** checks the whole draft again and writes it with `origin = 'llm'`. A
+  widget edited since the draft was based on it fails the save with `Conflict`, and
+  nothing is written.
+
 ## Widget format
 
 This section is the current widget format, kept up to date as decisions change. The
 reasons are in [ADR 0013](/adr/0013-widget-definition-sql-echarts.md), amended by
 [ADR 0016](/adr/0016-widget-buckets-and-dashboard-variables.md) and
 [ADR 0018](/adr/0018-repeated-widgets.md); the zod schema in
-`server/src/domain/widget.ts` is the check. It is also the reference that a prompt
-for LLM-generated widgets is built from.
+`server/src/domain/widget.ts` is the check. The assistant's guide in
+`server/src/app/assist-prompt.ts` repeats parts of it for the model and must follow
+its changes.
 
 A widget is stored as a definition plus its section and its place on that section's grid:
 
@@ -379,6 +408,8 @@ widget sets is saved, with a warning, since the setter may be added later.
 | A write to `widget`, `section` or `setting` carries the current `version`                         | `Conflict`                |
 | A journal save carries the current revision in `If-Match`, and `hledger check` passes             | `Conflict` / `Validation` |
 | A widget names a section that exists; a section is deleted only when it has no widgets            | `Validation` / `Conflict` |
+| A draft names only widgets of its section, and replaces or removes the version it was based on    | `Validation` / `Conflict` |
+| The assistant is configured (`AI_API_KEY`, `AI_MODEL`) and the provider answers                   | `Unavailable`             |
 | A price source names a pricehist source, a quote from the journal other than itself, a ticker     | `Validation`              |
 | The prices file is one the main journal reads                                                     | `Validation`              |
 | After the first `P` record, the prices file has only `P` records and blank lines                  | `Validation`              |

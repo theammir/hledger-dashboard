@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { assistant } from "../../app/assist.ts";
 import { listSections } from "../../app/sections.ts";
 import { getSettings } from "../../app/settings.ts";
 import { listWidgets } from "../../app/widgets.ts";
@@ -16,6 +17,7 @@ export function dashboardRoutes(deps: Deps) {
       currencies: (await deps.cache.commodities())
         .filter((x) => x.kind === "currency")
         .map((x) => x.symbol),
+      assistant: assistant(deps),
     }),
   );
 }

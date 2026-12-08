@@ -4,7 +4,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUIDv7 } from "node:crypto";
 
-export type ProcessKind = "http" | "sync" | "prices" | "startup";
+export type ProcessKind = "http" | "sync" | "prices" | "startup" | "assist";
 
 export interface ProcessContext {
   readonly processId: string;

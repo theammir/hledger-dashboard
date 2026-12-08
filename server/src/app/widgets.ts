@@ -1,4 +1,4 @@
-import { ValidationError } from "../domain/errors.ts";
+import { type FieldError, ValidationError } from "../domain/errors.ts";
 import {
   type Bucket,
   resolveWindow,
@@ -40,7 +40,10 @@ function parseDefinition(input: WidgetDefinitionInput): WidgetDefinition {
 }
 
 /** Values for a dry run of the SQL: today's month and the main currency. */
-async function sampleParams(deps: Pick<Deps, "state" | "clock">, definition: WidgetDefinition) {
+export async function sampleParams(
+  deps: Pick<Deps, "state" | "clock">,
+  definition: WidgetDefinition,
+) {
   const today = deps.clock.today();
   return {
     from: `${today.slice(0, 7)}-01`,
@@ -52,7 +55,7 @@ async function sampleParams(deps: Pick<Deps, "state" | "clock">, definition: Wid
 }
 
 /** Schema, then a dry run whose column names must cover every column the definition reads. */
-async function checked(
+export async function checked(
   deps: Pick<Deps, "state" | "clock" | "cache">,
   input: WidgetDefinitionInput,
 ) {
@@ -69,6 +72,28 @@ async function checked(
     );
   }
   return definition;
+}
+
+/**
+ * The same checks as `checked`, returned instead of thrown, for the assistant to
+ * send back to the model (ADR 0020).
+ */
+export async function definitionProblems(
+  deps: Pick<Deps, "state" | "clock" | "cache">,
+  input: unknown,
+): Promise<FieldError[]> {
+  const parsed = WidgetDefinitionSchema.safeParse(input);
+  if (!parsed.success) {
+    return parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
+  }
+  const described = await deps.cache.describe(
+    parsed.data.query.sql,
+    await sampleParams(deps, parsed.data),
+  );
+  if ("error" in described) return [{ path: "query.sql", message: described.error }];
+  return referencedColumns(parsed.data)
+    .filter((c) => !described.columns.includes(c))
+    .map((c) => ({ path: "query.sql", message: `no column "${c}" in the result` }));
 }
 
 /**
@@ -168,19 +193,39 @@ export async function runWidgetQuery(
   request: WidgetDataRequest,
 ) {
   const widget = await deps.state.getWidget(id);
-  const declared = widget.definition.query.params ?? {};
+  return runDefinitionQuery(deps, widget.definition, request, id);
+}
+
+/**
+ * UC8: the rows of a widget the assistant's draft adds or changes, so the preview
+ * works like a saved tile (ADR 0020). Only the schema is checked; a query that
+ * fails is reported to the tile, as for a saved widget.
+ */
+export async function runPreviewQuery(
+  deps: Pick<Deps, "state" | "cache">,
+  input: WidgetDefinitionInput,
+  request: WidgetDataRequest,
+) {
+  return runDefinitionQuery(deps, parseDefinition(input), request, "preview");
+}
+
+async function runDefinitionQuery(
+  deps: Pick<Deps, "state" | "cache">,
+  definition: WidgetDefinition,
+  request: WidgetDataRequest,
+  label: string,
+) {
+  const declared = definition.query.params ?? {};
   for (const name of Object.keys(request.params ?? {})) {
     if (!(name in declared)) {
-      throw new ValidationError(`Widget "${widget.definition.title}" has no parameter $${name}`);
+      throw new ValidationError(`Widget "${definition.title}" has no parameter $${name}`);
     }
   }
-  const { bucket, bucketChoices } = widget.definition;
+  const { bucket, bucketChoices } = definition;
   if (request.bucket !== undefined && !(bucketChoices ?? []).includes(request.bucket)) {
-    throw new ValidationError(
-      `Widget "${widget.definition.title}" offers no bucket "${request.bucket}"`,
-    );
+    throw new ValidationError(`Widget "${definition.title}" offers no bucket "${request.bucket}"`);
   }
-  const window = request.window ? windowFromChoice(request.window) : widget.definition.window;
+  const window = request.window ? windowFromChoice(request.window) : definition.window;
   const range = resolveWindow({ from: request.from, to: request.to }, window);
   const params = {
     ...declared,
@@ -191,10 +236,10 @@ export async function runWidgetQuery(
     currency: (await deps.state.getSettings()).mainCurrency,
   };
   const started = performance.now();
-  const result = await deps.cache.query(widget.definition.query.sql, params);
+  const result = await deps.cache.query(definition.query.sql, params);
   log.info({
     event: "widget.query",
-    widget: id,
+    widget: label,
     rows: result.rows.length,
     ms: Math.round(performance.now() - started),
   });
