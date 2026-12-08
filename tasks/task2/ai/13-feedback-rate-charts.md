@@ -61,3 +61,21 @@ drill-down) are then shared by the copies.
 ## 🧑 Human (author), 21:31 UTC
 
 > accept 0018
+
+The agent implemented ADR 0018 and replaced the rates widget on the author's
+instance: three charts at x 6, w 3, two per row beside the spending pie.
+
+## 🧑 Human (author), 21:41 UTC
+
+> ok, but they are not in a separate section, they are right besides spendings in what seems to be a separate quarter?
+
+The agent offered a layout-only fix (the rates in their own full-width row) or real
+Grafana-like sections, which change the widget format again and need an ADR.
+
+## 🧑 Human (author), 21:44 UTC
+
+> let's decide on the real sections
+
+## 🧑 Human (author), 21:45 UTC
+
+> i suppose that now each section will have a +widget button, and x/y will be relative to a section. Each section also has a title and can be collapsed. Let's make sectons able to be collapsed by default.
