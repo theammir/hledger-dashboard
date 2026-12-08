@@ -30,3 +30,12 @@ The agent traced it: the indexing was its own assumption in the `domain.md` draf
 ## 🧑 Human (author), 21:12 UTC
 
 > I didn't actually intend to have multiple commodities on one chart, I wanted to have one per chart, and then design section separators (grafana-like), so that a bunch of commodities go in there and can be hidden. I didn't want to address it immediately, but seeing that there's a confusion, I'm saying it now.
+
+The agent proposed three ways to get one chart per commodity (a widget repeated
+per commodity, a widget created when a price source is saved, small charts in one
+tile), Grafana-like sections, and asked about timing, the mechanism, where the
+collapsed state is kept, and an interim fix.
+
+## 🧑 Human (author), 21:16 UTC
+
+> Maybe we make all charts (except for the main currency) visible by default, and hiding them individually is saved with the layout.
