@@ -54,12 +54,20 @@ function tree(series: Json, rows: Row[]): void {
   delete series.encode;
 }
 
+/**
+ * Deep copy of JSON data. Not structuredClone: the definition comes from Svelte
+ * state, which is a Proxy, and structuredClone throws DataCloneError on proxies.
+ */
+function copyJson<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 export function buildOption(
   definition: Pick<WidgetDefinition, "view">,
   context: RenderContext,
 ): Json {
   const format = formatters(context.currency);
-  const option = structuredClone(definition.view.echarts) as Json;
+  const option = copyJson(definition.view.echarts) as Json;
   const datasets: Json[] = [{ source: context.rows }];
 
   const seriesFor = definition.view.seriesFor;
@@ -69,7 +77,7 @@ export function buildOption(
       datasets.push({
         transform: { type: "filter", config: { dimension: seriesFor.column, "=": value } },
       });
-      return { ...structuredClone(seriesFor.template), name: String(value), datasetIndex: i + 1 };
+      return { ...copyJson(seriesFor.template), name: String(value), datasetIndex: i + 1 };
     });
   }
   option.dataset = datasets;

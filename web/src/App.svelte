@@ -1,24 +1,45 @@
 <script lang="ts">
-  import type { AppType } from "@hledger-dashboard/server/app";
-  import { hc } from "hono/client";
+  import Dashboard from "./components/Dashboard.svelte";
+  import JournalEditor from "./components/JournalEditor.svelte";
+  import SyncPanel from "./components/SyncPanel.svelte";
+  import Toast from "./components/Toast.svelte";
 
-  const api = hc<AppType>("/");
-
-  async function fetchHealth() {
-    const res = await api.api.health.$get();
-    return await res.json();
-  }
-
-  const health = fetchHealth();
+  const tabs = ["dashboard", "journal", "sync"] as const;
+  let tab = $state<(typeof tabs)[number]>("dashboard");
+  $effect(() => {
+    const fromHash = () => {
+      const hash = location.hash.slice(1);
+      tab = (tabs as readonly string[]).includes(hash)
+        ? (hash as (typeof tabs)[number])
+        : "dashboard";
+    };
+    fromHash();
+    addEventListener("hashchange", fromHash);
+    return () => removeEventListener("hashchange", fromHash);
+  });
 </script>
 
 <main>
-  <h1>hledger dashboard</h1>
-  {#await health}
-    <p>Connecting to the server…</p>
-  {:then status}
-    <p>Server is up, hledger {status.hledger}.</p>
-  {:catch}
-    <p>Server is unreachable, or hledger is unavailable.</p>
-  {/await}
+  <header>
+    <h1>hledger dashboard</h1>
+    {#each tabs as t}
+      <a href={`#${t}`} class:active={tab === t}>{t}</a>
+    {/each}
+  </header>
+  {#if tab === "dashboard"}
+    <Dashboard />
+  {:else if tab === "journal"}
+    <JournalEditor />
+  {:else}
+    <SyncPanel />
+  {/if}
 </main>
+<Toast />
+
+<style>
+  :global(body) { background: #111; color: #ddd; font: 13px system-ui, sans-serif; margin: 12px; }
+  header { display: flex; gap: 14px; align-items: baseline; margin-bottom: 10px; }
+  h1 { font-size: 16px; margin: 0; }
+  a { color: #888; text-decoration: none; }
+  a.active { color: #fff; border-bottom: 2px solid #4caf50; }
+</style>

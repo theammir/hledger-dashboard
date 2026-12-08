@@ -127,3 +127,9 @@ test("sunburst rows with account paths become a tree", () => {
     },
   ]);
 });
+
+test("a definition held in reactive state (a Proxy) can be rendered", () => {
+  const echarts = new Proxy({ title: { text: "{{last.x}}" } }, {});
+  const option = buildOption({ view: { echarts } }, ctx([{ x: 1 }]));
+  assert.deepEqual(option.title, { text: "1" });
+});
