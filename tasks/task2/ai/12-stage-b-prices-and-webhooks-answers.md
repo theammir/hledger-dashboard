@@ -22,3 +22,11 @@ ADR 0017 amending 0008. It asked whether sources go in the table or in journal
 tags, and whether to draft ADR 0017 and start the parts that don't depend on it.
 
 > I agree
+
+## Accepting ADR 0017
+
+After the state store, the persistent cache, the git working copy and the webhook
+were done, the agent asked the author to accept ADR 0017 before building the price
+part.
+
+> i accept 0017

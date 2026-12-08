@@ -2,7 +2,7 @@
 
 # 0017. Price sources set in the dashboard, fetched from the last known price
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-08
 - Assignment: task2
 
