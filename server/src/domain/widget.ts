@@ -1,4 +1,4 @@
-// The widget format of ADR 0013, amended by ADR 0016 and ADR 0018; described for people and
+// The widget format of ADR 0013, amended by ADRs 0016, 0018 and 0019; described for people and
 // LLMs in tasks/task2/domain.md ("Widget format"). Shared with web/ (package
 // export "./widget").
 import { z } from "zod";
@@ -150,9 +150,28 @@ export type WidgetOrigin = z.infer<typeof WidgetOriginSchema>;
 
 export interface Widget {
   id: string;
+  /** The section it sits in; `grid` is inside that section's own grid (ADR 0019). */
+  sectionId: string;
   definition: WidgetDefinition;
   grid: Grid;
   origin: WidgetOrigin;
+  version: number;
+  updatedAt: string;
+}
+
+/** What the section editor sets; the order on the page is moved separately. */
+export const SectionInputSchema = z.object({
+  title: z.string().trim().min(1).max(80),
+  /** The section opens collapsed; folding it on the page is not saved. */
+  collapsed: z.boolean(),
+});
+export type SectionInput = z.infer<typeof SectionInputSchema>;
+
+/** A titled part of the dashboard with its own 12-column grid (ADR 0019). */
+export interface Section extends SectionInput {
+  id: string;
+  /** Order on the page, ascending. */
+  position: number;
   version: number;
   updatedAt: string;
 }

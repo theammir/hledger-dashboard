@@ -109,13 +109,24 @@ function bigNumber(
   };
 }
 
+/** The sections a new dashboard starts with (ADR 0019), in page order. */
+export const PRESET_SECTIONS = [
+  { key: "overview", title: "Overview", collapsed: false },
+  { key: "cashflow", title: "Cash flow", collapsed: false },
+  // One chart per commodity can be many; they stay folded until asked for.
+  { key: "rates", title: "Exchange rates", collapsed: true },
+] as const;
+
 export const PRESETS: ReadonlyArray<{
   key: string;
+  section: (typeof PRESET_SECTIONS)[number]["key"];
   definition: WidgetDefinitionInput;
+  /** Inside the section's grid. */
   grid: Grid;
 }> = [
   {
     key: "stats",
+    section: "overview",
     grid: { x: 0, y: 0, w: 3, h: 4 },
     definition: {
       title: "Journal",
@@ -183,6 +194,7 @@ export const PRESETS: ReadonlyArray<{
   },
   {
     key: "netWorth",
+    section: "overview",
     grid: { x: 3, y: 0, w: 9, h: 4 },
     definition: {
       title: "Net worth",
@@ -227,16 +239,19 @@ export const PRESETS: ReadonlyArray<{
   },
   {
     key: "bigNetWorth",
+    section: "overview",
     grid: { x: 0, y: 4, w: 4, h: 2 },
     definition: bigNumber("Net worth", "net_worth", "#4caf50"),
   },
   {
     key: "bigInvested",
+    section: "overview",
     grid: { x: 4, y: 4, w: 4, h: 2 },
     definition: bigNumber("Invested", "invested", "#2196f3"),
   },
   {
     key: "savingsRate",
+    section: "overview",
     grid: { x: 8, y: 4, w: 4, h: 2 },
     definition: {
       title: "Savings rate",
@@ -288,7 +303,8 @@ export const PRESETS: ReadonlyArray<{
   },
   {
     key: "cashflow",
-    grid: { x: 0, y: 6, w: 12, h: 4 },
+    section: "cashflow",
+    grid: { x: 0, y: 0, w: 12, h: 4 },
     definition: {
       title: "Cash flow",
       bucket: "month",
@@ -356,7 +372,8 @@ export const PRESETS: ReadonlyArray<{
   },
   {
     key: "spending",
-    grid: { x: 0, y: 10, w: 6, h: 5 },
+    section: "cashflow",
+    grid: { x: 0, y: 4, w: 12, h: 5 },
     definition: {
       title: "Spending",
       follows: { range: "focus" },
@@ -392,7 +409,8 @@ export const PRESETS: ReadonlyArray<{
   },
   {
     key: "rates",
-    grid: { x: 6, y: 10, w: 3, h: 5 },
+    section: "rates",
+    grid: { x: 0, y: 0, w: 4, h: 4 },
     definition: {
       title: "{{repeat}} in {{last.currency}}",
       windowChoices: ["inherit", "1W", "1M", "1Y", "ytd", "5Y"],

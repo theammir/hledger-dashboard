@@ -10,7 +10,11 @@ import { onInvalid } from "../validate.ts";
 
 const IsoDate = z.string().refine(isIsoDate, "use YYYY-MM-DD");
 // The definition is validated by the use case, which reports content errors as 422.
-const Body = z.object({ definition: z.record(z.string(), z.unknown()), grid: GridSchema });
+const Body = z.object({
+  sectionId: z.string().min(1),
+  definition: z.record(z.string(), z.unknown()),
+  grid: GridSchema,
+});
 const DataBody = z.object({
   from: IsoDate,
   to: IsoDate,
@@ -22,16 +26,20 @@ const DataBody = z.object({
 export function widgetRoutes(deps: Deps) {
   return new Hono<HttpEnv>()
     .post("/", sValidator("json", Body, onInvalid), async (c) => {
-      const { definition, grid } = c.req.valid("json");
-      return c.json(await createWidget(deps, { definition: definition as never, grid }), 201);
+      const { sectionId, definition, grid } = c.req.valid("json");
+      return c.json(
+        await createWidget(deps, { sectionId, definition: definition as never, grid }),
+        201,
+      );
     })
     .put(
       "/:id",
       sValidator("json", Body.extend({ version: z.int().min(1) }), onInvalid),
       async (c) => {
-        const { definition, grid, version } = c.req.valid("json");
+        const { sectionId, definition, grid, version } = c.req.valid("json");
         return c.json(
           await updateWidget(deps, c.req.param("id"), {
+            sectionId,
             definition: definition as never,
             grid,
             version,

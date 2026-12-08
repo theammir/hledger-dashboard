@@ -1,7 +1,7 @@
 erDiagram
   %% Source of truth: journal files in git (stage A: fixture directory).
   %% Cache (stage A in memory, stage B cache.duckdb): REVISION .. RATE; rebuilt per revision.
-  %% State (stage A in memory, stage B state.duckdb): SETTING, WIDGET, PENDING_PRICE, PRICE_SOURCE, SYNC_RUN.
+  %% State (stage A in memory, stage B state.duckdb): SETTING, SECTION, WIDGET, PENDING_PRICE, PRICE_SOURCE, SYNC_RUN.
   %% Column-level schema and formulas: tasks/task2/domain.md.
 
   REVISION ||--o{ TXN : contains
@@ -14,6 +14,7 @@ erDiagram
   COMMODITY ||--o{ PENDING_PRICE : "base / quote"
   COMMODITY ||--o| PRICE_SOURCE : "fetched by (ADR 0017)"
   SETTING }o--|| COMMODITY : "main_currency (kind=currency)"
+  SECTION ||--o{ WIDGET : "holds (ADR 0019)"
   SYNC_RUN }o--o| REVISION : "ingested"
 
   REVISION {
@@ -55,10 +56,18 @@ erDiagram
     json value
     int version "optimistic lock"
   }
+  SECTION {
+    text id PK
+    text title
+    double position "order on the page"
+    bool collapsed "opens collapsed"
+    int version "optimistic lock"
+  }
   WIDGET {
     text id PK
+    text section_id FK
     json definition "query, window, view, interactions (ADR 0013)"
-    json grid
+    json grid "inside its section"
     int version "optimistic lock"
   }
   PENDING_PRICE {

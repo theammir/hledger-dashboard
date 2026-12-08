@@ -16,7 +16,8 @@ import {
 } from "../domain/widget.ts";
 import { log } from "../platform/log.ts";
 import type { Deps } from "../ports/deps.ts";
-import { PRESETS } from "../presets/widgets.ts";
+import { PRESET_SECTIONS, PRESETS } from "../presets/widgets.ts";
+import { checkSection } from "./sections.ts";
 
 export interface WidgetDataRequest {
   from: string;
@@ -95,11 +96,18 @@ export const listWidgets = (deps: Pick<Deps, "state">) => deps.state.listWidgets
 
 export async function createWidget(
   deps: Pick<Deps, "state" | "clock" | "cache">,
-  input: { definition: WidgetDefinitionInput; grid: Grid; origin?: WidgetOrigin | undefined },
+  input: {
+    sectionId: string;
+    definition: WidgetDefinitionInput;
+    grid: Grid;
+    origin?: WidgetOrigin | undefined;
+  },
 ): Promise<Widget & { warnings: string[] }> {
+  await checkSection(deps, input.sectionId);
   const definition = await checked(deps, input.definition);
   const notes = await warnings(deps, null, definition);
   const widget = await deps.state.insertWidget({
+    sectionId: input.sectionId,
     definition,
     grid: input.grid,
     origin: input.origin ?? "user",
@@ -110,22 +118,37 @@ export async function createWidget(
 export async function updateWidget(
   deps: Pick<Deps, "state" | "clock" | "cache">,
   id: string,
-  input: { definition: WidgetDefinitionInput; grid: Grid; version: number },
+  input: { sectionId: string; definition: WidgetDefinitionInput; grid: Grid; version: number },
 ): Promise<Widget & { warnings: string[] }> {
   await deps.state.getWidget(id);
+  await checkSection(deps, input.sectionId);
   const definition = await checked(deps, input.definition);
   const notes = await warnings(deps, id, definition);
-  const widget = await deps.state.updateWidget(id, { definition, grid: input.grid }, input.version);
+  const widget = await deps.state.updateWidget(
+    id,
+    { sectionId: input.sectionId, definition, grid: input.grid },
+    input.version,
+  );
   return { ...widget, warnings: notes };
 }
 
 export const deleteWidget = (deps: Pick<Deps, "state">, id: string, version: number) =>
   deps.state.deleteWidget(id, version);
 
+/** An empty dashboard gets the preset sections and widgets (ADR 0019). */
 export async function seedPresets(deps: Pick<Deps, "state" | "clock" | "cache">): Promise<number> {
-  if ((await deps.state.listWidgets()).length > 0) return 0;
+  const [widgets, sections] = await Promise.all([
+    deps.state.listWidgets(),
+    deps.state.listSections(),
+  ]);
+  if (widgets.length > 0 || sections.length > 0) return 0;
+  const ids = new Map<string, string>();
+  for (const { key, title, collapsed } of PRESET_SECTIONS) {
+    ids.set(key, (await deps.state.insertSection({ title, collapsed })).id);
+  }
   for (const preset of PRESETS) {
     await deps.state.insertWidget({
+      sectionId: ids.get(preset.section) ?? "",
       definition: parseDefinition(preset.definition),
       grid: preset.grid,
       origin: "preset",

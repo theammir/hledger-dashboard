@@ -21,6 +21,9 @@ const definition = WidgetDefinitionSchema.parse({
   view: { echarts: {} },
 });
 const grid = { x: 0, y: 0, w: 4, h: 2 };
+/** The first section of a store, created if there is none: widgets need one (ADR 0019). */
+const sectionOf = async (s: StateStore) =>
+  (await s.listSections())[0]?.id ?? (await s.insertSection({ title: "S", collapsed: false })).id;
 const clock = fixedClock("2026-01-15");
 const options = { clock, defaultCurrency: "UAH" };
 
@@ -92,26 +95,85 @@ for (const [name, create] of Object.entries(stores)) {
 
     test("widgets: versions, stale writes and missing ids", async () => {
       const s = await create();
-      const w = await s.insertWidget({ definition, grid, origin: "user" });
+      const w = await s.insertWidget({
+        sectionId: await sectionOf(s),
+        definition,
+        grid,
+        origin: "user",
+      });
       assert.equal(w.version, 1);
       assert.match(w.id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f-]{21}$/);
       assert.equal(w.updatedAt, clock.now().toISOString());
       assert.deepEqual(await s.getWidget(w.id), w);
-      const moved = await s.updateWidget(w.id, { definition, grid: { ...grid, x: 2 } }, 1);
+      const moved = await s.updateWidget(
+        w.id,
+        { sectionId: w.sectionId, definition, grid: { ...grid, x: 2 } },
+        1,
+      );
       assert.equal(moved.version, 2);
       assert.equal(moved.grid.x, 2);
-      await assert.rejects(s.updateWidget(w.id, { definition, grid }, 1), ConflictError);
+      await assert.rejects(
+        s.updateWidget(w.id, { sectionId: w.sectionId, definition, grid }, 1),
+        ConflictError,
+      );
       await assert.rejects(s.deleteWidget(w.id, 1), ConflictError);
       await s.deleteWidget(w.id, 2);
       await assert.rejects(s.getWidget(w.id), NotFoundError);
-      await assert.rejects(s.updateWidget(w.id, { definition, grid }, 2), NotFoundError);
+      await assert.rejects(
+        s.updateWidget(w.id, { sectionId: w.sectionId, definition, grid }, 2),
+        NotFoundError,
+      );
       await assert.rejects(s.deleteWidget(w.id, 2), NotFoundError);
+    });
+
+    test("sections: page order, versions, and no delete while widgets are in it", async () => {
+      const s = await create();
+      const a = await s.insertSection({ title: "A", collapsed: false });
+      const b = await s.insertSection({ title: "B", collapsed: true });
+      assert.deepEqual(
+        (await s.listSections()).map((x) => [x.title, x.position, x.collapsed]),
+        [
+          ["A", 1, false],
+          ["B", 2, true],
+        ],
+      );
+      const moved = await s.updateSection(
+        b.id,
+        { title: "B2", collapsed: false, position: 0.5 },
+        1,
+      );
+      assert.equal(moved.version, 2);
+      assert.deepEqual(
+        (await s.listSections()).map((x) => x.title),
+        ["B2", "A"],
+      );
+      await assert.rejects(
+        s.updateSection(b.id, { title: "x", collapsed: false, position: 1 }, 1),
+        ConflictError,
+      );
+      const w = await s.insertWidget({ sectionId: a.id, definition, grid, origin: "user" });
+      assert.equal(w.sectionId, a.id);
+      await assert.rejects(s.deleteSection(a.id, 1), /still has widgets/);
+      await s.deleteWidget(w.id, 1);
+      await s.deleteSection(a.id, 1);
+      await assert.rejects(s.deleteSection(a.id, 1), NotFoundError);
+      assert.equal((await s.listSections()).length, 1);
     });
 
     test("widgets are listed in creation order", async () => {
       const s = await create();
-      const a = await s.insertWidget({ definition, grid, origin: "preset" });
-      const b = await s.insertWidget({ definition, grid, origin: "user" });
+      const a = await s.insertWidget({
+        sectionId: await sectionOf(s),
+        definition,
+        grid,
+        origin: "preset",
+      });
+      const b = await s.insertWidget({
+        sectionId: await sectionOf(s),
+        definition,
+        grid,
+        origin: "user",
+      });
       assert.deepEqual(
         (await s.listWidgets()).map((w) => w.id),
         [a.id, b.id],
@@ -142,7 +204,12 @@ describe("state.duckdb across restarts", () => {
   test("widgets, settings and pending prices survive a reopen (AC6)", async () => {
     const path = nextFile();
     const first = await createDuckDbState({ ...options, path });
-    const w = await first.insertWidget({ definition, grid, origin: "user" });
+    const w = await first.insertWidget({
+      sectionId: await sectionOf(first),
+      definition,
+      grid,
+      origin: "user",
+    });
     await first.saveSettings({ mainCurrency: "EUR" }, 1);
     await first.addPendingPrices([{ date: "2026-01-15", base: "USD", quote: "UAH", rate: "41" }]);
     first.close();
@@ -209,5 +276,38 @@ describe("state.duckdb across restarts", () => {
     assert.deepEqual(rows.getRowObjectsJS(), [{ rate: "43.70" }]);
     connection.closeSync();
     instance.closeSync();
+  });
+
+  test("0004 puts the widgets of a dashboard from before sections into one, in place", async () => {
+    const real = new URL("../migrations/state/", import.meta.url);
+    const migrations = await mkdtemp(join(dir, "migrations-"));
+    const names = ["0001-initial.sql", "0002-price-sources.sql", "0003-drop-stub-prices.sql"];
+    for (const name of names) await copyFile(new URL(name, real), join(migrations, name));
+    const url = pathToFileURL(`${migrations}/`);
+    const instance = await DuckDBInstance.create(":memory:");
+    const connection = await instance.connect();
+    await migrate(connection, url);
+    await connection.run(
+      `INSERT INTO widget VALUES (uuidv7(), $d, '{"x":1,"y":2,"w":3,"h":4}', 'preset', 1, now())`,
+      { d: JSON.stringify(definition) },
+    );
+
+    await copyFile(new URL("0004-sections.sql", real), join(migrations, "0004-sections.sql"));
+    assert.deepEqual(await migrate(connection, url), [4]);
+    const rows = await connection.runAndReadAll(
+      `SELECT s.title, s.collapsed, w.grid FROM widget w JOIN section s ON s.id = w.section_id`,
+    );
+    assert.deepEqual(rows.getRowObjectsJS(), [
+      { title: "Dashboard", collapsed: false, grid: '{"x":1,"y":2,"w":3,"h":4}' },
+    ]);
+    connection.closeSync();
+    instance.closeSync();
+  });
+
+  test("0004 on a new database creates no section; the presets bring theirs", async () => {
+    const path = nextFile();
+    const state = await createDuckDbState({ ...options, path });
+    assert.deepEqual(await state.listSections(), []);
+    state.close();
   });
 });

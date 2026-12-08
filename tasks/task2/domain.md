@@ -136,8 +136,8 @@ Consequences that are accepted for now:
   use it instead of the dashboard range; see "Dashboard variables" below.
 
 **The rate explorer** uses `windowChoices: ["inherit", "1W", "1M", "1Y", "ytd", "5Y"]`.
-It follows the dashboard by default. It is one chart per commodity, except the main
-currency, each showing the actual rate in the main currency
+It follows the dashboard by default, and sits in the "Exchange rates" section,
+collapsed by default. It is one chart per commodity, except the main currency, each showing the actual rate in the main currency
 ([ADR 0018](/adr/0018-repeated-widgets.md)). A commodity that gets rates appears by
 itself; a chart hidden with its ✕ stays hidden until it is shown again in the
 widget editor. The window selector on the first chart applies to all of them.
@@ -213,7 +213,8 @@ the posting date) and the account's `type` and `roles`.
 | Table           | Columns                                                                                                                                                                                     |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `setting`       | `key` PK, `value` JSON, `version`, `updated_at`                                                                                                                                             |
-| `widget`        | `id` PK (UUIDv7), `definition` JSON (ADR 0013), `grid` JSON, `origin` (`preset`, `user`, `llm`), `version`, `updated_at`                                                                    |
+| `section`       | `id` PK (UUIDv7), `title`, `position` (order on the page), `collapsed` (opens collapsed), `version`, `updated_at`                                                                           |
+| `widget`        | `id` PK (UUIDv7), `section_id`, `definition` JSON (ADR 0013), `grid` JSON (inside its section), `origin` (`preset`, `user`, `llm`), `version`, `updated_at`                                 |
 | `pending_price` | `date`, `base`, `quote`, `rate`, `source`, `fetched_at`; PK (`date`, `base`, `quote`)                                                                                                       |
 | `price_source`  | `commodity` PK, `source` (a pricehist source, or `manual`), `quote`, `ticker`, `version`, `updated_at`                                                                                      |
 | `sync_run`      | `process_id` PK (UUIDv7), `trigger` (`webhook`, `poll`, `manual`, `save`), `caused_by` (list), `started_at`, `finished_at`, `outcome` (`ok`, `skipped`, `failed`), `revision`, `error_code` |
@@ -229,6 +230,26 @@ the posting date) and the account's `type` and `roles`.
 - Only the newest 500 `sync_run` rows are kept.
 - `state.duckdb` lives in `DATA_DIR` (default `server/.data/`).
 
+## Dashboard sections
+
+The page is a list of sections ([ADR 0019](/adr/0019-dashboard-sections.md)), one
+under another in `position` order. Each has a title and its own 12-column grid;
+a widget belongs to one section and its `grid` is inside it, so `y = 0` is the
+section's first row.
+
+- **The header** has the title (click to fold or unfold), the widget count,
+  "+ Widget" (the new widget goes under the last one in that section), ↑ and ↓ to
+  move the section, and ✎ for its title, "collapsed when the dashboard opens", and
+  delete.
+- **Folding** on the page is not saved; a reload opens each section as its
+  `collapsed` flag says. A folded section renders no tiles and runs no queries.
+- **Deleting** is refused while the section has widgets (`Conflict`). A widget moves
+  to another section in the widget editor; it keeps `x`, `w` and `h` and goes under
+  the last tile there.
+- **A new dashboard** starts with "Overview" (journal, net worth, big numbers),
+  "Cash flow" (cash flow, spending) and "Exchange rates" (collapsed). A dashboard
+  from before sections had its widgets moved into one section, "Dashboard", in place.
+
 ## Widget format
 
 This section is the current widget format, kept up to date as decisions change. The
@@ -238,24 +259,24 @@ reasons are in [ADR 0013](/adr/0013-widget-definition-sql-echarts.md), amended b
 `server/src/domain/widget.ts` is the check. It is also the reference that a prompt
 for LLM-generated widgets is built from.
 
-A widget is stored as a definition plus its place on the grid:
+A widget is stored as a definition plus its section and its place on that section's grid:
 
-| Field                    | Meaning                                                                                                               |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `title`                  | 1–80 characters, shown in the tile header; value templates and `{{repeat}}` are filled                                |
-| `grid`                   | `{x, y, w, h}` on a 12-column grid; `x + w ≤ 12`; one row is 70 px; `hidden`: values of a repeated widget not shown   |
-| `query.sql`              | one DuckDB `SELECT` (or `WITH … SELECT`) over the `w1` views and `valued_postings(currency)`                          |
-| `query.params`           | the widget's own parameters with defaults: `{name: string \| number}`                                                 |
-| `window`                 | `inherit` (default), `ytd` or `{last: "<n><D\|W\|M\|Y>"}`; see Time                                                   |
-| `windowChoices`          | optional list of windows for a selector in the tile; the choice is not saved                                          |
-| `bucket`                 | optional `day`, `week`, `month`, `quarter` or `year`, bound as `$bucket`; see Time                                    |
-| `bucketChoices`          | optional list of buckets for a selector in the tile, including `bucket`; the choice is not saved                      |
-| `follows`                | optional `{range?, values?}`: dashboard variables the query uses; see Dashboard variables                             |
-| `view.echarts`           | an ECharts option as JSON, plus the runtime additions below                                                           |
-| `view.seriesFor`         | optional `{column, template}`: one series per distinct value of `column`                                              |
-| `view.repeat`            | optional `{column}`: one tile per distinct value of `column`, each drawn from that value's rows                       |
-| `interactions.drilldown` | optional `{param, from, when?}`: a click sets `param` from column `from` of the clicked row, if column `when` is true |
-| `interactions.select`    | optional `{set: {variable: column \| {from, to}}}`: a click sets dashboard variables from the clicked row             |
+| Field                    | Meaning                                                                                                                |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `title`                  | 1–80 characters, shown in the tile header; value templates and `{{repeat}}` are filled                                 |
+| `grid`                   | `{x, y, w, h}` on its section's 12-column grid; `x + w ≤ 12`; one row is 70 px; `hidden`: copies of a repeat not shown |
+| `query.sql`              | one DuckDB `SELECT` (or `WITH … SELECT`) over the `w1` views and `valued_postings(currency)`                           |
+| `query.params`           | the widget's own parameters with defaults: `{name: string \| number}`                                                  |
+| `window`                 | `inherit` (default), `ytd` or `{last: "<n><D\|W\|M\|Y>"}`; see Time                                                    |
+| `windowChoices`          | optional list of windows for a selector in the tile; the choice is not saved                                           |
+| `bucket`                 | optional `day`, `week`, `month`, `quarter` or `year`, bound as `$bucket`; see Time                                     |
+| `bucketChoices`          | optional list of buckets for a selector in the tile, including `bucket`; the choice is not saved                       |
+| `follows`                | optional `{range?, values?}`: dashboard variables the query uses; see Dashboard variables                              |
+| `view.echarts`           | an ECharts option as JSON, plus the runtime additions below                                                            |
+| `view.seriesFor`         | optional `{column, template}`: one series per distinct value of `column`                                               |
+| `view.repeat`            | optional `{column}`: one tile per distinct value of `column`, each drawn from that value's rows                        |
+| `interactions.drilldown` | optional `{param, from, when?}`: a click sets `param` from column `from` of the clicked row, if column `when` is true  |
+| `interactions.select`    | optional `{set: {variable: column \| {from, to}}}`: a click sets dashboard variables from the clicked row              |
 
 **The query:**
 
@@ -354,8 +375,9 @@ widget sets is saved, with a warning, since the setter may be added later.
 | Widget SQL is one statement, a `SELECT` or `WITH … SELECT`, and runs with `LIMIT 0` on `w1`       | `QueryFailed`             |
 | Columns named in a widget's `interactions`, `seriesFor` and `repeat` are in that dry run's result | `Validation`              |
 | A widget's grid fits the 12-column grid                                                           | `Validation`              |
-| A write to `widget` or `setting` carries the current `version`                                    | `Conflict`                |
+| A write to `widget`, `section` or `setting` carries the current `version`                         | `Conflict`                |
 | A journal save carries the current revision in `If-Match`, and `hledger check` passes             | `Conflict` / `Validation` |
+| A widget names a section that exists; a section is deleted only when it has no widgets            | `Validation` / `Conflict` |
 | A price source names a pricehist source, a quote from the journal other than itself, a ticker     | `Validation`              |
 | The prices file is one the main journal reads                                                     | `Validation`              |
 | After the first `P` record, the prices file has only `P` records and blank lines                  | `Validation`              |

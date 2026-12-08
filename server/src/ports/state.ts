@@ -1,4 +1,11 @@
-import type { Grid, Widget, WidgetDefinition, WidgetOrigin } from "../domain/widget.ts";
+import type {
+  Grid,
+  Section,
+  SectionInput,
+  Widget,
+  WidgetDefinition,
+  WidgetOrigin,
+} from "../domain/widget.ts";
 import type { PriceRow } from "./ledger.ts";
 export interface Settings {
   mainCurrency: string;
@@ -20,6 +27,7 @@ export interface PriceSourceConfig extends PriceSourceInput {
 }
 export type PendingPrice = PriceRow & { source?: string | undefined };
 export interface NewWidget {
+  sectionId: string;
   definition: WidgetDefinition;
   grid: Grid;
   origin: WidgetOrigin;
@@ -38,12 +46,23 @@ export interface SyncRun {
 export interface StateStore {
   getSettings(): Promise<Settings>;
   saveSettings(patch: SettingsPatch, expectedVersion: number): Promise<Settings>;
+  /** In page order. */
+  listSections(): Promise<Section[]>;
+  /** Appended after the last section. */
+  insertSection(input: SectionInput): Promise<Section>;
+  updateSection(
+    id: string,
+    patch: SectionInput & { position: number },
+    expectedVersion: number,
+  ): Promise<Section>;
+  /** Conflict while widgets are in it. */
+  deleteSection(id: string, expectedVersion: number): Promise<void>;
   listWidgets(): Promise<Widget[]>;
   getWidget(id: string): Promise<Widget>;
   insertWidget(widget: NewWidget): Promise<Widget>;
   updateWidget(
     id: string,
-    patch: { definition: WidgetDefinition; grid: Grid },
+    patch: { sectionId: string; definition: WidgetDefinition; grid: Grid },
     expectedVersion: number,
   ): Promise<Widget>;
   deleteWidget(id: string, expectedVersion: number): Promise<void>;

@@ -7,8 +7,10 @@ import type { Deps } from "../src/ports/deps.ts";
 import { createTestDeps } from "./support/deps.ts";
 
 let deps: Deps;
+let sectionId: string;
 before(async () => {
   deps = await createTestDeps();
+  sectionId = (await deps.state.listSections())[0]?.id ?? "";
 });
 const grid = { x: 0, y: 20, w: 6, h: 3 };
 const view = { echarts: { series: [{ type: "bar" }] } };
@@ -17,16 +19,22 @@ const base = { from: "2025-01-01", to: "2025-12-31" };
 test("a new widget's SQL is dry-run before it is stored", async () => {
   await assert.rejects(
     createWidget(deps, {
+      sectionId,
       definition: { title: "Bad", query: { sql: "SELECT nope FROM txn" }, view },
       grid,
     }),
     QueryFailedError,
   );
   await assert.rejects(
-    createWidget(deps, { definition: { title: "", query: { sql: "SELECT 1" }, view }, grid }),
+    createWidget(deps, {
+      sectionId,
+      definition: { title: "", query: { sql: "SELECT 1" }, view },
+      grid,
+    }),
     ValidationError,
   );
   const ok = await createWidget(deps, {
+    sectionId,
     definition: {
       title: "Count",
       query: { sql: "SELECT count(*) AS n FROM txn WHERE date <= $to" },
@@ -39,18 +47,30 @@ test("a new widget's SQL is dry-run before it is stored", async () => {
 
 test("a stale version is a conflict", async () => {
   const w = await createWidget(deps, {
+    sectionId,
     definition: { title: "A", query: { sql: "SELECT 1 AS x" }, view },
     grid,
   });
-  await updateWidget(deps, w.id, { definition: { ...w.definition, title: "B" }, grid, version: 1 });
+  await updateWidget(deps, w.id, {
+    sectionId,
+    definition: { ...w.definition, title: "B" },
+    grid,
+    version: 1,
+  });
   await assert.rejects(
-    updateWidget(deps, w.id, { definition: w.definition, grid, version: 1 }),
+    updateWidget(deps, w.id, {
+      sectionId,
+      definition: w.definition,
+      grid,
+      version: 1,
+    }),
     ConflictError,
   );
 });
 
 test("the window choice overrides the widget's window; reserved and unknown params are rejected", async () => {
   const w = await createWidget(deps, {
+    sectionId,
     definition: {
       title: "Range",
       query: { sql: "SELECT $from AS f, $to AS t", params: { x: 1 } },
@@ -70,6 +90,7 @@ test("the window choice overrides the widget's window; reserved and unknown para
 
 test("$bucket is bound only for widgets that declare one, and only to offered choices", async () => {
   const w = await createWidget(deps, {
+    sectionId,
     definition: {
       title: "Buckets",
       bucket: "month",
@@ -86,6 +107,7 @@ test("$bucket is bound only for widgets that declare one, and only to offered ch
   await assert.rejects(runWidgetQuery(deps, w.id, { ...base, bucket: "day" }), ValidationError);
   await assert.rejects(
     createWidget(deps, {
+      sectionId,
       definition: { title: "No bucket", query: { sql: "SELECT $bucket AS b" }, view },
       grid,
     }),
@@ -100,7 +122,11 @@ test("columns read by select and drill-down must be in the dry-run result", asyn
     interactions: { select: { set: { focus: { from: "start", to: "end" } } } },
     view,
   };
-  const error = await createWidget(deps, { definition, grid }).catch((e: unknown) => e);
+  const error = await createWidget(deps, {
+    sectionId,
+    definition,
+    grid,
+  }).catch((e: unknown) => e);
   assert.ok(error instanceof ValidationError);
   assert.deepEqual(error.errors, [{ path: "query.sql", message: 'no column "end" in the result' }]);
 });
@@ -111,12 +137,17 @@ test("a repeated widget's column must be in the dry-run result (ADR 0018)", asyn
     query: { sql: "SELECT 'USD' AS commodity, 1 AS rate" },
     view: { echarts: {}, repeat: { column: "symbol" } },
   };
-  const error = await createWidget(deps, { definition, grid }).catch((e: unknown) => e);
+  const error = await createWidget(deps, {
+    sectionId,
+    definition,
+    grid,
+  }).catch((e: unknown) => e);
   assert.ok(error instanceof ValidationError);
   assert.deepEqual(error.errors, [
     { path: "query.sql", message: 'no column "symbol" in the result' },
   ]);
   const saved = await createWidget(deps, {
+    sectionId,
     definition: { ...definition, view: { echarts: {}, repeat: { column: "commodity" } } },
     grid: { ...grid, hidden: ["EUR"] },
   });
@@ -126,6 +157,7 @@ test("a repeated widget's column must be in the dry-run result (ADR 0018)", asyn
 test("followed values must be declared; a widget cannot set and follow one variable", async () => {
   const issues = async (definition: Record<string, unknown>) => {
     const error = await createWidget(deps, {
+      sectionId,
       definition: { title: "V", query: { sql: "SELECT 1 AS account" }, view, ...definition },
       grid,
     } as never).catch((e: unknown) => e);
@@ -146,6 +178,7 @@ test("followed values must be declared; a widget cannot set and follow one varia
 
 test("following a variable no widget sets is saved with a warning", async () => {
   const follower = await createWidget(deps, {
+    sectionId,
     definition: {
       title: "Follower",
       follows: { range: "period_of_interest" },
@@ -157,6 +190,7 @@ test("following a variable no widget sets is saved with a warning", async () => 
   assert.equal(follower.warnings.length, 1);
   assert.match(follower.warnings[0] ?? "", /period_of_interest/);
   const setter = await createWidget(deps, {
+    sectionId,
     definition: {
       title: "Setter",
       query: { sql: "SELECT '2025-01-01' AS a, '2025-01-31' AS b" },
@@ -167,6 +201,7 @@ test("following a variable no widget sets is saved with a warning", async () => 
   });
   assert.deepEqual(setter.warnings, []);
   const again = await updateWidget(deps, follower.id, {
+    sectionId,
     definition: follower.definition,
     grid,
     version: follower.version,

@@ -9,6 +9,7 @@ import { ConflictError, NotFoundError } from "../../domain/errors.ts";
 import { DEFAULT_PRICES_FILE } from "../../domain/prices-journal.ts";
 import {
   GridSchema,
+  type Section,
   type Widget,
   WidgetDefinitionSchema,
   WidgetOriginSchema,
@@ -41,11 +42,12 @@ const SettingRow = z
   })
   .transform((r): Settings => ({ ...r.value, version: r.version }));
 
-const WIDGET_COLUMNS = `CAST(id AS VARCHAR) AS id, definition, grid, origin, version,
-  ${ISO("updated_at")} AS updated_at`;
+const WIDGET_COLUMNS = `CAST(id AS VARCHAR) AS id, CAST(section_id AS VARCHAR) AS section_id,
+  definition, grid, origin, version, ${ISO("updated_at")} AS updated_at`;
 const WidgetRow = z
   .object({
     id: z.string(),
+    section_id: z.string(),
     definition: json(WidgetDefinitionSchema),
     grid: json(GridSchema),
     origin: WidgetOriginSchema,
@@ -53,11 +55,25 @@ const WidgetRow = z
     updated_at: z.string(),
   })
   .transform(
-    ({ updated_at, ...rest }): Widget => ({
+    ({ updated_at, section_id, ...rest }): Widget => ({
       ...rest,
+      sectionId: section_id,
       updatedAt: updated_at,
     }),
   );
+
+const SECTION_COLUMNS = `CAST(id AS VARCHAR) AS id, title, position, collapsed, version,
+  ${ISO("updated_at")} AS updated_at`;
+const SectionRow = z
+  .object({
+    id: z.string(),
+    title: z.string(),
+    position: z.number(),
+    collapsed: z.boolean(),
+    version: z.number(),
+    updated_at: z.string(),
+  })
+  .transform(({ updated_at, ...rest }): Section => ({ ...rest, updatedAt: updated_at }));
 
 const PriceRowSchema = z.object({
   date: z.string(),
@@ -161,6 +177,24 @@ export async function createDuckDbState(options: {
     throw new ConflictError(`The source of ${commodity} changed`, { version: current.version });
   }
 
+  /** A versioned write on a section returned no row: NotFound, still in use, or Conflict. */
+  async function staleSection(id: string, expected: number): Promise<never> {
+    const [current] = await select(
+      SectionRow,
+      `SELECT ${SECTION_COLUMNS} FROM section WHERE id = $id`,
+      { id },
+    );
+    if (!current) throw new NotFoundError(`Section ${id} does not exist`);
+    if (current.version === expected) {
+      throw new ConflictError(`Section "${current.title}" still has widgets`, {
+        version: current.version,
+      });
+    }
+    throw new ConflictError(`Section "${current.title}" changed since version ${expected}`, {
+      version: current.version,
+    });
+  }
+
   async function getSettings(): Promise<Settings> {
     const [settings] = await select(
       SettingRow,
@@ -194,6 +228,49 @@ export async function createDuckDbState(options: {
       });
     },
 
+    listSections: () =>
+      select(SectionRow, `SELECT ${SECTION_COLUMNS} FROM section ORDER BY position, id`),
+
+    async insertSection(input) {
+      const [section] = await select(
+        SectionRow,
+        `INSERT INTO section
+         SELECT $id, $title, coalesce(max(position), 0) + 1, $collapsed, 1, $at FROM section
+         RETURNING ${SECTION_COLUMNS}`,
+        { id: randomUUIDv7(), title: input.title, collapsed: input.collapsed, at: now() },
+      );
+      if (!section) throw new Error("INSERT … RETURNING returned no row");
+      return section;
+    },
+
+    async updateSection(id, patch, expectedVersion) {
+      const [section] = await select(
+        SectionRow,
+        `UPDATE section SET title = $title, collapsed = $collapsed, position = $position,
+           version = version + 1, updated_at = $at
+         WHERE id = $id AND version = $version RETURNING ${SECTION_COLUMNS}`,
+        {
+          id,
+          version: expectedVersion,
+          title: patch.title,
+          collapsed: patch.collapsed,
+          position: patch.position,
+          at: now(),
+        },
+      );
+      return section ?? staleSection(id, expectedVersion);
+    },
+
+    async deleteSection(id, expectedVersion) {
+      const reader = await connection.runAndReadAll(
+        `DELETE FROM section WHERE id = $id AND version = $version
+           AND NOT EXISTS (SELECT 1 FROM widget WHERE section_id = $id)
+         RETURNING id`,
+        { id, version: expectedVersion },
+      );
+      if (reader.currentRowCount === 0) await staleSection(id, expectedVersion);
+    },
+
     listWidgets: () => select(WidgetRow, `SELECT ${WIDGET_COLUMNS} FROM widget ORDER BY id`),
 
     getWidget,
@@ -201,10 +278,12 @@ export async function createDuckDbState(options: {
     async insertWidget(input) {
       const [widget] = await select(
         WidgetRow,
-        `INSERT INTO widget VALUES ($id, $definition, $grid, $origin, 1, $at)
+        `INSERT INTO widget (id, definition, grid, origin, version, updated_at, section_id)
+         VALUES ($id, $definition, $grid, $origin, 1, $at, $section)
          RETURNING ${WIDGET_COLUMNS}`,
         {
           id: randomUUIDv7(),
+          section: input.sectionId,
           definition: JSON.stringify(input.definition),
           grid: JSON.stringify(input.grid),
           origin: input.origin,
@@ -218,12 +297,13 @@ export async function createDuckDbState(options: {
     async updateWidget(id, patch, expectedVersion) {
       const [widget] = await select(
         WidgetRow,
-        `UPDATE widget SET definition = $definition, grid = $grid,
+        `UPDATE widget SET section_id = $section, definition = $definition, grid = $grid,
            version = version + 1, updated_at = $at
          WHERE id = $id AND version = $version RETURNING ${WIDGET_COLUMNS}`,
         {
           id,
           version: expectedVersion,
+          section: patch.sectionId,
           definition: JSON.stringify(patch.definition),
           grid: JSON.stringify(patch.grid),
           at: now(),

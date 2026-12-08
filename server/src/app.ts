@@ -3,6 +3,7 @@ import { dashboardRoutes } from "./http/routes/dashboard.ts";
 import { eventRoutes } from "./http/routes/events.ts";
 import { journalRoutes } from "./http/routes/journal.ts";
 import { priceRoutes } from "./http/routes/prices.ts";
+import { sectionRoutes } from "./http/routes/sections.ts";
 import { settingsRoutes } from "./http/routes/settings.ts";
 import { syncRoutes, type WebhookConfig } from "./http/routes/sync.ts";
 import { widgetRoutes } from "./http/routes/widgets.ts";
@@ -14,6 +15,7 @@ export function createApp(deps: Deps, options: { webhook?: WebhookConfig | null 
       c.json({ ok: true as const, hledger: await deps.ledger.version() }),
     )
     .route("/dashboard", dashboardRoutes(deps))
+    .route("/sections", sectionRoutes(deps))
     .route("/widgets", widgetRoutes(deps))
     .route("/settings", settingsRoutes(deps))
     .route("/journal", journalRoutes(deps))

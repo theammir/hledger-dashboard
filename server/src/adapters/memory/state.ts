@@ -2,7 +2,7 @@
 import { randomUUIDv7 } from "node:crypto";
 import { ConflictError, NotFoundError } from "../../domain/errors.ts";
 import { DEFAULT_PRICES_FILE } from "../../domain/prices-journal.ts";
-import type { Widget } from "../../domain/widget.ts";
+import type { Section, Widget } from "../../domain/widget.ts";
 import type { Clock } from "../../ports/clock.ts";
 import type { PriceRow } from "../../ports/ledger.ts";
 import type { PriceSourceConfig, Settings, StateStore, SyncRun } from "../../ports/state.ts";
@@ -14,6 +14,7 @@ export function createMemoryState(options: { clock: Clock; defaultCurrency: stri
     version: 1,
   };
   const widgets = new Map<string, Widget>();
+  const sections = new Map<string, Section>();
   const pending = new Map<string, PriceRow>();
   const sources = new Map<string, PriceSourceConfig>();
   const runs: SyncRun[] = [];
@@ -35,6 +36,16 @@ export function createMemoryState(options: { clock: Clock; defaultCurrency: stri
       );
     }
   };
+  const existingSection = (id: string, expected: number): Section => {
+    const section = sections.get(id);
+    if (!section) throw new NotFoundError(`Section ${id} does not exist`);
+    if (section.version !== expected) {
+      throw new ConflictError(`Section "${section.title}" changed since version ${expected}`, {
+        version: section.version,
+      });
+    }
+    return section;
+  };
 
   return {
     getSettings: async () => settings,
@@ -46,6 +57,39 @@ export function createMemoryState(options: { clock: Clock; defaultCurrency: stri
       }
       settings = { ...settings, ...patch, version: settings.version + 1 };
       return settings;
+    },
+    listSections: async () => [...sections.values()].sort((a, b) => a.position - b.position),
+    insertSection: async (input) => {
+      const last = Math.max(0, ...[...sections.values()].map((s) => s.position));
+      const section: Section = {
+        ...input,
+        id: randomUUIDv7(),
+        position: last + 1,
+        version: 1,
+        updatedAt: now(),
+      };
+      sections.set(section.id, section);
+      return section;
+    },
+    updateSection: async (id, patch, expectedVersion) => {
+      const section = existingSection(id, expectedVersion);
+      const next: Section = {
+        ...section,
+        ...patch,
+        version: section.version + 1,
+        updatedAt: now(),
+      };
+      sections.set(id, next);
+      return next;
+    },
+    deleteSection: async (id, expectedVersion) => {
+      const section = existingSection(id, expectedVersion);
+      if ([...widgets.values()].some((w) => w.sectionId === id)) {
+        throw new ConflictError(`Section "${section.title}" still has widgets`, {
+          version: section.version,
+        });
+      }
+      sections.delete(id);
     },
     listWidgets: async () => [...widgets.values()],
     getWidget: async (id) => existing(id),
