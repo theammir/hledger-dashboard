@@ -185,40 +185,44 @@ export function createHledgerLedger(options: { bin?: string | undefined } = {}):
         request.from,
         request.extraPrices,
         async (probe) => {
-          const rows: RateRow[] = [];
-          for (const currency of request.currencies) {
-            const out = await runHledger(
-              bin,
-              [
-                "-f",
-                probe,
-                "bal",
-                "^probe:",
-                "-D",
-                "-H",
-                `--value=end,${currency}`,
-                "-b",
-                request.from,
-                "-e",
-                endExclusive,
-                "-O",
-                "json",
-              ],
-              root,
-            );
-            const report = parseHledgerJson<HPeriodicReport>(out);
-            for (const row of report.prRows) {
-              const commodity = request.commodities[Number(row.prrName.slice("probe:c".length))];
-              if (commodity === undefined) continue;
-              row.prrAmounts.forEach((amounts, i) => {
-                const valued = amounts.find((a) => a.acommodity === currency);
-                const date = report.prDates[i]?.[0].contents;
-                if (valued && date)
-                  rows.push({ date, commodity, currency, rate: valued.aquantity.floatingPoint });
-              });
-            }
-          }
-          return rows;
+          // One hledger run per currency; they are independent, so they run in parallel.
+          const perCurrency = await Promise.all(
+            request.currencies.map(async (currency) => {
+              const rows: RateRow[] = [];
+              const out = await runHledger(
+                bin,
+                [
+                  "-f",
+                  probe,
+                  "bal",
+                  "^probe:",
+                  "-D",
+                  "-H",
+                  `--value=end,${currency}`,
+                  "-b",
+                  request.from,
+                  "-e",
+                  endExclusive,
+                  "-O",
+                  "json",
+                ],
+                root,
+              );
+              const report = parseHledgerJson<HPeriodicReport>(out);
+              for (const row of report.prRows) {
+                const commodity = request.commodities[Number(row.prrName.slice("probe:c".length))];
+                if (commodity === undefined) continue;
+                row.prrAmounts.forEach((amounts, i) => {
+                  const valued = amounts.find((a) => a.acommodity === currency);
+                  const date = report.prDates[i]?.[0].contents;
+                  if (valued && date)
+                    rows.push({ date, commodity, currency, rate: valued.aquantity.floatingPoint });
+                });
+              }
+              return rows;
+            }),
+          );
+          return perCurrency.flat();
         },
       );
     },
