@@ -1,6 +1,6 @@
 // Composition root (ADR 0010): the only place that knows which adapters run.
-// State persists in DATA_DIR/state.duckdb. Still stage A: the test journal,
-// in-memory cache, stub prices, no remote.
+// State and cache persist in DATA_DIR. Still stage A: the test journal, stub
+// prices, no remote.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,7 +41,7 @@ const deps: Deps = {
   accounts,
   clock,
   ledger: createHledgerLedger(),
-  cache: await createDuckDbCache(),
+  cache: await createDuckDbCache({ path: join(dataDir, "cache.duckdb") }),
   state: await createDuckDbState({
     path: join(dataDir, "state.duckdb"),
     clock,

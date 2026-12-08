@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import {
   type DuckDBAppender,
   type DuckDBConnection,
@@ -12,11 +15,29 @@ import {
   VARCHAR,
 } from "@duckdb/node-api";
 import { QueryFailedError } from "../../domain/errors.ts";
-import type { Cache, CacheSnapshot, QueryParams, QueryResult } from "../../ports/cache.ts";
+import { log } from "../../platform/log.ts";
+import type {
+  Cache,
+  CacheKey,
+  CacheSnapshot,
+  QueryParams,
+  QueryResult,
+} from "../../ports/cache.ts";
 import type { CommodityRow } from "../../ports/ledger.ts";
 import { SCHEMA_SQL, TABLES } from "./schema.ts";
 
 const DEFAULT_TIMEOUT_MS = 5000;
+
+// cache.duckdb is derived data, so it is never migrated (ADR 0015): a file built
+// with a different schema is deleted and ingested again from the journal.
+const SCHEMA_HASH = createHash("sha256").update(SCHEMA_SQL).digest("hex").slice(0, 16);
+// No file access for any query; lock_configuration (set after the schema) stops a
+// query from turning it back on.
+const OPTIONS = {
+  enable_external_access: "false",
+  autoinstall_known_extensions: "false",
+  autoload_known_extensions: "false",
+};
 
 // List columns need an explicit type: an empty list has no item type to infer.
 const TAGS = LIST(STRUCT({ name: VARCHAR, value: VARCHAR }));
@@ -55,15 +76,41 @@ function failure(error: unknown): QueryFailedError {
   return new QueryFailedError(message.split("\n")[0] ?? message);
 }
 
-export async function createDuckDbCache(): Promise<Cache> {
-  // No file access for any query; lock_configuration stops a query from turning it back on.
-  const instance = await DuckDBInstance.create(":memory:", {
-    enable_external_access: "false",
-    autoinstall_known_extensions: "false",
-    autoload_known_extensions: "false",
-  });
+async function storedSchemaHash(connection: DuckDBConnection): Promise<string | null> {
+  try {
+    const reader = await connection.runAndReadAll("SELECT hash FROM meta.schema");
+    return (reader.getRowObjectsJS()[0]?.hash as string | undefined) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Opens the cache file, or rebuilds it empty when its schema is not this code's. */
+async function open(path: string): Promise<{ instance: DuckDBInstance; writer: DuckDBConnection }> {
+  if (path !== ":memory:" && existsSync(path)) {
+    const instance = await DuckDBInstance.create(path, OPTIONS);
+    const writer = await instance.connect();
+    const found = await storedSchemaHash(writer);
+    if (found === SCHEMA_HASH) return { instance, writer };
+    writer.closeSync();
+    instance.closeSync();
+    log.info({ event: "cache.rebuild", path, found, expected: SCHEMA_HASH });
+    await rm(path, { force: true });
+    await rm(`${path}.wal`, { force: true });
+  }
+  const instance = await DuckDBInstance.create(path, OPTIONS);
   const writer = await instance.connect();
   await writer.run(SCHEMA_SQL);
+  await writer.run("CREATE SCHEMA meta; CREATE TABLE meta.schema (hash VARCHAR NOT NULL)");
+  await writer.run("INSERT INTO meta.schema VALUES ($hash)", { hash: SCHEMA_HASH });
+  return { instance, writer };
+}
+
+/** `path` is a file for the server and `:memory:` (the default) for tests. */
+export async function createDuckDbCache(
+  options: { path?: string } = {},
+): Promise<Cache & { close(): void }> {
+  const { instance, writer } = await open(options.path ?? ":memory:");
   await writer.run("SET lock_configuration = true");
 
   async function readOnly<T>(fn: (connection: DuckDBConnection) => Promise<T>): Promise<T> {
@@ -142,9 +189,15 @@ export async function createDuckDbCache(): Promise<Cache> {
       return (reader.getRowObjectsJS()[0]?.sha as string | undefined) ?? null;
     },
 
+    async key() {
+      const reader = await writer.runAndReadAll("SELECT sha, inputs FROM store.revision");
+      const row = reader.getRowObjectsJS()[0] as { sha: string; inputs: string } | undefined;
+      return row ? ({ revision: row.sha, inputs: row.inputs } satisfies CacheKey) : null;
+    },
+
     async replace(snapshot: CacheSnapshot) {
       for (const table of TABLES) await writer.run(`DELETE FROM staging.${table}`);
-      await append("revision", [[snapshot.revision, snapshot.ingestedAt]]);
+      await append("revision", [[snapshot.key.revision, snapshot.ingestedAt, snapshot.key.inputs]]);
       await append(
         "txn",
         snapshot.txns.map((t) => [
@@ -234,6 +287,11 @@ export async function createDuckDbCache(): Promise<Cache> {
         DEFAULT_TIMEOUT_MS,
       );
       return dry.columns;
+    },
+
+    close() {
+      writer.closeSync();
+      instance.closeSync();
     },
   };
 }

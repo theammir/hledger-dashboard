@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { DuckDBInstance } from "@duckdb/node-api";
 import { createDuckDbCache } from "../src/adapters/duckdb/cache.ts";
 import { QueryFailedError } from "../src/domain/errors.ts";
 import type { CacheSnapshot } from "../src/ports/cache.ts";
 
 const snapshot: CacheSnapshot = {
-  revision: "r1",
+  key: { revision: "r1", inputs: "i1" },
   ingestedAt: "2026-01-15T12:00:00.000Z",
   txns: [
     {
@@ -104,7 +108,7 @@ test("valued_postings values amounts in the requested currency", async () => {
 test("a second replace swaps the data atomically", async () => {
   const cache = await createDuckDbCache();
   await cache.replace(snapshot);
-  await cache.replace({ ...snapshot, revision: "r2", txns: [] });
+  await cache.replace({ ...snapshot, key: { revision: "r2", inputs: "i1" }, txns: [] });
   assert.equal(await cache.revision(), "r2");
   assert.deepEqual((await cache.query("SELECT count(*) AS n FROM posting", {})).rows, [{ n: 0 }]);
 });
@@ -143,4 +147,43 @@ test("validate runs the query with LIMIT 0", async () => {
   const cache = await createDuckDbCache();
   await cache.replace(snapshot);
   await cache.validate("SELECT * FROM posting WHERE date >= $from", { from: "2025-01-01" });
+});
+
+test("a cache file keeps its data and key across a reopen", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cache-test-"));
+  try {
+    const path = join(dir, "cache.duckdb");
+    const first = await createDuckDbCache({ path });
+    await first.replace(snapshot);
+    first.close();
+    const second = await createDuckDbCache({ path });
+    assert.deepEqual(await second.key(), snapshot.key);
+    const postings = snapshot.txns.flatMap((t) => t.postings).length;
+    const { rows } = await second.query("SELECT count(*) AS n FROM posting", {});
+    assert.deepEqual(rows, [{ n: postings }]);
+    second.close();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("a cache file with another schema is deleted and starts empty", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cache-test-"));
+  try {
+    const path = join(dir, "cache.duckdb");
+    const old = await DuckDBInstance.create(path);
+    const connection = await old.connect();
+    await connection.run("CREATE TABLE leftover (x INTEGER)");
+    connection.closeSync();
+    old.closeSync();
+
+    const cache = await createDuckDbCache({ path });
+    assert.equal(await cache.key(), null);
+    await assert.rejects(cache.query("SELECT * FROM main.leftover", {}), QueryFailedError);
+    await cache.replace(snapshot);
+    assert.equal(await cache.revision(), "r1");
+    cache.close();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

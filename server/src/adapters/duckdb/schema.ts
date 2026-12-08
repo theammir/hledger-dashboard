@@ -2,7 +2,8 @@
 // loads `staging` first and swaps in one transaction. Widgets see only the
 // read-only views in `w1`, so an incompatible change can ship as `w2`.
 const tables = (schema: string, keys: boolean) => `
-CREATE TABLE ${schema}.revision (sha VARCHAR ${keys ? "PRIMARY KEY" : ""}, ingested_at TIMESTAMP NOT NULL);
+CREATE TABLE ${schema}.revision (
+  sha VARCHAR ${keys ? "PRIMARY KEY" : ""}, ingested_at TIMESTAMP NOT NULL, inputs VARCHAR NOT NULL);
 CREATE TABLE ${schema}.txn (
   id INTEGER ${keys ? "PRIMARY KEY" : ""}, date DATE NOT NULL, date2 DATE, status VARCHAR NOT NULL,
   code VARCHAR, description VARCHAR, comment VARCHAR, source_file VARCHAR, source_line INTEGER);

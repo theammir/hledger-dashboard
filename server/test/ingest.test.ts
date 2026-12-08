@@ -48,11 +48,19 @@ test("ingest loads the fixture with roles and daily rates for every currency", a
   assert.deepEqual(await q("SELECT max(date) AS d FROM rate"), [{ d: "2026-01-15" }]);
 });
 
-test("ingesting the same revision again is skipped unless forced", async () => {
+test("ingest is skipped only while the revision and the other inputs are the same", async () => {
   const deps = await depsFor(FIXTURE);
-  await ingest(deps);
+  assert.equal((await ingest(deps)).skipped, false);
   assert.equal((await ingest(deps)).skipped, true);
-  assert.equal((await ingest(deps, { force: true })).skipped, false);
+
+  await deps.state.addPendingPrices([
+    { date: "2026-01-15", base: "USD", quote: "UAH", rate: "50" },
+  ]);
+  assert.equal((await ingest(deps)).skipped, false, "new pending prices change the rates");
+  assert.equal((await ingest(deps)).skipped, true);
+
+  const nextDay = { ...deps, clock: fixedClock("2026-01-16") };
+  assert.equal((await ingest(nextDay)).skipped, false, "rates must reach the new day");
 });
 
 test("a commodity without a price path is reported", async () => {

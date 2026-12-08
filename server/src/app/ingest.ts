@@ -1,22 +1,37 @@
+import { createHash } from "node:crypto";
 import { buildAccountRows } from "../domain/accounts.ts";
 import { compileRoles } from "../domain/roles.ts";
 import { log } from "../platform/log.ts";
+import type { CacheKey } from "../ports/cache.ts";
 import type { Deps } from "../ports/deps.ts";
+import type { PriceRow } from "../ports/ledger.ts";
 
 type IngestDeps = Pick<Deps, "ledger" | "cache" | "repo" | "state" | "clock" | "accounts">;
 
 /**
- * Brings the cache up to the working copy's revision (ADR 0014, step 2).
- * Keyed by revision: the same revision is skipped unless forced, which UC7 does
- * because new pending prices change the rates but not the revision.
+ * Digest of what the cache is built from besides the journal: rates run to today,
+ * pending prices change them, and the account roles are copied into the cache.
+ * A restart on a new day, a price fetch or an edited role config all rebuild it.
  */
-export async function ingest(
-  deps: IngestDeps,
-  options: { force?: boolean | undefined } = {},
-): Promise<{ revision: string; skipped: boolean }> {
+function inputsDigest(today: string, pending: readonly PriceRow[], deps: IngestDeps): string {
+  return createHash("sha256")
+    .update(JSON.stringify({ today, pending, accounts: deps.accounts }))
+    .digest("hex")
+    .slice(0, 16);
+}
+
+/**
+ * Brings the cache up to the working copy's revision (ADR 0014, step 2). Skipped
+ * when the cache was built from the same revision and the same other inputs.
+ */
+export async function ingest(deps: IngestDeps): Promise<{ revision: string; skipped: boolean }> {
   const started = performance.now();
   const revision = await deps.repo.head();
-  if (!options.force && (await deps.cache.revision()) === revision) {
+  const today = deps.clock.today();
+  const pending = await deps.state.pendingPrices();
+  const key: CacheKey = { revision, inputs: inputsDigest(today, pending, deps) };
+  const current = await deps.cache.key();
+  if (current?.revision === key.revision && current.inputs === key.inputs) {
     log.info({ event: "ingest.skipped", revision });
     return { revision, skipped: true };
   }
@@ -24,13 +39,13 @@ export async function ingest(
   const snapshot = await deps.ledger.snapshot(mainFile);
   const commodities = snapshot.commodities.map((c) => c.symbol);
   const currencies = snapshot.commodities.filter((c) => c.kind === "currency").map((c) => c.symbol);
-  const firstDate = snapshot.txns.map((t) => t.date).sort()[0] ?? deps.clock.today();
+  const firstDate = snapshot.txns.map((t) => t.date).sort()[0] ?? today;
   const rates = await deps.ledger.rates(mainFile, {
     commodities,
     currencies,
     from: firstDate,
-    to: deps.clock.today(),
-    extraPrices: await deps.state.pendingPrices(),
+    to: today,
+    extraPrices: pending,
   });
 
   const valued = new Set(rates.map((r) => `${r.commodity}|${r.currency}`));
@@ -44,7 +59,7 @@ export async function ingest(
   }
 
   await deps.cache.replace({
-    revision,
+    key,
     ingestedAt: deps.clock.now().toISOString(),
     txns: snapshot.txns,
     accounts: buildAccountRows(snapshot.accounts, compileRoles(deps.accounts)),

@@ -17,7 +17,7 @@ export async function refreshPrices(
   const fetched = await deps.prices.fetch({ pairs, date: deps.clock.today() });
   const added = await deps.state.addPendingPrices(fetched);
   log.info({ event: "prices.fetched", pairs: pairs.length, fetched: fetched.length, added });
-  const { revision } = await ingest(deps, { force: added > 0 });
+  const { revision } = await ingest(deps);
   deps.events.publish({ type: "rates", revision, processId: currentProcess()?.processId ?? "" });
   return { added, revision };
 }

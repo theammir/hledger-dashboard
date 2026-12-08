@@ -149,12 +149,18 @@ against the main currency:
 
 **Widgets read the cache only.** It goes through read-only views in a schema
 `w1`, so a future incompatible change can ship as `w2` while saved widgets
-keep working. The cache is rebuilt per revision. Amounts are exact decimals;
-rates are floating point, as hledger computes them.
+keep working. Amounts are exact decimals; rates are floating point, as hledger
+computes them.
+
+The cache lives in `DATA_DIR/cache.duckdb` and survives restarts. It is rebuilt
+when its key changes: the journal revision, or a digest of its other inputs
+(today's date, because rates run to today; the pending prices; the account-role
+config). It is never migrated: a file built with a different schema is deleted and
+ingested again (ADR 0015).
 
 | Table       | Columns                                                                                                                                                                                              |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `revision`  | `sha` PK, `ingested_at`                                                                                                                                                                              |
+| `revision`  | `sha` PK, `ingested_at`, `inputs` (digest of the other inputs, see above)                                                                                                                            |
 | `txn`       | `id` PK (hledger index), `date`, `date2`, `status` (`unmarked`, `pending`, `cleared`), `code`, `description`, `comment`, `source_file`, `source_line`                                                |
 | `posting`   | `id` PK, `txn_id` FK, `date` (posting date or the transaction's), `account` FK, `commodity` FK, `amount` DECIMAL(38,10), `cost_commodity`, `cost_amount`, `status`, `tags` (list of `{name, value}`) |
 | `account`   | `name` PK, `parent`, `leaf`, `depth`, `type` (hledger: `A L E R X C V`), `roles` (list, from the config)                                                                                             |
