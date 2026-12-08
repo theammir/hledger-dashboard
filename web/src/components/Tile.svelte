@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { DraftMark } from "@hledger-dashboard/server/draft";
   import type { Widget } from "@hledger-dashboard/server/widget";
   import { untrack } from "svelte";
   import { ApiError, startAction, unwrap } from "../lib/api.ts";
@@ -17,7 +18,8 @@
 
   // One widget: its query runs once, and its rows are drawn in one tile, or in
   // one tile per value of `view.repeat` (ADR 0018). The tiles are grid items of
-  // the dashboard, placed at `rects`.
+  // the dashboard, placed at `rects`. In the assistant's preview (ADR 0020) a
+  // drafted widget runs its unsaved definition and works like a saved one.
   type Bucket = NonNullable<Widget["definition"]["bucket"]>;
   type Row = Record<string, unknown>;
   let {
@@ -31,6 +33,8 @@
     onedit,
     oncopies,
     onhide,
+    mark = null,
+    onassist,
   }: {
     widget: Widget;
     /** Where the tiles go; one per copy, from the dashboard layout. */
@@ -45,6 +49,10 @@
     /** Reports how many tiles the widget needs once its rows are in. */
     oncopies: (count: number) => void;
     onhide: (value: string) => void;
+    /** How the assistant's draft changes this widget; null when it does not. */
+    mark?: DraftMark | null;
+    /** Opens the assistant's prompt on this widget; absent when the assistant is off. */
+    onassist?: ((w: Widget) => void) | undefined;
   } = $props();
 
   let error = $state<string | null>(null);
@@ -57,6 +65,9 @@
   let loaded = $state(false);
 
   const definition = $derived(widget.definition);
+  // Added and replaced widgets are not saved yet; they query with their definition.
+  const preview = $derived(mark === "added" || mark === "replaced");
+  const previewKey = $derived(preview ? JSON.stringify(definition) : "");
   const drilldown = $derived(definition.interactions?.drilldown);
   const repeat = $derived(definition.view.repeat);
   const follow = $derived(bindings(definition, range, vars));
@@ -86,9 +97,15 @@
     const { api } = startAction();
     error = null;
     try {
-      const result = await unwrap(
-        api.api.widgets[":id"].data.$post({ param: { id: widget.id }, json: JSON.parse(json) }),
-      );
+      const result = preview
+        ? await unwrap(
+            api.api.widgets.preview.data.$post({
+              json: { ...JSON.parse(json), definition: widget.definition },
+            }),
+          )
+        : await unwrap(
+            api.api.widgets[":id"].data.$post({ param: { id: widget.id }, json: JSON.parse(json) }),
+          );
       bound = result.params as Record<string, string | number>;
       rows = result.rows as Row[];
       loaded = true;
@@ -112,7 +129,7 @@
       : "display: none";
 
   $effect(() => {
-    void [request, tick, currency, widget.version];
+    void [request, tick, currency, widget.version, previewKey];
     untrack(() => load(request));
   });
   $effect(() => {
@@ -120,8 +137,18 @@
   });
 </script>
 
+<!-- A drafted widget is edited through the assistant; the editor saves at once. -->
+{#snippet actions()}
+  {#if onassist && mark !== "removed"}
+    <button title="Ask the assistant about this widget" onclick={() => onassist?.(widget)}>✨</button>
+  {/if}
+  {#if mark === null}
+    <button class="edit" onclick={() => onedit(widget)} title="Edit">✎</button>
+  {/if}
+{/snippet}
+
 {#each copies as copy, i (copy.value ?? "")}
-  <div class="cell" style={style(rects[i])}>
+  <div class="cell {mark ?? ''}" style={style(rects[i])}>
     <div class="tile">
       <header>
         <h3>
@@ -141,6 +168,11 @@
             >
           {/each}
         </h3>
+        {#if mark && i === 0}
+          <span class="mark" title="Not saved: the assistant's draft"
+            >{{ added: "new", replaced: "changed", removed: "removed" }[mark]}</span
+          >
+        {/if}
         {#if i === 0}
           {#if drill.length > 0}
             <button onclick={() => (drill = drill.slice(0, -1))}>← back</button>
@@ -160,13 +192,13 @@
             </select>
           {/if}
         {/if}
-        {#if copy.value !== undefined}
+        {#if copy.value !== undefined && mark === null}
           <button
             onclick={() => onhide(copy.value as string)}
             title="Hide this chart; the widget editor shows it again">✕</button
           >
         {/if}
-        <button class="edit" onclick={() => onedit(widget)} title="Edit">✎</button>
+        {@render actions()}
       </header>
       {#if error && i === 0}
         <p class="error">{error}</p>
@@ -184,11 +216,11 @@
   </div>
 {:else}
   <!-- A repeated widget with every copy hidden, or no rows yet: one tile, so it can be edited. -->
-  <div class="cell" style={style(rects[0])}>
+  <div class="cell {mark ?? ''}" style={style(rects[0])}>
     <div class="tile">
       <header>
         <h3>{loaded ? fillTemplates(definition.title, { rows: [], params: bound, currency }) : ""}</h3>
-        <button class="edit" onclick={() => onedit(widget)} title="Edit">✎</button>
+        {@render actions()}
       </header>
       {#if error}
         <p class="error">{error}</p>
@@ -211,4 +243,10 @@
   .error { color: #ff8a80; font-size: 12px; margin: 4px; }
   .empty { color: #888; font-size: 12px; margin: 8px 4px; }
   button, select { background: #2a2a2a; color: #ddd; border: 1px solid #444; border-radius: 4px; font-size: 12px; }
+  .mark { font-size: 11px; padding: 0 6px; border-radius: 8px; background: #333; color: #ccc; }
+  .added .tile { outline: 1px solid #4caf50; }
+  .added .mark { background: #1f3d22; color: #a5d6a7; }
+  .replaced .tile { outline: 1px solid #ffb300; }
+  .replaced .mark { background: #3d3214; color: #ffe082; }
+  .removed { opacity: 0.4; }
 </style>

@@ -25,8 +25,10 @@ same remote.
   follows the selected date range.
 - **Journal editor in the browser:** CodeMirror with vim mode, connected to
   `hledger-lsp` for completion, diagnostics and formatting.
-- **Planned:** describe a widget in natural language and an LLM generates its
-  definition (a query plus a chart spec). No backend change is needed.
+- **AI assistant (bring your own key):** ask for widgets to be added, changed or
+  removed in a section, in plain words. The result is a live preview you can use
+  and refine with more prompts before saving it. Any OpenAI-compatible API works;
+  OpenRouter is the default.
 
 Single user, single tenant. Architecture: [tasks/task1/spec.md](/tasks/task1/spec.md)
 and the [ADRs](/adr/).
@@ -52,20 +54,23 @@ prices, sync runs), `cache.duckdb` (derived from the journal, safe to delete) an
 `node server/fixtures/generate.ts`; delete `DATA_DIR` to start over). Account roles
 and the default currency are in `server/config/accounts.json`.
 
-| Variable               | Default               | Meaning                                                  |
-| ---------------------- | --------------------- | -------------------------------------------------------- |
-| `DATA_DIR`             | `server/.data`        | Databases and the journal working copy                   |
-| `JOURNAL_REMOTE`       | a seeded local repo   | Any URL git can clone and push to (ssh keys or a helper) |
-| `JOURNAL_BRANCH`       | `main`                | Branch to follow and push to                             |
-| `JOURNAL_MAIN`         | `main.journal`        | Main file, relative to the repository root               |
-| `JOURNAL_AUTHOR_NAME`  | `hledger dashboard`   | Author of commits made by the server                     |
-| `JOURNAL_AUTHOR_EMAIL` | `dashboard@localhost` | Their email                                              |
-| `SYNC_WEBHOOK_SECRET`  | none (webhook off)    | Secret of the push webhook at `POST /api/sync/webhook`   |
-| `SYNC_POLL_SECONDS`    | `300`                 | How often to fetch the remote; `0` turns polling off     |
-| `HLEDGER_BIN`          | `hledger`             | hledger binary                                           |
-| `PRICEHIST_BIN`        | `pricehist`           | pricehist binary                                         |
-| `LOG_LEVEL`            | `info`                | pino log level                                           |
-| `PORT`                 | `8787`                | API port                                                 |
+| Variable               | Default               | Meaning                                                                |
+| ---------------------- | --------------------- | ---------------------------------------------------------------------- |
+| `DATA_DIR`             | `server/.data`        | Databases and the journal working copy                                 |
+| `JOURNAL_REMOTE`       | a seeded local repo   | Any URL git can clone and push to (ssh keys or a helper)               |
+| `JOURNAL_BRANCH`       | `main`                | Branch to follow and push to                                           |
+| `JOURNAL_MAIN`         | `main.journal`        | Main file, relative to the repository root                             |
+| `JOURNAL_AUTHOR_NAME`  | `hledger dashboard`   | Author of commits made by the server                                   |
+| `JOURNAL_AUTHOR_EMAIL` | `dashboard@localhost` | Their email                                                            |
+| `SYNC_WEBHOOK_SECRET`  | none (webhook off)    | Secret of the push webhook at `POST /api/sync/webhook`                 |
+| `SYNC_POLL_SECONDS`    | `300`                 | How often to fetch the remote; `0` turns polling off                   |
+| `HLEDGER_BIN`          | `hledger`             | hledger binary                                                         |
+| `PRICEHIST_BIN`        | `pricehist`           | pricehist binary                                                       |
+| `AI_API_KEY`           | none (assistant off)  | Key for the model provider                                             |
+| `AI_MODEL`             | none (assistant off)  | Model id as the provider names it, e.g. `vendor/model` on OpenRouter   |
+| `AI_BASE_URL`          | OpenRouter            | Any OpenAI-compatible API, e.g. `http://localhost:11434/v1` for Ollama |
+| `LOG_LEVEL`            | `info`                | pino log level                                                         |
+| `PORT`                 | `8787`                | API port                                                               |
 
 **Push webhook.** Point a webhook at `https://<host>/api/sync/webhook`, for push
 events, with content type `application/json` and the same secret as
