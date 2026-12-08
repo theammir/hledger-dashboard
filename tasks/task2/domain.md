@@ -143,7 +143,8 @@ against the main currency:
   changes are comparable;
 - one commodity is shown as its actual rate. The widget has a `commodity`
   parameter: empty means all commodities, indexed; a symbol means that one, actual.
-  It is set in the widget editor.
+  It is set in the widget editor. The y axis says which of the two it shows, and
+  the tooltip always gives the actual rate.
 
 ## Prices
 

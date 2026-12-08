@@ -399,6 +399,8 @@ export const PRESETS: ReadonlyArray<{
       query: {
         // Several commodities are indexed to 100 at the window start so their
         // changes compare; set `commodity` to one symbol to see its actual rate.
+        // The tooltip always shows the actual rate, and `axis` names what the
+        // line is, since an index near 100 reads like a price otherwise.
         params: { commodity: "" },
         sql: `WITH r AS (
             SELECT date, commodity, rate FROM rate
@@ -407,20 +409,33 @@ export const PRESETS: ReadonlyArray<{
           ),
           base AS (SELECT commodity, arg_min(rate, date) AS r0 FROM r GROUP BY commodity)
           SELECT strftime(date, '%Y-%m-%d') AS date, commodity,
-                 CASE WHEN $commodity = '' THEN round(100 * rate / r0, 3) ELSE rate END AS value
+                 CASE WHEN $commodity = '' THEN round(100 * rate / r0, 3) ELSE rate END AS value,
+                 round(rate, 4) AS rate,
+                 CASE WHEN $commodity = '' THEN 'Index, window start = 100'
+                      ELSE $currency || ' per ' || $commodity END AS axis
           FROM r JOIN base USING (commodity) ORDER BY date`,
       },
       view: {
         seriesFor: {
           column: "commodity",
-          template: { type: "line", showSymbol: false, encode: { x: "date", y: "value" } },
+          template: {
+            type: "line",
+            showSymbol: false,
+            encode: { x: "date", y: "value", tooltip: ["rate"] },
+          },
         },
         echarts: {
           tooltip: { trigger: "axis" },
           legend: { top: 0 },
           grid: { left: 50, right: 16, top: 32, bottom: 56 },
           xAxis: { type: "time" },
-          yAxis: { type: "value", scale: true },
+          yAxis: {
+            type: "value",
+            scale: true,
+            name: "{{first.axis}}",
+            nameLocation: "middle",
+            nameGap: 38,
+          },
           dataZoom: [{ type: "inside" }, { type: "slider", height: 18, bottom: 8 }],
         },
       },
