@@ -26,23 +26,24 @@
   let definition = $state(untrack(() => JSON.stringify(widget?.definition ?? blank, null, 2)));
   let grid = $state(untrack(() => ({ ...(widget?.grid ?? { x: 0, y: 40, w: 4, h: 3 }) })));
   let problems = $state<string[]>([]);
+  // Saved, but with warnings (e.g. a followed variable no widget sets) to read before closing.
+  let warnings = $state<string[] | null>(null);
 
   async function save() {
     problems = [];
     const { api } = startAction();
     try {
       const body = { definition: JSON.parse(definition), grid };
-      if (widget) {
-        await unwrap(
-          api.api.widgets[":id"].$put({
-            param: { id: widget.id },
-            json: { ...body, version: widget.version },
-          }),
-        );
-      } else {
-        await unwrap(api.api.widgets.$post({ json: body }));
-      }
-      onclose(true);
+      const saved = widget
+        ? await unwrap(
+            api.api.widgets[":id"].$put({
+              param: { id: widget.id },
+              json: { ...body, version: widget.version },
+            }),
+          )
+        : await unwrap(api.api.widgets.$post({ json: body }));
+      if (saved.warnings.length > 0) warnings = saved.warnings;
+      else onclose(true);
     } catch (e) {
       problems =
         e instanceof ApiError
@@ -84,6 +85,12 @@
     {#each problems as p}
       <p class="problem">{p}</p>
     {/each}
+    {#if warnings}
+      {#each warnings as w}
+        <p class="warning">Saved. {w}</p>
+      {/each}
+      <div class="actions"><button onclick={() => onclose(true)}>Close</button></div>
+    {:else}
     <div class="actions">
       <button onclick={save}>Save</button>
       {#if widget}
@@ -91,6 +98,7 @@
       {/if}
       <button onclick={() => onclose(false)}>Cancel</button>
     </div>
+    {/if}
   </div>
 </div>
 
@@ -101,5 +109,6 @@
   .grid { display: flex; gap: 12px; margin: 8px 0; }
   input { width: 60px; }
   .problem { color: #ff8a80; margin: 2px 0; font-size: 13px; }
+  .warning { color: #ffca28; margin: 2px 0; font-size: 13px; }
   .actions { display: flex; gap: 8px; }
 </style>

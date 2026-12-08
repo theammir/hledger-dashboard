@@ -8,7 +8,8 @@
   let tab = $state<(typeof tabs)[number]>("dashboard");
   $effect(() => {
     const fromHash = () => {
-      const hash = location.hash.slice(1);
+      // The dashboard keeps its own state after "?" (lib/dashboard/state.ts).
+      const hash = location.hash.slice(1).split("?")[0] ?? "";
       tab = (tabs as readonly string[]).includes(hash)
         ? (hash as (typeof tabs)[number])
         : "dashboard";

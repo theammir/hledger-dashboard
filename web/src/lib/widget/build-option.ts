@@ -10,6 +10,8 @@ export interface RenderContext {
   rows: Row[];
   params: Record<string, string | number>;
   currency: string;
+  /** Index of the row whose click set the dashboard variables (ADR 0016), if any. */
+  selected?: number | undefined;
 }
 
 const TEMPLATE = /\{\{(last|first|params)\.([A-Za-z0-9_]+)(?:\|(money|compact|percent))?\}\}/g;
@@ -62,6 +64,26 @@ function copyJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
+/**
+ * Marks the selected row: a shaded band on the x axis for charts with one, so
+ * every stacked bar of that period is covered; otherwise ECharts' own select
+ * state, which the tile then dispatches.
+ */
+function highlight(option: Json, row: Row): void {
+  const first = [option.series ?? []].flat()[0] as Json | undefined;
+  if (!first) return;
+  const x = (first.encode as Record<string, string> | undefined)?.x;
+  if (x !== undefined) {
+    first.markArea = {
+      silent: true,
+      itemStyle: { color: "rgba(255, 255, 255, 0.12)" },
+      data: [[{ xAxis: row[x] }, { xAxis: row[x] }]],
+    };
+  } else {
+    first.selectedMode ??= "single";
+  }
+}
+
 export function buildOption(
   definition: Pick<WidgetDefinition, "view">,
   context: RenderContext,
@@ -88,6 +110,9 @@ export function buildOption(
     if ((series.type === "sunburst" || series.type === "treemap") && series.encode)
       tree(series, context.rows);
   }
+
+  const selectedRow = context.selected === undefined ? undefined : context.rows[context.selected];
+  if (selectedRow) highlight(option, selectedRow);
 
   const last = context.rows.at(-1) ?? {};
   const first = context.rows[0] ?? {};

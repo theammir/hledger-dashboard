@@ -1,26 +1,51 @@
 <script lang="ts">
   import type { Widget } from "@hledger-dashboard/server/widget";
   import { startAction, unwrap } from "../lib/api.ts";
+  import {
+    type DashboardState,
+    type DateRange,
+    describe,
+    fromQuery,
+    type RangeChoice,
+    resolveRange,
+    toQuery,
+    type Variable,
+    withRange,
+    withVars,
+  } from "../lib/dashboard/state.ts";
   import { showError } from "../lib/toast.svelte.ts";
   import Controls from "./Controls.svelte";
   import Tile from "./Tile.svelte";
   import WidgetEditor from "./WidgetEditor.svelte";
 
-  let range = $state({ from: "2025-01-01", to: "2025-12-31" });
-  let interval = $state<"day" | "week" | "month" | "quarter" | "year">("month");
   let widgets = $state<Widget[]>([]);
   let settings = $state({ mainCurrency: "", version: 0 });
   let currencies = $state<string[]>([]);
+  let span = $state<DateRange | null>(null);
+  let loaded = $state(false);
   let tick = $state(0);
   let editing = $state<{ widget: Widget | null } | null>(null);
+
+  // The URL hash is the source of truth: every change goes through it, so the
+  // back button and shared links work, and this copy follows on "hashchange".
+  const readHash = () => fromQuery(location.hash.split("?")[1] ?? "");
+  let dash = $state<DashboardState>(readHash());
+  const go = (next: DashboardState) => {
+    location.hash = `dashboard?${toQuery(next)}`;
+  };
+
+  const today = new Date().toLocaleDateString("sv");
+  const range = $derived(resolveRange(dash.range, today, span));
 
   async function load() {
     const { api } = startAction();
     try {
-      const dash = await unwrap(api.api.dashboard.$get());
-      widgets = dash.widgets as Widget[];
-      settings = dash.settings;
-      currencies = dash.currencies;
+      const data = await unwrap(api.api.dashboard.$get());
+      widgets = data.widgets as Widget[];
+      settings = data.settings;
+      currencies = data.currencies;
+      span = data.span;
+      loaded = true;
     } catch (e) {
       showError(e);
     }
@@ -41,6 +66,10 @@
 
   $effect(() => {
     load();
+    const onHash = () => {
+      dash = readHash();
+    };
+    addEventListener("hashchange", onHash);
     const events = new EventSource("/api/events");
     const refresh = () => {
       tick++;
@@ -48,44 +77,62 @@
     };
     events.addEventListener("revision", refresh);
     events.addEventListener("rates", refresh);
-    return () => events.close();
+    return () => {
+      events.close();
+      removeEventListener("hashchange", onHash);
+    };
   });
 </script>
 
 <Controls
-  bind:range
-  bind:interval
+  choice={dash.range}
+  {range}
   currency={settings.mainCurrency}
   {currencies}
+  onrange={(choice: RangeChoice) => go(withRange(dash, choice))}
   oncurrency={setCurrency}
   onadd={() => (editing = { widget: null })}
 />
 
+{#if Object.keys(dash.vars).length > 0}
+  <div class="chips">
+    {#each Object.entries(dash.vars) as [name, value] (name)}
+      <span class="chip">
+        {name}: {describe(value)}
+        <button title="Clear {name}" onclick={() => go(withVars(dash, { [name]: null }))}>✕</button>
+      </span>
+    {/each}
+  </div>
+{/if}
+
 <div class="grid">
-  {#each widgets as widget (widget.id)}
-    <div
-      style="grid-column: {widget.grid.x + 1} / span {widget.grid.w}; grid-row: {widget.grid.y + 1} / span {widget.grid.h}"
-    >
-      <svelte:boundary>
-        <Tile
-          {widget}
-          {range}
-          {interval}
-          currency={settings.mainCurrency}
-          {tick}
-          onedit={(w) => (editing = { widget: w })}
-        />
-        {#snippet failed(error, reset)}
-          <div class="failed">
-            <p>
-              This widget failed to render: {error instanceof Error ? error.message : String(error)}
-            </p>
-            <button onclick={reset}>Retry</button>
-          </div>
-        {/snippet}
-      </svelte:boundary>
-    </div>
-  {/each}
+  {#if loaded}
+    {#each widgets as widget (widget.id)}
+      <div
+        style="grid-column: {widget.grid.x + 1} / span {widget.grid.w}; grid-row: {widget.grid.y + 1} / span {widget.grid.h}"
+      >
+        <svelte:boundary>
+          <Tile
+            {widget}
+            {range}
+            vars={dash.vars}
+            currency={settings.mainCurrency}
+            {tick}
+            onvars={(changes: Record<string, Variable | null>) => go(withVars(dash, changes))}
+            onedit={(w) => (editing = { widget: w })}
+          />
+          {#snippet failed(error, reset)}
+            <div class="failed">
+              <p>
+                This widget failed to render: {error instanceof Error ? error.message : String(error)}
+              </p>
+              <button onclick={reset}>Retry</button>
+            </div>
+          {/snippet}
+        </svelte:boundary>
+      </div>
+    {/each}
+  {/if}
 </div>
 
 {#if editing}
@@ -101,4 +148,7 @@
 <style>
   .grid { display: grid; grid-template-columns: repeat(12, 1fr); grid-auto-rows: 70px; gap: 10px; }
   .failed { background: #2a1515; color: #ff8a80; padding: 8px; border-radius: 8px; height: 100%; box-sizing: border-box; }
+  .chips { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .chip { background: #263238; color: #cfe8ff; border-radius: 12px; padding: 2px 4px 2px 10px; font-size: 12px; }
+  .chip button { background: none; border: none; color: #9ab; cursor: pointer; }
 </style>

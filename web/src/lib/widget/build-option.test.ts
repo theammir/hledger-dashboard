@@ -133,3 +133,23 @@ test("a definition held in reactive state (a Proxy) can be rendered", () => {
   const option = buildOption({ view: { echarts } }, ctx([{ x: 1 }]));
   assert.deepEqual(option.title, { text: "1" });
 });
+
+test("the selected row is shaded on the x axis of the first series", () => {
+  const option = buildOption(
+    {
+      view: {
+        echarts: {
+          series: [
+            { type: "bar", encode: { x: "start", y: "n" } },
+            { type: "bar", encode: { x: "start", y: "m" } },
+          ],
+        },
+      },
+    },
+    { ...ctx([{ start: "2025-01-01" }, { start: "2025-02-01" }]), selected: 1 },
+  ) as { series: Array<{ markArea?: { data: unknown } }> };
+  assert.deepEqual(option.series[0]?.markArea?.data, [
+    [{ xAxis: "2025-02-01" }, { xAxis: "2025-02-01" }],
+  ]);
+  assert.equal(option.series[1]?.markArea, undefined);
+});
