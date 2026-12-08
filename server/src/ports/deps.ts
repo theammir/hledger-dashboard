@@ -4,7 +4,7 @@ import type { Clock } from "./clock.ts";
 import type { Events } from "./events.ts";
 import type { SyncTrigger } from "./jobs.ts";
 import type { Ledger } from "./ledger.ts";
-import type { PriceSource } from "./prices.ts";
+import type { PriceFeed } from "./prices.ts";
 import type { Repo } from "./repo.ts";
 import type { StateStore } from "./state.ts";
 
@@ -14,7 +14,7 @@ export interface Deps {
   cache: Cache;
   state: StateStore;
   repo: Repo;
-  prices: PriceSource;
+  prices: PriceFeed;
   clock: Clock;
   events: Events;
   accounts: AccountsConfig;

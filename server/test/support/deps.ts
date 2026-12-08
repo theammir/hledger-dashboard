@@ -26,7 +26,7 @@ export async function createTestDeps(): Promise<Deps> {
       source: fileURLToPath(new URL("../../fixtures/journal/", import.meta.url)),
       main: "main.journal",
     }),
-    prices: createStubPrices({ "USD/UAH": "41.50", "EUR/UAH": "45.10" }),
+    prices: createStubPrices({ "USDUAH=X": "41.50", "EURUAH=X": "45.10", VOO: "500" }),
     events: createMemoryEvents(),
     sync: { trigger: () => ({ running: false }) },
   };

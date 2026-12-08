@@ -1,12 +1,15 @@
 import { runProcess } from "../platform/context.ts";
 import { log } from "../platform/log.ts";
 
-/** Daily price fetch (ADR 0008). Each tick is its own business process. */
+/**
+ * Daily price fetch (ADR 0008), plus one run at startup so a server that was down
+ * catches up. Each run is its own business process.
+ */
 export function startPriceTimer(options: {
   refresh: () => Promise<unknown>;
   intervalMs: number;
 }): () => void {
-  const timer = setInterval(() => {
+  const tick = () =>
     void runProcess("prices", async () => {
       try {
         await options.refresh();
@@ -14,7 +17,8 @@ export function startPriceTimer(options: {
         log.error({ event: "prices.failed", err: error });
       }
     });
-  }, options.intervalMs);
+  tick();
+  const timer = setInterval(tick, options.intervalMs);
   timer.unref();
   return () => clearInterval(timer);
 }

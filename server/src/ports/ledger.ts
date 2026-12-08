@@ -68,6 +68,8 @@ export interface Ledger {
   /** Absolute paths of the main file and everything it includes. */
   files(mainFile: string): Promise<string[]>;
   snapshot(mainFile: string): Promise<LedgerSnapshot>;
+  /** The `P` records of the journal and its includes, rates as written. */
+  prices(mainFile: string): Promise<PriceRow[]>;
   /** One row per day and (commodity, currency) where hledger can value the commodity. */
   rates(mainFile: string, request: RateRequest): Promise<RateRow[]>;
 }

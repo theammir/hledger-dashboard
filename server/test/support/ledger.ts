@@ -43,5 +43,6 @@ export const sharedLedger: Ledger = {
   check: (mainFile) => real.check(mainFile),
   files: (mainFile) => real.files(mainFile),
   snapshot: memoised((mainFile) => real.snapshot(mainFile)),
+  prices: memoised((mainFile) => real.prices(mainFile)),
   rates: memoised((mainFile, request) => real.rates(mainFile, request)),
 };

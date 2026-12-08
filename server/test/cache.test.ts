@@ -68,6 +68,7 @@ const snapshot: CacheSnapshot = {
     { symbol: "USD", kind: "currency", precision: 2 },
     { symbol: "UAH", kind: "currency", precision: 2 },
   ],
+  prices: [{ date: "2025-01-03", base: "USD", quote: "UAH", rate: "40", origin: "journal" }],
   rates: [{ date: "2025-01-03", commodity: "USD", currency: "UAH", rate: 40 }],
 };
 

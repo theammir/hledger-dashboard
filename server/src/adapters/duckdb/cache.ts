@@ -20,6 +20,7 @@ import type {
   Cache,
   CacheKey,
   CacheSnapshot,
+  CommodityUsage,
   QueryParams,
   QueryResult,
 } from "../../ports/cache.ts";
@@ -251,6 +252,10 @@ export async function createDuckDbCache(
         snapshot.commodities.map((c) => [c.symbol, c.kind, c.precision]),
       );
       await append(
+        "price",
+        snapshot.prices.map((p) => [p.date, p.base, p.quote, p.rate, p.origin]),
+      );
+      await append(
         "rate",
         snapshot.rates.map((r) => [r.date, r.commodity, r.currency, r.rate]),
       );
@@ -266,6 +271,23 @@ export async function createDuckDbCache(
         "SELECT symbol, kind, precision FROM store.commodity ORDER BY symbol",
       );
       return reader.getRowObjectsJS() as unknown as CommodityRow[];
+    },
+
+    async latestPrices() {
+      const reader = await writer.runAndReadAll(
+        `SELECT base, quote, strftime(max(date), '%Y-%m-%d') AS date
+         FROM store.price GROUP BY base, quote ORDER BY base, quote`,
+      );
+      return reader.getRowObjectsJS() as Array<{ base: string; quote: string; date: string }>;
+    },
+
+    async commodityUsage() {
+      const reader = await writer.runAndReadAll(
+        `SELECT commodity, strftime(min(date), '%Y-%m-%d') AS "firstDate",
+           mode(cost_commodity) AS "boughtWith"
+         FROM store.posting GROUP BY commodity ORDER BY commodity`,
+      );
+      return reader.getRowObjectsJS() as unknown as CommodityUsage[];
     },
 
     async span() {

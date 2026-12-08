@@ -145,6 +145,39 @@ against the main currency:
   parameter: empty means all commodities, indexed; a symbol means that one, actual.
   It is set in the widget editor.
 
+## Prices
+
+The current behaviour of [ADR 0008](/adr/0008-price-fetching.md), amended by
+[ADR 0017](/adr/0017-price-sources-in-the-dashboard.md).
+
+- **Sources** are set per commodity in the Prices tab: a pricehist source, the
+  `quote` commodity, and the source's ticker (`USDUAH=X` or `VOO` on Yahoo,
+  `EUR/USD` on the ECB). A commodity can instead be `manual`: never fetched.
+- **Listed:** every commodity in the journal except the main currency. A commodity
+  that is the quote of another's source (UAH for USD→UAH) needs no source and is
+  shown as such.
+- **Suggested** for a commodity without a source: the quote is the commodity of its
+  latest `P` record, else the one it is most often bought with (`@` cost), else the
+  main currency; the source is Yahoo, with `<BASE><QUOTE>=X` for a currency and the
+  symbol for an asset.
+- **Test** runs the source for the last 7 days without saving. **Save** fetches the
+  source's prices at once.
+- **Fetching** (daily, at startup, and on Save): each source runs from the day after
+  the latest known price of its pair (journal or pending) to today. A pair with no
+  price starts at the commodity's first posting, so its history fills in. A source
+  that fails is logged and reported; the others still run. A range without data
+  (a weekend) is not an error.
+- **Pending prices** are valued at once and written to the prices file with the next
+  web save (same commit), or after a fetched push (a commit of its own, "Add prices
+  up to <date>"). A poll that finds nothing new commits nothing.
+- **The prices file** must be read by the main journal; otherwise prices stay
+  pending, since writing them there would drop them from every valuation.
+- **Its format:** the lines before the first `P` record stay as they are; then one
+  block per day in date order, records sorted by commodity and quote, one blank
+  line between days. Rates are written as the source returned them. Any other line
+  after the first `P` record stops the merge: a web save then goes through without
+  the prices, and a sync run fails with a validation error naming the line.
+
 ## Schema
 
 **Widgets read the cache only.** It goes through read-only views in a schema
@@ -165,12 +198,13 @@ ingested again (ADR 0015).
 | `posting`   | `id` PK, `txn_id` FK, `date` (posting date or the transaction's), `account` FK, `commodity` FK, `amount` DECIMAL(38,10), `cost_commodity`, `cost_amount`, `status`, `tags` (list of `{name, value}`) |
 | `account`   | `name` PK, `parent`, `leaf`, `depth`, `type` (hledger: `A L E R X C V`), `roles` (list, from the config)                                                                                             |
 | `commodity` | `symbol` PK, `kind` (`currency`, `asset`), `precision`                                                                                                                                               |
-| `price`     | `date`, `base`, `quote`, `rate`, `origin` (`journal`, `pending`); stage B only                                                                                                                       |
+| `price`     | `date`, `base`, `quote`, `rate` (text, as written), `origin` (`journal`, `pending`)                                                                                                                  |
 | `rate`      | `date`, `commodity`, `currency`, `rate`; PK (`date`, `commodity`, `currency`); one row per day from the first posting to today                                                                       |
 
-Stage A has no `price` table. `hledger prices` has no JSON output, and widgets
-need only `rate`. The table arrives in stage B, together with the persisted
-pending prices.
+`price` holds the `P` records of the journal (read with `hledger prices`, which has
+no JSON output, so its lines are parsed) and the pending prices. Widgets value
+amounts with `rate`; `price` is what the price fetcher asks for the latest known
+date of a pair.
 
 A table macro saves every widget the same join:
 `valued_postings(currency)` returns each posting with `value` (amount × the rate on
@@ -184,12 +218,15 @@ the posting date) and the account's `type` and `roles`.
 | `setting`       | `key` PK, `value` JSON, `version`, `updated_at`                                                                                                                                             |
 | `widget`        | `id` PK (UUIDv7), `definition` JSON (ADR 0013), `grid` JSON, `origin` (`preset`, `user`, `llm`), `version`, `updated_at`                                                                    |
 | `pending_price` | `date`, `base`, `quote`, `rate`, `source`, `fetched_at`; PK (`date`, `base`, `quote`)                                                                                                       |
+| `price_source`  | `commodity` PK, `source` (a pricehist source, or `manual`), `quote`, `ticker`, `version`, `updated_at`                                                                                      |
 | `sync_run`      | `process_id` PK (UUIDv7), `trigger` (`webhook`, `poll`, `manual`, `save`), `caused_by` (list), `started_at`, `finished_at`, `outcome` (`ok`, `skipped`, `failed`), `revision`, `error_code` |
 
 - The schema is created by numbered files in `server/migrations/state/`, applied in
   order at startup and recorded in `schema_migration` (ADR 0015). A file is never
   edited after it ships; a change is a new file.
-- The settings are one `setting` row with the key `general`, so they share one version.
+- The settings are one `setting` row with the key `general`, so they share one
+  version: `mainCurrency`, and `pricesFile`, the journal file pending prices are
+  written to (default `prices.journal`).
 - `pending_price.rate` is text: the value is written to the prices journal exactly
   as the source returned it.
 - Only the newest 500 `sync_run` rows are kept.
@@ -302,15 +339,18 @@ widget sets is saved, with a warning, since the setter may be added later.
 
 ## Validation
 
-| Rule                                                                                        | Error                     |
-| ------------------------------------------------------------------------------------------- | ------------------------- |
-| Main currency is a known commodity with `kind = currency`                                   | `Validation`              |
-| A widget definition matches the widget format above                                         | `Validation`              |
-| Widget SQL is one statement, a `SELECT` or `WITH … SELECT`, and runs with `LIMIT 0` on `w1` | `QueryFailed`             |
-| Columns named in a widget's `interactions` and `seriesFor` are in that dry run's result     | `Validation`              |
-| A widget's grid fits the 12-column grid                                                     | `Validation`              |
-| A write to `widget` or `setting` carries the current `version`                              | `Conflict`                |
-| A journal save carries the current revision in `If-Match`, and `hledger check` passes       | `Conflict` / `Validation` |
+| Rule                                                                                          | Error                     |
+| --------------------------------------------------------------------------------------------- | ------------------------- |
+| Main currency is a known commodity with `kind = currency`                                     | `Validation`              |
+| A widget definition matches the widget format above                                           | `Validation`              |
+| Widget SQL is one statement, a `SELECT` or `WITH … SELECT`, and runs with `LIMIT 0` on `w1`   | `QueryFailed`             |
+| Columns named in a widget's `interactions` and `seriesFor` are in that dry run's result       | `Validation`              |
+| A widget's grid fits the 12-column grid                                                       | `Validation`              |
+| A write to `widget` or `setting` carries the current `version`                                | `Conflict`                |
+| A journal save carries the current revision in `If-Match`, and `hledger check` passes         | `Conflict` / `Validation` |
+| A price source names a pricehist source, a quote from the journal other than itself, a ticker | `Validation`              |
+| The prices file is one the main journal reads                                                 | `Validation`              |
+| After the first `P` record, the prices file has only `P` records and blank lines              | `Validation`              |
 
 ## Test journal
 

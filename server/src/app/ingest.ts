@@ -23,8 +23,23 @@ function inputsDigest(today: string, pending: readonly PriceRow[], deps: IngestD
 /**
  * Brings the cache up to the working copy's revision (ADR 0014, step 2). Skipped
  * when the cache was built from the same revision and the same other inputs.
+ *
+ * Ingests run one at a time: a save, a sync and a price fetch can each start one,
+ * and two overlapping rebuilds could finish in the wrong order and leave the cache
+ * on an older revision. A queued ingest reads the key again once it runs, so it
+ * is usually skipped.
  */
-export async function ingest(deps: IngestDeps): Promise<{ revision: string; skipped: boolean }> {
+export function ingest(deps: IngestDeps): Promise<{ revision: string; skipped: boolean }> {
+  const run = queue.then(
+    () => ingestNow(deps),
+    () => ingestNow(deps),
+  );
+  queue = run.catch(() => undefined);
+  return run;
+}
+let queue: Promise<unknown> = Promise.resolve();
+
+async function ingestNow(deps: IngestDeps): Promise<{ revision: string; skipped: boolean }> {
   const started = performance.now();
   const revision = await deps.repo.head();
   const today = deps.clock.today();
@@ -36,7 +51,10 @@ export async function ingest(deps: IngestDeps): Promise<{ revision: string; skip
     return { revision, skipped: true };
   }
   const mainFile = deps.repo.mainFile();
-  const snapshot = await deps.ledger.snapshot(mainFile);
+  const [snapshot, journalPrices] = await Promise.all([
+    deps.ledger.snapshot(mainFile),
+    deps.ledger.prices(mainFile),
+  ]);
   const commodities = snapshot.commodities.map((c) => c.symbol);
   const currencies = snapshot.commodities.filter((c) => c.kind === "currency").map((c) => c.symbol);
   const firstDate = snapshot.txns.map((t) => t.date).sort()[0] ?? today;
@@ -64,6 +82,10 @@ export async function ingest(deps: IngestDeps): Promise<{ revision: string; skip
     txns: snapshot.txns,
     accounts: buildAccountRows(snapshot.accounts, compileRoles(deps.accounts)),
     commodities: snapshot.commodities,
+    prices: [
+      ...journalPrices.map((p) => ({ ...p, origin: "journal" as const })),
+      ...pending.map((p) => ({ ...p, origin: "pending" as const })),
+    ],
     rates,
   });
   log.info({

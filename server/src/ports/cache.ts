@@ -1,5 +1,5 @@
 import type { AccountRow } from "../domain/accounts.ts";
-import type { CommodityRow, LedgerTxn, RateRow } from "./ledger.ts";
+import type { CommodityRow, LedgerTxn, PriceRow, RateRow } from "./ledger.ts";
 export type QueryParams = Readonly<Record<string, string | number>>;
 /**
  * What a cache was built from: the journal revision, and a digest of every other
@@ -16,7 +16,16 @@ export interface CacheSnapshot {
   txns: LedgerTxn[];
   accounts: AccountRow[];
   commodities: CommodityRow[];
+  /** `P` records: from the journal, and pending ones not yet committed (ADR 0008). */
+  prices: Array<PriceRow & { origin: "journal" | "pending" }>;
   rates: RateRow[];
+}
+export interface CommodityUsage {
+  commodity: string;
+  /** Date of its first posting. */
+  firstDate: string;
+  /** The cost commodity it is most often bought with, if any. */
+  boughtWith: string | null;
 }
 export interface QueryResult {
   columns: string[];
@@ -28,6 +37,9 @@ export interface Cache {
   /** Replaces the whole cache in one transaction; readers never see a half-built cache. */
   replace(snapshot: CacheSnapshot): Promise<void>;
   commodities(): Promise<CommodityRow[]>;
+  /** The latest price date of every (base, quote) pair, journal and pending. */
+  latestPrices(): Promise<Array<{ base: string; quote: string; date: string }>>;
+  commodityUsage(): Promise<CommodityUsage[]>;
   /** First and last transaction date, for the dashboard's "all" range; null when empty. */
   span(): Promise<{ from: string; to: string } | null>;
   /** Runs one read-only SELECT against the w1 views. Throws QueryFailedError. */

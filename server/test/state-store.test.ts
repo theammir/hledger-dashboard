@@ -49,11 +49,45 @@ for (const [name, create] of Object.entries(stores)) {
   describe(`${name} state store`, () => {
     test("settings start from the default currency and need the current version", async () => {
       const s = await create();
-      assert.deepEqual(await s.getSettings(), { mainCurrency: "UAH", version: 1 });
+      const prices = { pricesFile: "prices.journal" };
+      assert.deepEqual(await s.getSettings(), { mainCurrency: "UAH", ...prices, version: 1 });
       const next = await s.saveSettings({ mainCurrency: "USD" }, 1);
-      assert.deepEqual(next, { mainCurrency: "USD", version: 2 });
+      assert.deepEqual(next, { mainCurrency: "USD", ...prices, version: 2 });
       await assert.rejects(s.saveSettings({ mainCurrency: "EUR" }, 1), ConflictError);
-      assert.equal((await s.getSettings()).mainCurrency, "USD");
+      const moved = await s.saveSettings({ pricesFile: "p/rates.journal" }, 2);
+      assert.deepEqual(moved, { mainCurrency: "USD", pricesFile: "p/rates.journal", version: 3 });
+    });
+
+    test("price sources: create once, versioned updates and deletes", async () => {
+      const s = await create();
+      const usd = { commodity: "USD", source: "yahoo", quote: "UAH", ticker: "USDUAH=X" };
+      const created = await s.savePriceSource(usd, null);
+      assert.deepEqual({ ...created, updatedAt: "" }, { ...usd, version: 1, updatedAt: "" });
+      await assert.rejects(s.savePriceSource(usd, null), ConflictError);
+      const manual = await s.savePriceSource(
+        { commodity: "USD", source: "manual", quote: null, ticker: null },
+        1,
+      );
+      assert.equal(manual.version, 2);
+      await assert.rejects(s.savePriceSource(usd, 1), ConflictError);
+      await assert.rejects(s.savePriceSource({ ...usd, commodity: "EUR" }, 1), NotFoundError);
+      assert.deepEqual(await s.listPriceSources(), [manual]);
+      await assert.rejects(s.deletePriceSource("USD", 1), ConflictError);
+      await s.deletePriceSource("USD", 2);
+      await assert.rejects(s.deletePriceSource("USD", 2), NotFoundError);
+      assert.deepEqual(await s.listPriceSources(), []);
+    });
+
+    test("pending prices can be deleted once they are in the journal", async () => {
+      const s = await create();
+      const a = { date: "2026-01-14", base: "USD", quote: "UAH", rate: "41" };
+      const b = { date: "2026-01-15", base: "USD", quote: "UAH", rate: "42" };
+      await s.addPendingPrices([{ ...b, source: "yahoo" }, a]);
+      assert.deepEqual(await s.pendingPrices(), [a, b]);
+      await s.deletePendingPrices([{ ...a, rate: "anything" }]);
+      assert.deepEqual(await s.pendingPrices(), [b]);
+      await s.deletePendingPrices([]);
+      assert.deepEqual(await s.pendingPrices(), [b]);
     });
 
     test("widgets: versions, stale writes and missing ids", async () => {
@@ -115,7 +149,11 @@ describe("state.duckdb across restarts", () => {
 
     const second = await createDuckDbState({ ...options, path });
     assert.deepEqual(await second.getWidget(w.id), w);
-    assert.deepEqual(await second.getSettings(), { mainCurrency: "EUR", version: 2 });
+    assert.deepEqual(await second.getSettings(), {
+      mainCurrency: "EUR",
+      pricesFile: "prices.journal",
+      version: 2,
+    });
     assert.equal((await second.pendingPrices()).length, 1);
     second.close();
   });

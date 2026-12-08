@@ -1,7 +1,7 @@
 // Composition root (ADR 0010): the only place that knows which adapters run.
 // State, cache and the journal's git working copy live in DATA_DIR. Without
 // JOURNAL_REMOTE, a local bare repository seeded from the test journal stands in
-// for the remote. Prices are still a stub.
+// for the remote.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +12,7 @@ import { createDuckDbState } from "./adapters/duckdb/state.ts";
 import { createGitRepo, seedBareRemote } from "./adapters/git/repo.ts";
 import { createHledgerLedger } from "./adapters/hledger/ledger.ts";
 import { createMemoryEvents } from "./adapters/memory/events.ts";
-import { createStubPrices } from "./adapters/stub/prices.ts";
+import { createPricehistFeed } from "./adapters/pricehist/feed.ts";
 import { systemClock } from "./adapters/system-clock.ts";
 import { ingest } from "./app/ingest.ts";
 import { refreshPrices } from "./app/prices.ts";
@@ -70,12 +70,7 @@ const deps: Deps = {
       email: process.env.JOURNAL_AUTHOR_EMAIL ?? "dashboard@localhost",
     },
   }),
-  prices: createStubPrices({
-    "USD/UAH": "41.50",
-    "EUR/UAH": "45.10",
-    "EUR/USD": "1.09",
-    "UAH/USD": "0.024",
-  }),
+  prices: createPricehistFeed(),
   events: createMemoryEvents(),
   sync: { trigger: () => ({ running: false }) },
 };

@@ -6,6 +6,7 @@ import { randomUUIDv7 } from "node:crypto";
 import { type DuckDBConnection, DuckDBInstance, type DuckDBValue } from "@duckdb/node-api";
 import { z } from "zod";
 import { ConflictError, NotFoundError } from "../../domain/errors.ts";
+import { DEFAULT_PRICES_FILE } from "../../domain/prices-journal.ts";
 import {
   GridSchema,
   type Widget,
@@ -14,7 +15,7 @@ import {
 } from "../../domain/widget.ts";
 import type { Clock } from "../../ports/clock.ts";
 import type { PriceRow } from "../../ports/ledger.ts";
-import type { Settings, StateStore, SyncRun } from "../../ports/state.ts";
+import type { PriceSourceConfig, Settings, StateStore, SyncRun } from "../../ports/state.ts";
 import { migrate, STATE_MIGRATIONS } from "./migrate.ts";
 
 type Params = Record<string, DuckDBValue>;
@@ -28,7 +29,16 @@ const json = <T extends z.ZodType>(schema: T) =>
 
 const SETTINGS_KEY = "general";
 const SettingRow = z
-  .object({ value: json(z.object({ mainCurrency: z.string() })), version: z.number() })
+  .object({
+    value: json(
+      z.object({
+        mainCurrency: z.string(),
+        // Added after the first release; rows written before it get the default.
+        pricesFile: z.string().default(DEFAULT_PRICES_FILE),
+      }),
+    ),
+    version: z.number(),
+  })
   .transform((r): Settings => ({ ...r.value, version: r.version }));
 
 const WIDGET_COLUMNS = `CAST(id AS VARCHAR) AS id, definition, grid, origin, version,
@@ -55,6 +65,18 @@ const PriceRowSchema = z.object({
   quote: z.string(),
   rate: z.string(),
 });
+
+const SOURCE_COLUMNS = `commodity, source, quote, ticker, version, ${ISO("updated_at")} AS updated_at`;
+const PriceSourceRow = z
+  .object({
+    commodity: z.string(),
+    source: z.string(),
+    quote: z.string().nullable(),
+    ticker: z.string().nullable(),
+    version: z.number(),
+    updated_at: z.string(),
+  })
+  .transform(({ updated_at, ...rest }): PriceSourceConfig => ({ ...rest, updatedAt: updated_at }));
 
 const SyncRunRow = z
   .object({
@@ -128,6 +150,17 @@ export async function createDuckDbState(options: {
     );
   }
 
+  /** A versioned write returned no row: decide between NotFound and Conflict (ADR 0015). */
+  async function stalePriceSource(commodity: string): Promise<never> {
+    const [current] = await select(
+      PriceSourceRow,
+      `SELECT ${SOURCE_COLUMNS} FROM price_source WHERE commodity = $commodity`,
+      { commodity },
+    );
+    if (!current) throw new NotFoundError(`${commodity} has no price source`);
+    throw new ConflictError(`The source of ${commodity} changed`, { version: current.version });
+  }
+
   async function getSettings(): Promise<Settings> {
     const [settings] = await select(
       SettingRow,
@@ -144,11 +177,12 @@ export async function createDuckDbState(options: {
     async saveSettings(next, expectedVersion) {
       const [saved] = await select(
         SettingRow,
-        `UPDATE setting SET value = $value, version = version + 1, updated_at = $at
+        `UPDATE setting SET value = json_merge_patch(value, $patch), version = version + 1,
+           updated_at = $at
          WHERE key = $key AND version = $version RETURNING value, version`,
         {
           key: SETTINGS_KEY,
-          value: JSON.stringify({ mainCurrency: next.mainCurrency }),
+          patch: JSON.stringify(next),
           version: expectedVersion,
           at: now(),
         },
@@ -212,9 +246,9 @@ export async function createDuckDbState(options: {
       // the batch, ON CONFLICT those already pending.
       const reader = await connection.runAndReadAll(
         `INSERT INTO pending_price
-         SELECT DISTINCT ON (date, base, quote) date, base, quote, rate, NULL, $at
+         SELECT DISTINCT ON (date, base, quote) date, base, quote, rate, source, $at
          FROM (SELECT CAST(j->>'date' AS DATE) AS date, j->>'base' AS base,
-                      j->>'quote' AS quote, j->>'rate' AS rate
+                      j->>'quote' AS quote, j->>'rate' AS rate, j->>'source' AS source
                FROM (SELECT unnest(CAST($rows AS JSON[])) AS j))
          ON CONFLICT DO NOTHING RETURNING 1`,
         { rows: JSON.stringify(rows), at: now() },
@@ -228,6 +262,54 @@ export async function createDuckDbState(options: {
         `SELECT strftime(date, '%Y-%m-%d') AS date, base, quote, rate
          FROM pending_price ORDER BY date, base, quote`,
       ),
+
+    async deletePendingPrices(rows) {
+      if (rows.length === 0) return;
+      await connection.run(
+        `DELETE FROM pending_price p USING
+           (SELECT CAST(j->>'date' AS DATE) AS date, j->>'base' AS base, j->>'quote' AS quote
+            FROM (SELECT unnest(CAST($rows AS JSON[])) AS j)) d
+         WHERE p.date = d.date AND p.base = d.base AND p.quote = d.quote`,
+        { rows: JSON.stringify(rows) },
+      );
+    },
+
+    listPriceSources: () =>
+      select(PriceSourceRow, `SELECT ${SOURCE_COLUMNS} FROM price_source ORDER BY commodity`),
+
+    async savePriceSource(input, expectedVersion) {
+      const params = {
+        commodity: input.commodity,
+        source: input.source,
+        quote: input.quote,
+        ticker: input.ticker,
+        at: now(),
+      };
+      const [saved] =
+        expectedVersion === null
+          ? await select(
+              PriceSourceRow,
+              `INSERT INTO price_source VALUES ($commodity, $source, $quote, $ticker, 1, $at)
+               ON CONFLICT DO NOTHING RETURNING ${SOURCE_COLUMNS}`,
+              params,
+            )
+          : await select(
+              PriceSourceRow,
+              `UPDATE price_source SET source = $source, quote = $quote, ticker = $ticker,
+                 version = version + 1, updated_at = $at
+               WHERE commodity = $commodity AND version = $version RETURNING ${SOURCE_COLUMNS}`,
+              { ...params, version: expectedVersion },
+            );
+      return saved ?? stalePriceSource(input.commodity);
+    },
+
+    async deletePriceSource(commodity, expectedVersion) {
+      const reader = await connection.runAndReadAll(
+        "DELETE FROM price_source WHERE commodity = $commodity AND version = $version RETURNING 1",
+        { commodity, version: expectedVersion },
+      );
+      if (reader.currentRowCount === 0) await stalePriceSource(commodity);
+    },
 
     async recordSyncRun(run: SyncRun) {
       await connection.run(

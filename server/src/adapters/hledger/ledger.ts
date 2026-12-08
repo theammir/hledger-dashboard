@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { decimalString, multiplyDecimals } from "../../domain/amount.ts";
+import { parsePriceLine } from "../../domain/prices-journal.ts";
 import type {
   CommodityKind,
   Ledger,
@@ -125,6 +126,15 @@ export function createHledgerLedger(options: { bin?: string | undefined } = {}):
     async files(mainFile) {
       const out = await runHledger(bin, ["-f", mainFile, "files"], dirname(mainFile));
       return out.split("\n").filter((line) => line.trim() !== "");
+    },
+
+    async prices(mainFile) {
+      // `hledger prices` has no JSON output; its lines are P directives.
+      const out = await runHledger(bin, ["-f", mainFile, "prices"], dirname(mainFile));
+      return out.split("\n").flatMap((line) => {
+        const record = parsePriceLine(line);
+        return record ? [record] : [];
+      });
     },
 
     async snapshot(mainFile) {

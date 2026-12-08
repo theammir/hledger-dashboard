@@ -2,8 +2,23 @@ import type { Grid, Widget, WidgetDefinition, WidgetOrigin } from "../domain/wid
 import type { PriceRow } from "./ledger.ts";
 export interface Settings {
   mainCurrency: string;
+  /** Journal file, relative to the repository root, that pending prices are written to. */
+  pricesFile: string;
   version: number;
 }
+export type SettingsPatch = Partial<Omit<Settings, "version">>;
+/** `source: "manual"` means never fetched; quote and ticker are then null (ADR 0017). */
+export interface PriceSourceInput {
+  commodity: string;
+  source: string;
+  quote: string | null;
+  ticker: string | null;
+}
+export interface PriceSourceConfig extends PriceSourceInput {
+  version: number;
+  updatedAt: string;
+}
+export type PendingPrice = PriceRow & { source?: string | undefined };
 export interface NewWidget {
   definition: WidgetDefinition;
   grid: Grid;
@@ -22,7 +37,7 @@ export interface SyncRun {
 }
 export interface StateStore {
   getSettings(): Promise<Settings>;
-  saveSettings(next: { mainCurrency: string }, expectedVersion: number): Promise<Settings>;
+  saveSettings(patch: SettingsPatch, expectedVersion: number): Promise<Settings>;
   listWidgets(): Promise<Widget[]>;
   getWidget(id: string): Promise<Widget>;
   insertWidget(widget: NewWidget): Promise<Widget>;
@@ -32,8 +47,18 @@ export interface StateStore {
     expectedVersion: number,
   ): Promise<Widget>;
   deleteWidget(id: string, expectedVersion: number): Promise<void>;
-  addPendingPrices(rows: readonly PriceRow[]): Promise<number>;
+  /** Adds rows not already pending for the same (date, base, quote); returns how many. */
+  addPendingPrices(rows: readonly PendingPrice[]): Promise<number>;
   pendingPrices(): Promise<PriceRow[]>;
+  /** Removes pending rows by (date, base, quote), once they are in the journal. */
+  deletePendingPrices(rows: readonly PriceRow[]): Promise<void>;
+  listPriceSources(): Promise<PriceSourceConfig[]>;
+  /** `expectedVersion` null creates the row: Conflict if one exists already. */
+  savePriceSource(
+    input: PriceSourceInput,
+    expectedVersion: number | null,
+  ): Promise<PriceSourceConfig>;
+  deletePriceSource(commodity: string, expectedVersion: number): Promise<void>;
   recordSyncRun(run: SyncRun): Promise<void>;
   syncRuns(limit: number): Promise<SyncRun[]>;
 }

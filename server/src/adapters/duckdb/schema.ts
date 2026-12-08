@@ -16,11 +16,22 @@ CREATE TABLE ${schema}.account (
   name VARCHAR ${keys ? "PRIMARY KEY" : ""}, parent VARCHAR, leaf VARCHAR NOT NULL,
   depth INTEGER NOT NULL, type VARCHAR, roles VARCHAR[] NOT NULL);
 CREATE TABLE ${schema}.commodity (symbol VARCHAR ${keys ? "PRIMARY KEY" : ""}, kind VARCHAR NOT NULL, precision INTEGER NOT NULL);
+CREATE TABLE ${schema}.price (
+  date DATE NOT NULL, base VARCHAR NOT NULL, quote VARCHAR NOT NULL, rate VARCHAR NOT NULL,
+  origin VARCHAR NOT NULL);
 CREATE TABLE ${schema}.rate (
   date DATE NOT NULL, commodity VARCHAR NOT NULL, currency VARCHAR NOT NULL, rate DOUBLE NOT NULL
   ${keys ? ", PRIMARY KEY (date, commodity, currency)" : ""});`;
 
-export const TABLES = ["revision", "txn", "posting", "account", "commodity", "rate"] as const;
+export const TABLES = [
+  "revision",
+  "txn",
+  "posting",
+  "account",
+  "commodity",
+  "price",
+  "rate",
+] as const;
 
 export const SCHEMA_SQL = `
 CREATE SCHEMA store; CREATE SCHEMA staging; CREATE SCHEMA w1;

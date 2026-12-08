@@ -176,11 +176,16 @@ test("UC6: sync is accepted and recorded", async () => {
   assert.equal(runs[0].outcome, "skipped");
 });
 
-test("UC7: price refresh adds pending prices and notifies SSE subscribers", async () => {
+test("UC7: saving a price source fetches its prices and notifies SSE subscribers", async () => {
   const stream = await app.request("/api/events");
   const reader = stream.body?.getReader();
-  const refreshed = await app.request("/api/prices/refresh", { method: "POST" });
-  assert.equal(refreshed.status, 200);
+  const saved = await app.request("/api/prices/sources/EUR", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ source: "yahoo", quote: "UAH", ticker: "EURUAH=X", version: null }),
+  });
+  assert.equal(saved.status, 200);
+  assert.ok(((await saved.json()) as { added: number }).added > 0);
   const chunk = new TextDecoder().decode((await reader?.read())?.value);
   assert.match(chunk, /event: rates/);
   await reader?.cancel();

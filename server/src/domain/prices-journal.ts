@@ -14,6 +14,9 @@
 // stops the merge, so nothing the author wrote there is dropped silently.
 import { ValidationError } from "./errors.ts";
 
+/** Where pending prices go until the author picks another file in the dashboard. */
+export const DEFAULT_PRICES_FILE = "prices.journal";
+
 export interface PriceRecord {
   date: string;
   base: string;
