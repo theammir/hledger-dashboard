@@ -4,11 +4,11 @@ import { eventRoutes } from "./http/routes/events.ts";
 import { journalRoutes } from "./http/routes/journal.ts";
 import { priceRoutes } from "./http/routes/prices.ts";
 import { settingsRoutes } from "./http/routes/settings.ts";
-import { syncRoutes } from "./http/routes/sync.ts";
+import { syncRoutes, type WebhookConfig } from "./http/routes/sync.ts";
 import { widgetRoutes } from "./http/routes/widgets.ts";
 import type { Deps } from "./ports/deps.ts";
 
-export function createApp(deps: Deps) {
+export function createApp(deps: Deps, options: { webhook?: WebhookConfig | null } = {}) {
   return createBaseApp()
     .get("/health", async (c) =>
       c.json({ ok: true as const, hledger: await deps.ledger.version() }),
@@ -17,7 +17,7 @@ export function createApp(deps: Deps) {
     .route("/widgets", widgetRoutes(deps))
     .route("/settings", settingsRoutes(deps))
     .route("/journal", journalRoutes(deps))
-    .route("/sync", syncRoutes(deps))
+    .route("/sync", syncRoutes(deps, options.webhook ?? null))
     .route("/prices", priceRoutes(deps))
     .route("/events", eventRoutes(deps));
 }

@@ -42,18 +42,33 @@ pnpm --filter @hledger-dashboard/web dev      # UI on :5173, proxies /api
 pnpm verify          # everything the hooks check: format, lint, types, tests, build
 ```
 
-Stage A (task 2) runs on the generated test journal in `server/fixtures/journal/`
-(regenerate with `node server/fixtures/generate.ts`). It is copied to a temporary
-directory at startup, so saves in the web editor never touch the committed files.
-Account roles and the default currency are in `server/config/accounts.json`.
+The server keeps its data in `DATA_DIR`: `state.duckdb` (widgets, settings, pending
+prices, sync runs), `cache.duckdb` (derived from the journal, safe to delete) and
+`journal/`, its own git working copy of the journal repository. Without
+`JOURNAL_REMOTE`, a local bare repository seeded from the generated test journal in
+`server/fixtures/journal/` stands in for the remote (regenerate the fixtures with
+`node server/fixtures/generate.ts`; delete `DATA_DIR` to start over). Account roles
+and the default currency are in `server/config/accounts.json`.
 
-| Variable       | Default                   | Meaning                                 |
-| -------------- | ------------------------- | --------------------------------------- |
-| `JOURNAL_DIR`  | `server/fixtures/journal` | Directory copied as the working journal |
-| `JOURNAL_MAIN` | `main.journal`            | Main file inside it                     |
-| `HLEDGER_BIN`  | `hledger`                 | hledger binary                          |
-| `LOG_LEVEL`    | `info`                    | pino log level                          |
-| `PORT`         | `8787`                    | API port                                |
+| Variable               | Default               | Meaning                                                  |
+| ---------------------- | --------------------- | -------------------------------------------------------- |
+| `DATA_DIR`             | `server/.data`        | Databases and the journal working copy                   |
+| `JOURNAL_REMOTE`       | a seeded local repo   | Any URL git can clone and push to (ssh keys or a helper) |
+| `JOURNAL_BRANCH`       | `main`                | Branch to follow and push to                             |
+| `JOURNAL_MAIN`         | `main.journal`        | Main file, relative to the repository root               |
+| `JOURNAL_AUTHOR_NAME`  | `hledger dashboard`   | Author of commits made by the server                     |
+| `JOURNAL_AUTHOR_EMAIL` | `dashboard@localhost` | Their email                                              |
+| `SYNC_WEBHOOK_SECRET`  | none (webhook off)    | Secret of the push webhook at `POST /api/sync/webhook`   |
+| `SYNC_POLL_SECONDS`    | `300`                 | How often to fetch the remote; `0` turns polling off     |
+| `HLEDGER_BIN`          | `hledger`             | hledger binary                                           |
+| `LOG_LEVEL`            | `info`                | pino log level                                           |
+| `PORT`                 | `8787`                | API port                                                 |
+
+**Push webhook.** Point a webhook at `https://<host>/api/sync/webhook`, for push
+events, with content type `application/json` and the same secret as
+`SYNC_WEBHOOK_SECRET`. On Forgejo (or Gitea) pick the Forgejo type; on GitHub the
+default type. Pushes to other branches are ignored. Without a webhook the server
+still picks up pushes by polling.
 
 Every log line carries a `processId`. The web app sends one per user action and
 shows it in error messages, so `grep <processId>` on the server output shows that

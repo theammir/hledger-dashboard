@@ -19,6 +19,7 @@ import { refreshPrices } from "./app/prices.ts";
 import { syncOnce } from "./app/sync.ts";
 import { seedPresets } from "./app/widgets.ts";
 import { createApp } from "./app.ts";
+import { startPolling } from "./jobs/poll-timer.ts";
 import { startPriceTimer } from "./jobs/price-timer.ts";
 import { createSyncRunner } from "./jobs/sync-runner.ts";
 import { runProcess } from "./platform/context.ts";
@@ -89,8 +90,18 @@ await runProcess("startup", async () => {
   await seedPresets(deps);
 });
 startPriceTimer({ refresh: () => refreshPrices(deps), intervalMs: 24 * 60 * 60 * 1000 });
+// Catch up with pushes made while the server was down, then keep polling.
+deps.sync.trigger("poll");
+startPolling({
+  sync: deps.sync,
+  intervalMs: Number(process.env.SYNC_POLL_SECONDS ?? 300) * 1000,
+});
+
+const secret = process.env.SYNC_WEBHOOK_SECRET;
+if (!secret) log.warn({ event: "webhook.off", reason: "SYNC_WEBHOOK_SECRET is not set" });
+const webhook = secret ? { secret, branch } : null;
 
 const port = Number(process.env.PORT ?? 8787);
-serve({ fetch: createApp(deps).fetch, port }, (info) => {
+serve({ fetch: createApp(deps, { webhook }).fetch, port }, (info) => {
   log.info({ event: "server.listening", port: info.port });
 });
