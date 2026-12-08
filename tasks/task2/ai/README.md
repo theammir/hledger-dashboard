@@ -13,3 +13,4 @@ before the spec was drafted; the exported chat turns are added at the end of the
 | [05-spike-widget-format.md](/tasks/task2/ai/05-spike-widget-format.md) | 9–10 | Results of the throwaway widget-format spike (presets, parity with hledger, LLM-generated widgets), screenshots in `tasks/task2/ai/05-spike/`; author asks to fold the findings into ADR 0013 |
 | [06-domain-input.md](/tasks/task2/ai/06-domain-input.md) | 11 | **Author's input** for the domain spec: account structure, savings and expense rate, liability signs, commodity `kind` tag, rate explorer windows |
 | [07-orm-adr-input.md](/tasks/task2/ai/07-orm-adr-input.md) | 12 | **Author's request** for an ADR on the query builder or ORM, if any (drafted as ADR 0015) |
+| [08-plan-and-sql-limits.md](/tasks/task2/ai/08-plan-and-sql-limits.md) | 13–17 | Author's question on limiting widget SQL (left as is for now); ADR 0015 accepted; the plan is removed and its decisions recorded in the spec and the domain spec |

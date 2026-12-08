@@ -15,8 +15,10 @@ routes or business rules.
 **Stage A (static data).** A test journal in `server/fixtures/journal/`, split into
 several files with `include`. At startup, hledger output for it is loaded into an
 in-memory DuckDB. Every use case below works end to end. Widget and settings state is
-kept in memory. Journal saves go to a temporary copy of the fixtures. Sync and price
-fetching are stubs that return fixed results.
+kept in memory. Journal saves go to a temporary copy of the fixtures, and a revision
+is a hash of its contents until git arrives in stage B. Only the files that
+`hledger files` lists can be read or saved. Sync and price fetching are stubs that
+return fixed results.
 
 **Stage B (real DB).** A persistent `cache.duckdb` and `state.duckdb` with schema
 migrations. Ingest is keyed by revision, and the new cache is switched in with one
@@ -50,7 +52,10 @@ widgets.
   - `ports/`: interfaces.
   - `adapters/`: hledger, DuckDB, git, pricehist, plus in-memory versions.
   - `jobs/`: the sync runner and the price timer.
-  - `main.ts`: the only place that wires the adapters.
+  - `platform/`: the process context and the logger, importable from every layer.
+  - `main.ts`: the only place that wires the adapters. Its startup ingest runs as
+    its own process (`kind: startup`), next to the three entry points of
+    [ADR 0011](/adr/0011-logging-and-process-tracing.md).
   - `domain/` and `app/` never import from `adapters/` or `http/`.
 - **The Repo adapter** runs all git operations one at a time
   ([ADR 0007](/adr/0007-git-sync-single-writer.md)).

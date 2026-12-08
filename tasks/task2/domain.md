@@ -56,6 +56,11 @@ later ([tasks/task2/ai/06-domain-input.md](/tasks/task2/ai/06-domain-input.md)).
 - Only a `currency` can be the main currency. The first main currency is set
   in `server/config/accounts.json` as `"defaultCurrency"`; after that it is a
   setting.
+- **Precision** is the number of decimal places a commodity is displayed with.
+  It comes from hledger: the `commodity` directive's format (`1,000.00 UAH` gives 2),
+  or, without a directive, the most decimal places seen in the journal. It is read
+  from `hledger bal -O json` (`astyle.asprecision`); `print -O json` keeps each
+  amount's own style instead. It only affects display: stored amounts stay exact.
 
 ## Signs and valuation
 
@@ -66,6 +71,9 @@ later ([tasks/task2/ai/06-domain-input.md](/tasks/task2/ai/06-domain-input.md)).
 - **Flows** (earned, spent) are valued at the **posting date**.
 - Pending (`!`) and unmarked transactions count like cleared ones, as in hledger's
   default reports.
+- A commodity that has no price path to the main currency has no rate, so it drops
+  out of every valued total. Ingest logs it as `ingest.rate_missing` with the
+  commodity and the currency.
 
 ## Formulas
 
@@ -91,6 +99,7 @@ Consequences that are accepted for now:
 - Unrealised gains change net worth and invested, but they are not earned.
 - A ratio over a window is the sum of each part over the window, divided:
   Σ saved / Σ earned. It is not an average of the per-period ratios.
+- An empty ratio is `NULL` in SQL, never a division error, and a tile shows it as `—`.
 
 **Where the signs are shown:**
 
@@ -116,7 +125,9 @@ against the main currency:
 
 - several commodities are indexed to 100 at the start of the window, so their
   changes are comparable;
-- one commodity is shown as its actual rate.
+- one commodity is shown as its actual rate. The widget has a `commodity`
+  parameter: empty means all commodities, indexed; a symbol means that one, actual.
+  It is set in the widget editor.
 
 ## Schema
 
@@ -132,8 +143,12 @@ rates are floating point, as hledger computes them.
 | `posting`   | `id` PK, `txn_id` FK, `date` (posting date or the transaction's), `account` FK, `commodity` FK, `amount` DECIMAL(38,10), `cost_commodity`, `cost_amount`, `status`, `tags` (list of `{name, value}`) |
 | `account`   | `name` PK, `parent`, `leaf`, `depth`, `type` (hledger: `A L E R X C V`), `roles` (list, from the config)                                                                                             |
 | `commodity` | `symbol` PK, `kind` (`currency`, `asset`), `precision`                                                                                                                                               |
-| `price`     | `date`, `base`, `quote`, `rate`, `origin` (`journal`, `pending`)                                                                                                                                     |
+| `price`     | `date`, `base`, `quote`, `rate`, `origin` (`journal`, `pending`); stage B only                                                                                                                       |
 | `rate`      | `date`, `commodity`, `currency`, `rate`; PK (`date`, `commodity`, `currency`); one row per day from the first posting to today                                                                       |
+
+Stage A has no `price` table. `hledger prices` has no JSON output, and widgets
+need only `rate`. The table arrives in stage B, together with the persisted
+pending prices.
 
 A table macro saves every widget the same join:
 `valued_postings(currency)` returns each posting with `value` (amount × the rate on
