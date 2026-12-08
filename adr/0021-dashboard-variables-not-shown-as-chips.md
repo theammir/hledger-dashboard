@@ -2,7 +2,7 @@
 
 # 0021. Dashboard variables are not shown as chips
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-08
 - Assignment: task2
 
@@ -73,4 +73,4 @@ The rest of ADR 0016 stays, including keeping the variables in the URL hash.
   chips can return in a fixed place without other changes.
 - Negative: with the focus set by a widget that is scrolled out of view, the
   widgets that follow it change without saying why.
-- Follow-up: on acceptance, ADR 0016 becomes `accepted, amended by 0021`.
+- ADR 0016 becomes `accepted, amended by 0021`.

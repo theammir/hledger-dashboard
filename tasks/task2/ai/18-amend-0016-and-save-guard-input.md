@@ -13,3 +13,11 @@ and had listed a missing guard against a double-click on Save.
 The amendment is drafted as ADR 0021. The commodity Save in the Prices tab ignores
 clicks while its request is running: saving fetches prices with pricehist, which
 takes seconds, and a second click started a second save and fetch.
+
+The agent drafted ADR 0021 as proposed and asked the author to accept it.
+
+## 🧑 Human (author), 23:57 UTC
+
+> accept 0021
+
+ADR 0021 is accepted, and ADR 0016 is now `accepted, amended by 0021`.

@@ -364,7 +364,8 @@ names, not each other.
   `interactions.select`; the dashboard keeps them
   in the URL hash after the tab (`#dashboard?range=ytd&v.focus=2025-03-01..2025-03-31`),
   so the back button undoes a click and a view can be shared. For now the page does
-  not list the set variables, and no tile shows a followed range.
+  not list the set variables, and no tile shows a followed range
+  ([ADR 0021](/adr/0021-dashboard-variables-not-shown-as-chips.md)).
 - `follows.range` names a range variable that replaces the dashboard range while it
   is set. `follows.values` names value variables, each bound to the widget's
   parameter of the same name, which must be declared in `query.params`; its default

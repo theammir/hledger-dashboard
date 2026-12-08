@@ -2,7 +2,7 @@
 
 # 0016. Widgets own their bucket size and talk through dashboard variables
 
-- Status: accepted
+- Status: accepted, amended by [adr/0021-dashboard-variables-not-shown-as-chips.md](/adr/0021-dashboard-variables-not-shown-as-chips.md)
 - Date: 2026-12-08
 - Assignment: task2
 
