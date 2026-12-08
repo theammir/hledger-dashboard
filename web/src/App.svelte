@@ -17,12 +17,8 @@
   {#await health}
     <p>Connecting to the server…</p>
   {:then status}
-    {#if status.ok}
-      <p>Server is up, hledger {status.hledger}.</p>
-    {:else}
-      <p>Server is up, but hledger is unavailable: {status.error}</p>
-    {/if}
+    <p>Server is up, hledger {status.hledger}.</p>
   {:catch}
-    <p>Server is unreachable.</p>
+    <p>Server is unreachable, or hledger is unavailable.</p>
   {/await}
 </main>

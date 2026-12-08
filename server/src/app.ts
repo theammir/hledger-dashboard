@@ -1,18 +1,10 @@
-import { Hono } from "hono";
+import { createBaseApp } from "./http/base.ts";
 import { hledgerVersion } from "./ledger/hledger.ts";
 
 export function createApp() {
-  const app = new Hono().basePath("/api");
-
-  const routes = app.get("/health", async (c) => {
-    try {
-      return c.json({ ok: true, hledger: await hledgerVersion() });
-    } catch (error) {
-      return c.json({ ok: false, error: String(error) }, 503);
-    }
-  });
-
-  return routes;
+  return createBaseApp().get("/health", async (c) =>
+    c.json({ ok: true as const, hledger: await hledgerVersion() }),
+  );
 }
 
 /** Route types, imported by the web client for a typed `hc` client. */
