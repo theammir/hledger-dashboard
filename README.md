@@ -81,10 +81,10 @@ Repository layout and conventions: [AGENTS.md](/AGENTS.md). Project standards:
 
 ## Assignments: start review here
 
-| Assignment | Defense (read first)                              | Spec                         | ADRs                                                                                                     | Submitted state       |
-| ---------- | ------------------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------- | --------------------- |
-| Task 1     | [tasks/task1/DEFENSE.md](/tasks/task1/DEFENSE.md) | [spec](/tasks/task1/spec.md) | [0001](/adr/0001-node-typescript-fullstack.md)–[0009](/adr/0009-tooling.md)                              | tag `task1-submitted` |
-| Task 2     | [tasks/task2/DEFENSE.md](/tasks/task2/DEFENSE.md) | [spec](/tasks/task2/spec.md) | [0010](/adr/0010-layers-and-dependency-injection.md)–[0017](/adr/0017-price-sources-in-the-dashboard.md) | in progress           |
+| Assignment | Defense (read first)                              | Spec                         | ADRs                                                                                       | Submitted state       |
+| ---------- | ------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------ | --------------------- |
+| Task 1     | [tasks/task1/DEFENSE.md](/tasks/task1/DEFENSE.md) | [spec](/tasks/task1/spec.md) | [0001](/adr/0001-node-typescript-fullstack.md)–[0009](/adr/0009-tooling.md)                | tag `task1-submitted` |
+| Task 2     | [tasks/task2/DEFENSE.md](/tasks/task2/DEFENSE.md) | [spec](/tasks/task2/spec.md) | [0010](/adr/0010-layers-and-dependency-injection.md)–[0018](/adr/0018-repeated-widgets.md) | in progress           |
 
 Each assignment folder (`tasks/taskN/`) contains:
 

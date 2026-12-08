@@ -2,7 +2,7 @@
 
 # 0018. A widget repeated per value, each copy hidden on its own
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-08
 - Assignment: task2
 
