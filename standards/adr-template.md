@@ -1,6 +1,6 @@
 # NNNN. <Short title of the decision>
 
-- Status: proposed | accepted | deprecated | superseded by [adr/NNNN-slug.md](/adr/NNNN-slug.md)
+- Status: proposed | accepted | accepted, amended by [adr/NNNN-slug.md](/adr/NNNN-slug.md) | deprecated | superseded by [adr/NNNN-slug.md](/adr/NNNN-slug.md)
 - Date: YYYY-MM-DD
 - Assignment: taskN
 
