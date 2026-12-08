@@ -133,7 +133,9 @@
           })}{#each drill as step}
             <span> › {step.split(":").at(-1)}</span>
           {/each}
-          {#each follow.following as name}
+          <!-- FEEDBACK(task2): the followed range is not shown for now, only followed
+               values. Author's correction; see tasks/task2/ai/14-feedback-focus-chip.md -->
+          {#each follow.following.filter((name) => name !== definition.follows?.range) as name}
             <span class="focus" title="Follows the dashboard variable {name}">
               · {describe(vars[name] ?? "")}</span
             >

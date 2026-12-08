@@ -332,9 +332,10 @@ names, not each other.
 
 - A variable is a **range** (`{from, to}`, set from two columns) or a **value** (a
   string or number, set from one column). Only widgets set them, through
-  `interactions.select`; the dashboard shows each as a chip with ✕, and keeps them
+  `interactions.select`; the dashboard keeps them
   in the URL hash after the tab (`#dashboard?range=ytd&v.focus=2025-03-01..2025-03-31`),
-  so the back button undoes a click and a view can be shared.
+  so the back button undoes a click and a view can be shared. For now the page does
+  not list the set variables, and no tile shows a followed range.
 - `follows.range` names a range variable that replaces the dashboard range while it
   is set. `follows.values` names value variables, each bound to the widget's
   parameter of the same name, which must be declared in `query.params`; its default

@@ -5,7 +5,6 @@
   import {
     type DashboardState,
     type DateRange,
-    describe,
     fromQuery,
     type RangeChoice,
     resolveRange,
@@ -161,16 +160,11 @@
   oncurrency={setCurrency}
 />
 
-{#if Object.keys(dash.vars).length > 0}
-  <div class="chips">
-    {#each Object.entries(dash.vars) as [name, value] (name)}
-      <span class="chip">
-        {name}: {describe(value)}
-        <button title="Clear {name}" onclick={() => go(withVars(dash, { [name]: null }))}>✕</button>
-      </span>
-    {/each}
-  </div>
-{/if}
+<!--
+  FEEDBACK(task2): the variables were shown as chips with ✕ on a row of their own,
+  which appeared on a click and pushed the page down. Author's correction: show no
+  chips and no focus range for now. See tasks/task2/ai/14-feedback-focus-chip.md
+-->
 
 {#if loaded}
   {#each sections as section, i (section.id)}
@@ -273,7 +267,4 @@
   header > button:disabled { opacity: 0.4; }
   .grid { display: grid; grid-template-columns: repeat(12, 1fr); grid-auto-rows: 70px; gap: 10px; }
   .failed { background: #2a1515; color: #ff8a80; padding: 8px; border-radius: 8px; height: 100%; box-sizing: border-box; }
-  .chips { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
-  .chip { background: #263238; color: #cfe8ff; border-radius: 12px; padding: 2px 4px 2px 10px; font-size: 12px; }
-  .chip button { background: none; border: none; color: #9ab; cursor: pointer; }
 </style>
