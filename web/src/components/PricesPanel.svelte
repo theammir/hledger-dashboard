@@ -18,6 +18,11 @@
   let pricesFile = $state("");
   let drafts = $state<Record<string, Draft>>({});
   let tested = $state<Record<string, Tested>>({});
+  // FEEDBACK(task2): Save had no guard against a second click. Saving fetches prices
+  // with pricehist, which takes seconds, so a double-click started a second save and
+  // fetch. Author's correction; see tasks/task2/ai/18-amend-0016-and-save-guard-input.md
+  // Holds the commodities whose Save is running.
+  let saving = $state<Record<string, true>>({});
   let note = $state("");
 
   /** The form starts from the saved source, else from the suggestion. */
@@ -77,6 +82,8 @@
   }
 
   async function save(row: Row) {
+    if (saving[row.commodity]) return;
+    saving[row.commodity] = true;
     const { api, processId } = startAction();
     try {
       const result = await unwrap(
@@ -95,6 +102,8 @@
       } else {
         showError(e);
       }
+    } finally {
+      delete saving[row.commodity];
     }
   }
 
@@ -220,7 +229,9 @@
               {#if draft.source !== MANUAL}
                 <button onclick={() => test(row.commodity)}>Test</button>
               {/if}
-              <button onclick={() => save(row)}>Save</button>
+              <button onclick={() => save(row)} disabled={saving[row.commodity]}>
+                {saving[row.commodity] ? "Saving…" : "Save"}
+              </button>
               {#if row.config}
                 <button onclick={() => remove(row)}>Delete</button>
               {/if}
