@@ -1,10 +1,11 @@
 <script lang="ts">
   import Dashboard from "./components/Dashboard.svelte";
   import JournalEditor from "./components/JournalEditor.svelte";
+  import PricesPanel from "./components/PricesPanel.svelte";
   import SyncPanel from "./components/SyncPanel.svelte";
   import Toast from "./components/Toast.svelte";
 
-  const tabs = ["dashboard", "journal", "sync"] as const;
+  const tabs = ["dashboard", "journal", "prices", "sync"] as const;
   let tab = $state<(typeof tabs)[number]>("dashboard");
   $effect(() => {
     const fromHash = () => {
@@ -31,6 +32,8 @@
     <Dashboard />
   {:else if tab === "journal"}
     <JournalEditor />
+  {:else if tab === "prices"}
+    <PricesPanel />
   {:else}
     <SyncPanel />
   {/if}

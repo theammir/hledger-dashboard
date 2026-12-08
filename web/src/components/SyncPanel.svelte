@@ -35,16 +35,6 @@
     }
   }
 
-  async function refreshPrices() {
-    const { api, processId } = startAction();
-    try {
-      const result = await unwrap(api.api.prices.refresh.$post());
-      note = `${result.added} new prices (process ${processId})`;
-    } catch (e) {
-      showError(e);
-    }
-  }
-
   $effect(() => {
     refreshRuns();
   });
@@ -52,7 +42,6 @@
 
 <div class="actions">
   <button onclick={syncNow}>Sync now</button>
-  <button onclick={refreshPrices}>Refresh prices</button>
   <span>{note}</span>
 </div>
 <table>
