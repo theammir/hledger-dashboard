@@ -11,6 +11,7 @@ Every automated check, what it catches, and where it runs. Hooks are defined in
 | Typecheck (web)    | `svelte-check` in `web/`                                  | Type errors in `.svelte` and `.ts`, including API types shared with the server                                              |                                          | ✓            |
 | Tests (server)     | `node --test` in `server/`                                | API fails to boot, `hledger` missing; regressions in use cases and adapters                                                 |                                          | ✓            |
 | Architecture       | `server/test/architecture.test.ts` (part of server tests) | `domain/`, `ports/` or `app/` importing adapters, HTTP or jobs (ADR 0010); `try` outside `adapters/` and `jobs/` (ADR 0012) |                                          | ✓            |
+| Tests (web)        | `node --test` in `web/`                                   | Regressions in the widget runtime (formatters, templates, data shapes) and process ids                                      |                                          | ✓            |
 | Build              | `tsc -p tsconfig.build.json` (server), `vite build` (web) | Code that typechecks but does not bundle or emit                                                                            |                                          | ✓            |
 
 `pnpm verify` runs all of them in order. Run it before asking for review.

@@ -42,6 +42,23 @@ pnpm --filter @hledger-dashboard/web dev      # UI on :5173, proxies /api
 pnpm verify          # everything the hooks check: format, lint, types, tests, build
 ```
 
+Stage A (task 2) runs on the generated test journal in `server/fixtures/journal/`
+(regenerate with `node server/fixtures/generate.ts`). It is copied to a temporary
+directory at startup, so saves in the web editor never touch the committed files.
+Account roles and the default currency are in `server/config/accounts.json`.
+
+| Variable       | Default                   | Meaning                                 |
+| -------------- | ------------------------- | --------------------------------------- |
+| `JOURNAL_DIR`  | `server/fixtures/journal` | Directory copied as the working journal |
+| `JOURNAL_MAIN` | `main.journal`            | Main file inside it                     |
+| `HLEDGER_BIN`  | `hledger`                 | hledger binary                          |
+| `LOG_LEVEL`    | `info`                    | pino log level                          |
+| `PORT`         | `8787`                    | API port                                |
+
+Every log line carries a `processId`. The web app sends one per user action and
+shows it in error messages, so `grep <processId>` on the server output shows that
+action from the request to the ingest it caused.
+
 Repository layout and conventions: [AGENTS.md](/AGENTS.md). Project standards:
 [standards/](/standards/README.md).
 
