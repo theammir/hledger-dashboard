@@ -218,8 +218,13 @@ export async function createDuckDbCache(): Promise<Cache> {
     query: (sql, params, options) => run(sql, params, options?.timeoutMs ?? DEFAULT_TIMEOUT_MS),
 
     async validate(sql, params) {
-      await run(`SELECT * FROM (${sql}) AS widget_query LIMIT 0`, params, DEFAULT_TIMEOUT_MS);
       await readOnly((connection) => prepareSelect(connection, sql));
+      const dry = await run(
+        `SELECT * FROM (${sql}) AS widget_query LIMIT 0`,
+        params,
+        DEFAULT_TIMEOUT_MS,
+      );
+      return dry.columns;
     },
   };
 }

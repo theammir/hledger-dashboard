@@ -24,6 +24,6 @@ export interface Cache {
     params: QueryParams,
     options?: { timeoutMs?: number | undefined },
   ): Promise<QueryResult>;
-  /** Single SELECT that runs with LIMIT 0. Throws QueryFailedError. */
-  validate(sql: string, params: QueryParams): Promise<void>;
+  /** Single SELECT that runs with LIMIT 0; returns its column names. Throws QueryFailedError. */
+  validate(sql: string, params: QueryParams): Promise<string[]>;
 }

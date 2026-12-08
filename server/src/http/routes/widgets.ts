@@ -2,7 +2,7 @@ import { sValidator } from "@hono/standard-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 import { createWidget, deleteWidget, runWidgetQuery, updateWidget } from "../../app/widgets.ts";
-import { INTERVALS, isIsoDate } from "../../domain/period.ts";
+import { BUCKETS, isIsoDate } from "../../domain/period.ts";
 import { GridSchema, WindowChoiceSchema } from "../../domain/widget.ts";
 import type { Deps } from "../../ports/deps.ts";
 import type { HttpEnv } from "../env.ts";
@@ -14,7 +14,7 @@ const Body = z.object({ definition: z.record(z.string(), z.unknown()), grid: Gri
 const DataBody = z.object({
   from: IsoDate,
   to: IsoDate,
-  interval: z.enum(INTERVALS),
+  bucket: z.enum(BUCKETS).optional(),
   window: WindowChoiceSchema.optional(),
   params: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
 });

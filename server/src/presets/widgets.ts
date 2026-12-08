@@ -2,37 +2,56 @@
 // definitions (ADR 0013): the author can edit or delete them like any other.
 import type { Grid, WidgetDefinitionInput } from "../domain/widget.ts";
 
+// Buckets of $bucket covering $from..$to. The first starts at $from, not at the
+// calendar boundary before it, so it never counts days outside the range.
 const periods = `
   periods AS (
-    SELECT b::DATE AS start,
-           least((b + ('1 ' || $interval)::INTERVAL - INTERVAL 1 DAY)::DATE, $to::DATE) AS end
-    FROM generate_series(date_trunc($interval, $from::DATE), $to::DATE, ('1 ' || $interval)::INTERVAL) AS g(b)
+    SELECT greatest(b::DATE, $from::DATE) AS start,
+           least((b + ('1 ' || $bucket)::INTERVAL - INTERVAL 1 DAY)::DATE, $to::DATE) AS end
+    FROM generate_series(date_trunc($bucket, $from::DATE), $to::DATE, ('1 ' || $bucket)::INTERVAL) AS g(b)
   )`;
 
-/** net worth, invested and owed at the end of each period, valued that day. */
+/**
+ * Net worth, invested and owed at the end of each bucket, valued that day.
+ * Holdings are running sums per commodity, picked at each bucket end with an
+ * ASOF join, so daily buckets over years stay cheap.
+ */
 const balances = `
   WITH ${periods},
-  holdings AS (
-    SELECT pe.end, p.commodity, a.roles, sum(p.amount) AS qty
-    FROM periods pe
-    JOIN posting p ON p.date <= pe.end
-    JOIN account a ON a.name = p.account
-    WHERE list_has_any(a.roles, ['asset', 'liability'])
+  deltas AS (
+    SELECT p.date, p.commodity,
+           list_contains(a.roles, 'invested') AS invested,
+           list_contains(a.roles, 'liability') AS liability,
+           sum(p.amount) AS d
+    FROM posting p JOIN account a ON a.name = p.account
+    WHERE list_has_any(a.roles, ['asset', 'liability']) AND p.date <= $to
     GROUP BY ALL
   ),
+  running AS (
+    SELECT *, sum(d) OVER (PARTITION BY commodity, invested, liability ORDER BY date) AS qty
+    FROM deltas
+  ),
+  holdings AS (
+    SELECT pe.end, k.commodity, k.invested, k.liability, r.qty
+    FROM periods pe
+    CROSS JOIN (SELECT DISTINCT commodity, invested, liability FROM deltas) k
+    ASOF JOIN running r
+      ON r.commodity = k.commodity AND r.invested = k.invested AND r.liability = k.liability
+     AND r.date <= pe.end
+  ),
   valued AS (
-    SELECT h.end, h.roles, h.qty * r.rate AS v
+    SELECT h.end, h.invested, h.liability, h.qty * x.rate AS v
     FROM holdings h
-    JOIN rate r ON r.date = h.end AND r.commodity = h.commodity AND r.currency = $currency
+    JOIN rate x ON x.date = h.end AND x.commodity = h.commodity AND x.currency = $currency
   )
   SELECT strftime(pe.end, '%Y-%m-%d') AS date,
          round(coalesce(sum(v), 0), 2) AS net_worth,
-         round(coalesce(sum(v) FILTER (WHERE list_contains(roles, 'invested')), 0), 2) AS invested,
-         round(coalesce(-sum(v) FILTER (WHERE list_contains(roles, 'liability')), 0), 2) AS owed
+         round(coalesce(sum(v) FILTER (WHERE invested), 0), 2) AS invested,
+         round(coalesce(-sum(v) FILTER (WHERE liability), 0), 2) AS owed
   FROM periods pe LEFT JOIN valued ON valued.end = pe.end
   GROUP BY pe.end ORDER BY pe.end`;
 
-/** earned, spent, invested flow per period, valued on the posting date. */
+/** earned, spent, invested flow per bucket, valued on the posting date. */
 const flows = `
   WITH ${periods},
   v AS (SELECT * FROM valued_postings($currency) WHERE date BETWEEN $from AND $to),
@@ -55,6 +74,7 @@ function bigNumber(
   return {
     title,
     window: { last: "12M" },
+    bucket: "day",
     query: { sql: balances },
     view: {
       echarts: {
@@ -99,6 +119,7 @@ export const PRESETS: ReadonlyArray<{
     grid: { x: 0, y: 0, w: 3, h: 4 },
     definition: {
       title: "Journal",
+      follows: { range: "focus" },
       query: {
         sql: `SELECT count(*) AS txns,
                      count(*) FILTER (WHERE status = 'pending') AS unresolved,
@@ -165,19 +186,22 @@ export const PRESETS: ReadonlyArray<{
     grid: { x: 3, y: 0, w: 9, h: 4 },
     definition: {
       title: "Net worth",
+      bucket: "day",
+      bucketChoices: ["day", "week", "month"],
       query: { sql: balances },
       view: {
         echarts: {
           tooltip: { trigger: "axis", valueFormatter: "$fmt:money" },
           legend: { top: 0 },
           grid: { left: 60, right: 16, top: 32, bottom: 24 },
-          xAxis: { type: "category" },
+          xAxis: { type: "time" },
           yAxis: axisMoney,
           series: [
             {
               type: "line",
               name: "Net worth",
               encode: { x: "date", y: "net_worth" },
+              showSymbol: false,
               lineStyle: { width: 3 },
               color: "#4caf50",
             },
@@ -185,10 +209,17 @@ export const PRESETS: ReadonlyArray<{
               type: "line",
               name: "Invested",
               encode: { x: "date", y: "invested" },
+              showSymbol: false,
               areaStyle: { opacity: 0.2 },
               color: "#2196f3",
             },
-            { type: "line", name: "Owed", encode: { x: "date", y: "owed" }, color: "#e53935" },
+            {
+              type: "line",
+              name: "Owed",
+              encode: { x: "date", y: "owed" },
+              showSymbol: false,
+              color: "#e53935",
+            },
           ],
         },
       },
@@ -210,13 +241,19 @@ export const PRESETS: ReadonlyArray<{
     definition: {
       title: "Savings rate",
       window: { last: "12M" },
+      bucket: "day",
       query: {
-        sql: `${flows}
+        // A running rate: saved / earned from the start of the range to each day,
+        // so the last point is the rate of the whole range. A rate per bucket
+        // swings wildly in buckets without a salary (ADR 0016).
+        sql: `${flows},
+          running AS (
+            SELECT start, sum(earned) OVER w AS earned, sum(earned - spent) OVER w AS saved
+            FROM per WINDOW w AS (ORDER BY start)
+          )
           SELECT strftime(start, '%Y-%m-%d') AS date,
-                 CASE WHEN earned = 0 THEN NULL ELSE round((earned - spent) / earned, 4) END AS rate,
-                 CASE WHEN sum(earned) OVER () = 0 THEN NULL
-                      ELSE round(sum(earned - spent) OVER () / sum(earned) OVER (), 4) END AS window_rate
-          FROM per ORDER BY start`,
+                 CASE WHEN earned = 0 THEN NULL ELSE round(saved / earned, 4) END AS rate
+          FROM running ORDER BY start`,
       },
       view: {
         echarts: {
@@ -229,7 +266,7 @@ export const PRESETS: ReadonlyArray<{
               left: 8,
               top: 4,
               style: {
-                text: "{{last.window_rate|percent}}",
+                text: "{{last.rate|percent}}",
                 fontSize: 28,
                 fontWeight: "bold",
                 fill: "#eee",
@@ -254,15 +291,19 @@ export const PRESETS: ReadonlyArray<{
     grid: { x: 0, y: 6, w: 12, h: 4 },
     definition: {
       title: "Cash flow",
+      bucket: "month",
+      bucketChoices: ["month", "quarter", "year"],
       query: {
         sql: `${flows}
-          SELECT strftime(start, '%Y-%m-%d') AS period,
+          SELECT strftime(start, '%Y-%m-%d') AS start,
+                 strftime("end", '%Y-%m-%d') AS "end",
                  round(spent, 0) AS spent,
                  round(invested, 0) AS invested,
                  round(earned - spent - invested, 0) AS unspent,
                  CASE WHEN earned = 0 THEN NULL ELSE round(spent / earned, 3) END AS expense_rate
           FROM per ORDER BY start`,
       },
+      interactions: { select: { set: { focus: { from: "start", to: "end" } } } },
       view: {
         echarts: {
           tooltip: { trigger: "axis" },
@@ -284,28 +325,28 @@ export const PRESETS: ReadonlyArray<{
               type: "bar",
               stack: "flow",
               name: "Spent",
-              encode: { x: "period", y: "spent" },
+              encode: { x: "start", y: "spent" },
               color: "#ef5350",
             },
             {
               type: "bar",
               stack: "flow",
               name: "Invested",
-              encode: { x: "period", y: "invested" },
+              encode: { x: "start", y: "invested" },
               color: "#2196f3",
             },
             {
               type: "bar",
               stack: "flow",
               name: "Unspent",
-              encode: { x: "period", y: "unspent" },
+              encode: { x: "start", y: "unspent" },
               color: "#66bb6a",
             },
             {
               type: "line",
               name: "Expense rate",
               yAxisIndex: 1,
-              encode: { x: "period", y: "expense_rate" },
+              encode: { x: "start", y: "expense_rate" },
               color: "#ffca28",
             },
           ],
@@ -318,6 +359,7 @@ export const PRESETS: ReadonlyArray<{
     grid: { x: 0, y: 10, w: 6, h: 5 },
     definition: {
       title: "Spending",
+      follows: { range: "focus" },
       query: {
         params: { prefix: "Expenses" },
         sql: `WITH lvl AS (SELECT len(string_split($prefix, ':')) + 1 AS d),

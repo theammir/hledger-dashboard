@@ -12,6 +12,7 @@ before(async () => {
 });
 const grid = { x: 0, y: 20, w: 6, h: 3 };
 const view = { echarts: { series: [{ type: "bar" }] } };
+const base = { from: "2025-01-01", to: "2025-12-31" };
 
 test("a new widget's SQL is dry-run before it is stored", async () => {
   await assert.rejects(
@@ -57,7 +58,6 @@ test("the window choice overrides the widget's window; reserved and unknown para
     },
     grid,
   });
-  const base = { from: "2025-01-01", to: "2025-12-31", interval: "month" as const };
   assert.deepEqual((await runWidgetQuery(deps, w.id, { ...base, window: "1M" })).rows, [
     { f: "2025-12-01", t: "2025-12-31" },
   ]);
@@ -66,6 +66,94 @@ test("the window choice overrides the widget's window; reserved and unknown para
     ValidationError,
   );
   await assert.rejects(runWidgetQuery(deps, w.id, { ...base, params: { y: 1 } }), ValidationError);
+});
+
+test("$bucket is bound only for widgets that declare one, and only to offered choices", async () => {
+  const w = await createWidget(deps, {
+    definition: {
+      title: "Buckets",
+      bucket: "month",
+      bucketChoices: ["month", "year"],
+      query: { sql: "SELECT $bucket AS b" },
+      view,
+    },
+    grid,
+  });
+  assert.deepEqual((await runWidgetQuery(deps, w.id, base)).rows, [{ b: "month" }]);
+  assert.deepEqual((await runWidgetQuery(deps, w.id, { ...base, bucket: "year" })).rows, [
+    { b: "year" },
+  ]);
+  await assert.rejects(runWidgetQuery(deps, w.id, { ...base, bucket: "day" }), ValidationError);
+  await assert.rejects(
+    createWidget(deps, {
+      definition: { title: "No bucket", query: { sql: "SELECT $bucket AS b" }, view },
+      grid,
+    }),
+    QueryFailedError,
+  );
+});
+
+test("columns read by select and drill-down must be in the dry-run result", async () => {
+  const definition = {
+    title: "Months",
+    query: { sql: "SELECT DATE '2025-01-01' AS start, 1 AS n" },
+    interactions: { select: { set: { focus: { from: "start", to: "end" } } } },
+    view,
+  };
+  const error = await createWidget(deps, { definition, grid }).catch((e: unknown) => e);
+  assert.ok(error instanceof ValidationError);
+  assert.deepEqual(error.errors, [{ path: "query.sql", message: 'no column "end" in the result' }]);
+});
+
+test("followed values must be declared; a widget cannot set and follow one variable", async () => {
+  const issues = async (definition: Record<string, unknown>) => {
+    const error = await createWidget(deps, {
+      definition: { title: "V", query: { sql: "SELECT 1 AS account" }, view, ...definition },
+      grid,
+    } as never).catch((e: unknown) => e);
+    assert.ok(error instanceof ValidationError);
+    return error.errors.map((e) => e.message);
+  };
+  assert.deepEqual(await issues({ follows: { values: ["account"] } }), [
+    "declare $account with a default in query.params",
+  ]);
+  assert.deepEqual(
+    await issues({
+      follows: { range: "focus" },
+      interactions: { select: { set: { focus: "account" } } },
+    }),
+    ['a widget cannot set and follow "focus"'],
+  );
+});
+
+test("following a variable no widget sets is saved with a warning", async () => {
+  const follower = await createWidget(deps, {
+    definition: {
+      title: "Follower",
+      follows: { range: "period_of_interest" },
+      query: { sql: "SELECT 1 AS x" },
+      view,
+    },
+    grid,
+  });
+  assert.equal(follower.warnings.length, 1);
+  assert.match(follower.warnings[0] ?? "", /period_of_interest/);
+  const setter = await createWidget(deps, {
+    definition: {
+      title: "Setter",
+      query: { sql: "SELECT '2025-01-01' AS a, '2025-01-31' AS b" },
+      interactions: { select: { set: { period_of_interest: { from: "a", to: "b" } } } },
+      view,
+    },
+    grid,
+  });
+  assert.deepEqual(setter.warnings, []);
+  const again = await updateWidget(deps, follower.id, {
+    definition: follower.definition,
+    grid,
+    version: follower.version,
+  });
+  assert.deepEqual(again.warnings, []);
 });
 
 test("UC3: only a currency can be the main currency", async () => {

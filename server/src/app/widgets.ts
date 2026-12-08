@@ -1,12 +1,13 @@
 import { ValidationError } from "../domain/errors.ts";
 import {
-  type Interval,
+  type Bucket,
   resolveWindow,
   type WindowChoice,
   windowFromChoice,
 } from "../domain/period.ts";
 import {
   type Grid,
+  referencedColumns,
   type Widget,
   type WidgetDefinition,
   type WidgetDefinitionInput,
@@ -20,7 +21,8 @@ import { PRESETS } from "../presets/widgets.ts";
 export interface WidgetDataRequest {
   from: string;
   to: string;
-  interval: Interval;
+  /** The tile's bucket choice; only for widgets that declare bucketChoices. */
+  bucket?: Bucket | undefined;
   window?: WindowChoice | undefined;
   params?: Record<string, string | number> | undefined;
 }
@@ -42,19 +44,51 @@ async function sampleParams(deps: Pick<Deps, "state" | "clock">, definition: Wid
   return {
     from: `${today.slice(0, 7)}-01`,
     to: today,
-    interval: "month",
     currency: (await deps.state.getSettings()).mainCurrency,
+    ...(definition.bucket ? { bucket: definition.bucket } : {}),
     ...definition.query.params,
   };
 }
 
+/** Schema, then a dry run whose column names must cover every column the definition reads. */
 async function checked(
   deps: Pick<Deps, "state" | "clock" | "cache">,
   input: WidgetDefinitionInput,
 ) {
   const definition = parseDefinition(input);
-  await deps.cache.validate(definition.query.sql, await sampleParams(deps, definition));
+  const columns = await deps.cache.validate(
+    definition.query.sql,
+    await sampleParams(deps, definition),
+  );
+  const missing = referencedColumns(definition).filter((c) => !columns.includes(c));
+  if (missing.length > 0) {
+    throw new ValidationError(
+      "The widget reads columns its query does not return",
+      missing.map((c) => ({ path: "query.sql", message: `no column "${c}" in the result` })),
+    );
+  }
   return definition;
+}
+
+/**
+ * Variables this widget follows that no widget on the dashboard sets. Allowed,
+ * since the setter may be added later, but worth telling whoever saved it.
+ */
+async function warnings(
+  deps: Pick<Deps, "state">,
+  id: string | null,
+  definition: WidgetDefinition,
+): Promise<string[]> {
+  const others = (await deps.state.listWidgets()).filter((w) => w.id !== id);
+  const set = new Set(
+    [definition, ...others.map((w) => w.definition)].flatMap((d) =>
+      Object.keys(d.interactions?.select?.set ?? {}),
+    ),
+  );
+  const followed = [definition.follows?.range, ...(definition.follows?.values ?? [])];
+  return followed
+    .filter((name): name is string => name !== undefined && !set.has(name))
+    .map((name) => `No widget sets "${name}" yet; until one does, the default applies.`);
 }
 
 export const listWidgets = (deps: Pick<Deps, "state">) => deps.state.listWidgets();
@@ -62,19 +96,27 @@ export const listWidgets = (deps: Pick<Deps, "state">) => deps.state.listWidgets
 export async function createWidget(
   deps: Pick<Deps, "state" | "clock" | "cache">,
   input: { definition: WidgetDefinitionInput; grid: Grid; origin?: WidgetOrigin | undefined },
-): Promise<Widget> {
+): Promise<Widget & { warnings: string[] }> {
   const definition = await checked(deps, input.definition);
-  return deps.state.insertWidget({ definition, grid: input.grid, origin: input.origin ?? "user" });
+  const notes = await warnings(deps, null, definition);
+  const widget = await deps.state.insertWidget({
+    definition,
+    grid: input.grid,
+    origin: input.origin ?? "user",
+  });
+  return { ...widget, warnings: notes };
 }
 
 export async function updateWidget(
   deps: Pick<Deps, "state" | "clock" | "cache">,
   id: string,
   input: { definition: WidgetDefinitionInput; grid: Grid; version: number },
-): Promise<Widget> {
+): Promise<Widget & { warnings: string[] }> {
   await deps.state.getWidget(id);
   const definition = await checked(deps, input.definition);
-  return deps.state.updateWidget(id, { definition, grid: input.grid }, input.version);
+  const notes = await warnings(deps, id, definition);
+  const widget = await deps.state.updateWidget(id, { definition, grid: input.grid }, input.version);
+  return { ...widget, warnings: notes };
 }
 
 export const deleteWidget = (deps: Pick<Deps, "state">, id: string, version: number) =>
@@ -92,7 +134,11 @@ export async function seedPresets(deps: Pick<Deps, "state" | "clock" | "cache">)
   return PRESETS.length;
 }
 
-/** UC1/UC2: binds the dashboard's parameters, the widget's window and its own parameters. */
+/**
+ * UC1/UC2: binds the range, the widget's window, its bucket and its own parameters.
+ * Dashboard variables are resolved by the client (ADR 0016): a followed range
+ * arrives as from/to, followed values as params.
+ */
 export async function runWidgetQuery(
   deps: Pick<Deps, "state" | "cache">,
   id: string,
@@ -105,6 +151,12 @@ export async function runWidgetQuery(
       throw new ValidationError(`Widget "${widget.definition.title}" has no parameter $${name}`);
     }
   }
+  const { bucket, bucketChoices } = widget.definition;
+  if (request.bucket !== undefined && !(bucketChoices ?? []).includes(request.bucket)) {
+    throw new ValidationError(
+      `Widget "${widget.definition.title}" offers no bucket "${request.bucket}"`,
+    );
+  }
   const window = request.window ? windowFromChoice(request.window) : widget.definition.window;
   const range = resolveWindow({ from: request.from, to: request.to }, window);
   const params = {
@@ -112,7 +164,7 @@ export async function runWidgetQuery(
     ...request.params,
     from: range.from,
     to: range.to,
-    interval: request.interval,
+    ...(bucket ? { bucket: request.bucket ?? bucket } : {}),
     currency: (await deps.state.getSettings()).mainCurrency,
   };
   const started = performance.now();

@@ -1,7 +1,8 @@
 import { ValidationError } from "./errors.ts";
 
-export const INTERVALS = ["day", "week", "month", "quarter", "year"] as const;
-export type Interval = (typeof INTERVALS)[number];
+/** Bucket sizes a widget can group by (ADR 0016). */
+export const BUCKETS = ["day", "week", "month", "quarter", "year"] as const;
+export type Bucket = (typeof BUCKETS)[number];
 
 /** Inclusive ISO dates (YYYY-MM-DD). */
 export interface DateRange {

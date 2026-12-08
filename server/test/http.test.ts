@@ -23,7 +23,7 @@ test("UC1: dashboard lists presets and a widget returns rows", async () => {
   const id = dash.widgets[0].id;
   const res = await app.request(`/api/widgets/${id}/data`, {
     method: "POST",
-    ...json({ from: "2025-01-01", to: "2025-12-31", interval: "month" }),
+    ...json({ from: "2025-01-01", to: "2025-12-31" }),
   });
   assert.equal(res.status, 200);
   assert.ok((await res.json()).rows.length > 0);
@@ -33,12 +33,12 @@ test("UC1: a bad request body is a 400", async () => {
   const dash = await (await app.request("/api/dashboard")).json();
   const res = await app.request(`/api/widgets/${dash.widgets[0].id}/data`, {
     method: "POST",
-    ...json({ from: "yesterday", to: "2025-12-31", interval: "fortnight" }),
+    ...json({ from: "yesterday", to: "2025-12-31", bucket: "fortnight" }),
   });
   assert.equal(res.status, 400);
   assert.deepEqual((await res.json()).errors.map((e: { path: string }) => e.path).sort(), [
+    "bucket",
     "from",
-    "interval",
   ]);
 });
 
@@ -52,7 +52,6 @@ test("UC2: drill-down parameter is passed through", async () => {
     ...json({
       from: "2025-01-01",
       to: "2025-12-31",
-      interval: "month",
       params: { prefix: "Expenses:Food" },
     }),
   });
@@ -110,7 +109,7 @@ test("UC4: create, update, stale update, delete", async () => {
     (
       await app.request(`/api/widgets/${w.id}/data`, {
         method: "POST",
-        ...json({ from: "2025-01-01", to: "2025-12-31", interval: "month" }),
+        ...json({ from: "2025-01-01", to: "2025-12-31" }),
       })
     ).status,
     404,
