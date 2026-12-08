@@ -2,7 +2,7 @@
 
 # 0015. No ORM or query builder: SQL in the DuckDB adapters, rows checked with zod
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-08
 - Assignment: task2
 
