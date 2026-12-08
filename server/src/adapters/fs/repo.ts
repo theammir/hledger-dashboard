@@ -3,9 +3,9 @@
 // The server uses the git working copy (adapters/git); this one serves the
 // tests that do not need git.
 import { createHash } from "node:crypto";
-import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, normalize, relative, sep } from "node:path";
+import { dirname, isAbsolute, join, normalize, relative, sep } from "node:path";
 import { ConflictError, NotFoundError } from "../../domain/errors.ts";
 import type { Repo } from "../../ports/repo.ts";
 
@@ -59,20 +59,33 @@ export async function createFsRepo(options: { source: string; main: string }): P
         throw new NotFoundError(`No journal file ${path}`);
       return readFile(absolute, "utf8");
     },
-    commitEdit: (edit, check) =>
+    commit: (request) =>
       serial(async () => {
-        const target = inside(edit.path);
         const current = await head();
-        if (current !== edit.baseRevision) {
+        if (request.baseRevision !== undefined && current !== request.baseRevision) {
           throw new ConflictError("The journal changed since you opened it", { revision: current });
         }
+        const known = await listAll(root);
+        const changes = await request.changes(async (path) => {
+          const absolute = inside(path);
+          return known.includes(relative(root, absolute)) ? readFile(absolute, "utf8") : null;
+        });
+        const targets = changes.map((change) => ({ ...change, target: inside(change.path) }));
+        if (targets.length === 0) return current;
         const staging = await mkdtemp(join(tmpdir(), "journal-staging-"));
         await cp(root, staging, { recursive: true });
-        await writeFile(join(staging, relative(root, target)), edit.content);
-        await check(join(staging, options.main)).finally(() =>
-          rm(staging, { recursive: true, force: true }),
-        );
-        await writeFile(target, edit.content);
+        for (const { target, content } of targets) {
+          const copy = join(staging, relative(root, target));
+          await mkdir(dirname(copy), { recursive: true });
+          await writeFile(copy, content);
+        }
+        await request
+          .check(join(staging, options.main))
+          .finally(() => rm(staging, { recursive: true, force: true }));
+        for (const { target, content } of targets) {
+          await mkdir(dirname(target), { recursive: true });
+          await writeFile(target, content);
+        }
         return head();
       }),
     fetch: () => serial(head),

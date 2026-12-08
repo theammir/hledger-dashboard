@@ -36,7 +36,12 @@ export async function saveJournalFile(
   edit: { path: string; content: string; baseRevision: string },
 ): Promise<{ revision: string }> {
   await assertKnown(deps, edit.path);
-  const revision = await deps.repo.commitEdit(edit, (mainFile) => deps.ledger.check(mainFile));
+  const revision = await deps.repo.commit({
+    message: `Edit ${edit.path} in the dashboard`,
+    baseRevision: edit.baseRevision,
+    changes: async () => [{ path: edit.path, content: edit.content }],
+    check: (mainFile) => deps.ledger.check(mainFile),
+  });
   log.info({ event: "journal.save.done", path: edit.path, revision });
   await ingest(deps);
   deps.events.publish({ type: "revision", revision, processId: currentProcess()?.processId ?? "" });

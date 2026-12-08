@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createFsRepo } from "../src/adapters/fs/repo.ts";
 import { ConflictError, NotFoundError, ValidationError } from "../src/domain/errors.ts";
+import { commitEdit } from "./support/repo.ts";
 
 const SOURCE = fileURLToPath(new URL("../fixtures/journal/", import.meta.url));
 const ok = async () => {};
@@ -11,7 +12,8 @@ test("the working copy is a copy: edits never touch the fixtures", async () => {
   const repo = await createFsRepo({ source: SOURCE, main: "main.journal" });
   assert.notEqual(repo.mainFile().startsWith(SOURCE), true);
   const head = await repo.head();
-  const next = await repo.commitEdit(
+  const next = await commitEdit(
+    repo,
     { path: "2025.journal", content: "; emptied\n", baseRevision: head },
     ok,
   );
@@ -23,8 +25,8 @@ test("a stale base revision is a conflict, and the second of two concurrent save
   const repo = await createFsRepo({ source: SOURCE, main: "main.journal" });
   const head = await repo.head();
   const results = await Promise.allSettled([
-    repo.commitEdit({ path: "2024.journal", content: "; a\n", baseRevision: head }, ok),
-    repo.commitEdit({ path: "2024.journal", content: "; b\n", baseRevision: head }, ok),
+    commitEdit(repo, { path: "2024.journal", content: "; a\n", baseRevision: head }, ok),
+    commitEdit(repo, { path: "2024.journal", content: "; b\n", baseRevision: head }, ok),
   ]);
   assert.equal(results[0].status, "fulfilled");
   assert.equal(results[1].status, "rejected");
@@ -37,7 +39,7 @@ test("a failing check leaves the working copy unchanged", async () => {
   const head = await repo.head();
   const before = await repo.readFile("2025.journal");
   await assert.rejects(
-    repo.commitEdit({ path: "2025.journal", content: "garbage", baseRevision: head }, async () => {
+    commitEdit(repo, { path: "2025.journal", content: "garbage", baseRevision: head }, async () => {
       throw new ValidationError("broken");
     }),
     ValidationError,
@@ -52,7 +54,7 @@ test("paths outside the working copy are not found", async () => {
   for (const path of ["../package.json", "/etc/hosts", "a/../../x.journal"]) {
     await assert.rejects(repo.readFile(path), NotFoundError, path);
     await assert.rejects(
-      repo.commitEdit({ path, content: "x", baseRevision: head }, ok),
+      commitEdit(repo, { path, content: "x", baseRevision: head }, ok),
       NotFoundError,
       path,
     );

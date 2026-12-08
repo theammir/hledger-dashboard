@@ -53,6 +53,15 @@ export async function createGitRepo(options: GitRepoOptions): Promise<Repo> {
   const isAncestor = async (a: string, b: string) =>
     (await attempt(["merge-base", "--is-ancestor", a, b])).ok;
 
+  async function readOrNull(path: string): Promise<string | null> {
+    try {
+      return await readFile(inside(path), "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw error;
+    }
+  }
+
   /**
    * Pushes local commits. If the remote moved, rebases onto it and pushes again.
    * On a rebase conflict nothing is pushed: the rebase is aborted and the error
@@ -88,32 +97,37 @@ export async function createGitRepo(options: GitRepoOptions): Promise<Repo> {
     head: () => serial(head),
 
     async readFile(path) {
-      try {
-        return await readFile(inside(path), "utf8");
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT")
-          throw new NotFoundError(`No journal file ${path}`);
-        throw error;
-      }
+      const text = await readOrNull(path);
+      if (text === null) throw new NotFoundError(`No journal file ${path}`);
+      return text;
     },
 
-    commitEdit: (edit, check) =>
+    commit: (request) =>
       serial(async () => {
-        const target = inside(edit.path);
         const current = await head();
-        if (current !== edit.baseRevision) {
+        if (request.baseRevision !== undefined && current !== request.baseRevision) {
           throw new ConflictError("The journal changed since you opened it", { revision: current });
         }
+        const changes = await request.changes(readOrNull);
+        const targets = changes.map((change) => ({ ...change, target: inside(change.path) }));
+        if (targets.length === 0) return current;
         const staging = await mkdtemp(join(tmpdir(), "journal-staging-"));
         try {
           await cp(root, staging, { recursive: true, filter: (src) => src !== join(root, ".git") });
-          await writeFile(join(staging, relative(root, target)), edit.content);
-          await check(join(staging, options.main));
+          for (const { target, content } of targets) {
+            const copy = join(staging, relative(root, target));
+            await mkdir(dirname(copy), { recursive: true });
+            await writeFile(copy, content);
+          }
+          await request.check(join(staging, options.main));
         } finally {
           await rm(staging, { recursive: true, force: true });
         }
-        await writeFile(target, edit.content);
-        await run(["add", "--", relative(root, target)]);
+        for (const { target, content } of targets) {
+          await mkdir(dirname(target), { recursive: true });
+          await writeFile(target, content);
+        }
+        await run(["add", "--", ...targets.map(({ target }) => relative(root, target))]);
         if ((await run(["status", "--porcelain"])).trim() === "") return current;
         await run([
           "-c",
@@ -123,7 +137,7 @@ export async function createGitRepo(options: GitRepoOptions): Promise<Repo> {
           "commit",
           "--quiet",
           "-m",
-          `Edit ${edit.path} in the dashboard`,
+          request.message,
         ]);
         await publish(true);
         return head();

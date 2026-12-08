@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { createGitRepo, seedBareRemote } from "../src/adapters/git/repo.ts";
 import { git } from "../src/adapters/git/run.ts";
 import { ConflictError, NotFoundError, ValidationError } from "../src/domain/errors.ts";
+import { commitEdit } from "./support/repo.ts";
 
 const SOURCE = fileURLToPath(new URL("../fixtures/journal/", import.meta.url));
 const BRANCH = "main";
@@ -45,7 +46,8 @@ test("a web save is one commit, pushed to the remote", async () => {
   const head = await repo.head();
   assert.match(head, /^[0-9a-f]{40}$/);
   assert.equal(head, await remoteHead());
-  const next = await repo.commitEdit(
+  const next = await commitEdit(
+    repo,
     { path: "2025.journal", content: "; emptied\n", baseRevision: head },
     ok,
   );
@@ -54,12 +56,37 @@ test("a web save is one commit, pushed to the remote", async () => {
   assert.equal(await repo.readFile("2025.journal"), "; emptied\n");
 });
 
+test("a server commit writes several files, reads the current ones, and needs no base", async () => {
+  const { repo, remoteHead } = await setup();
+  const before = await repo.head();
+  const seen: Array<string | null> = [];
+  const next = await repo.commit({
+    message: "Add prices",
+    changes: async (read) => {
+      seen.push(await read("prices.journal"), await read("nope.journal"));
+      return [
+        { path: "2025.journal", content: "; one\n" },
+        { path: "sub/new.journal", content: "; two\n" },
+      ];
+    },
+    check: ok,
+  });
+  assert.notEqual(next, before);
+  assert.equal(await remoteHead(), next);
+  assert.match(seen[0] ?? "", /^P /m);
+  assert.equal(seen[1], null);
+  assert.equal(await repo.readFile("sub/new.journal"), "; two\n");
+  const log = await git(join(tmp, String(n), "remote.git"), ["log", "-1", "--format=%s", BRANCH]);
+  assert.equal(log.trim(), "Add prices");
+  assert.equal(await repo.commit({ message: "x", changes: async () => [], check: ok }), next);
+});
+
 test("saving unchanged content makes no commit", async () => {
   const { repo } = await setup();
   const head = await repo.head();
   const content = await repo.readFile("2025.journal");
   assert.equal(
-    await repo.commitEdit({ path: "2025.journal", content, baseRevision: head }, ok),
+    await commitEdit(repo, { path: "2025.journal", content, baseRevision: head }, ok),
     head,
   );
 });
@@ -68,8 +95,8 @@ test("a stale base revision is a conflict, and the second of two concurrent save
   const { repo } = await setup();
   const head = await repo.head();
   const results = await Promise.allSettled([
-    repo.commitEdit({ path: "2024.journal", content: "; a\n", baseRevision: head }, ok),
-    repo.commitEdit({ path: "2024.journal", content: "; b\n", baseRevision: head }, ok),
+    commitEdit(repo, { path: "2024.journal", content: "; a\n", baseRevision: head }, ok),
+    commitEdit(repo, { path: "2024.journal", content: "; b\n", baseRevision: head }, ok),
   ]);
   assert.equal(results[0].status, "fulfilled");
   assert.ok(results[1].status === "rejected" && results[1].reason instanceof ConflictError);
@@ -81,7 +108,7 @@ test("a failing check commits nothing", async () => {
   const head = await repo.head();
   const before = await repo.readFile("2025.journal");
   await assert.rejects(
-    repo.commitEdit({ path: "2025.journal", content: "garbage", baseRevision: head }, async () => {
+    commitEdit(repo, { path: "2025.journal", content: "garbage", baseRevision: head }, async () => {
       throw new ValidationError("broken");
     }),
     ValidationError,
@@ -97,7 +124,7 @@ test("paths outside the working copy, or inside .git, are not found", async () =
   for (const path of ["../remote.git/HEAD", "/etc/hosts", "a/../../x.journal", ".git/config"]) {
     await assert.rejects(repo.readFile(path), NotFoundError, path);
     await assert.rejects(
-      repo.commitEdit({ path, content: "x", baseRevision: head }, ok),
+      commitEdit(repo, { path, content: "x", baseRevision: head }, ok),
       NotFoundError,
       path,
     );
@@ -116,7 +143,8 @@ test("a save after the remote moved elsewhere is rebased and pushed", async () =
   const { repo, push, remoteHead } = await setup();
   const head = await repo.head();
   await push("2024.journal", (text) => `${text}\n; laptop edit\n`);
-  const next = await repo.commitEdit(
+  const next = await commitEdit(
+    repo,
     { path: "2025.journal", content: "; web edit\n", baseRevision: head },
     ok,
   );
@@ -131,7 +159,8 @@ test("a save that conflicts with the remote is refused and nothing is pushed", a
   await push("2025.journal", () => "; laptop rewrote this\n");
   const pushed = await remoteHead();
   await assert.rejects(
-    repo.commitEdit(
+    commitEdit(
+      repo,
       { path: "2025.journal", content: "; web rewrote it\n", baseRevision: head },
       ok,
     ),
