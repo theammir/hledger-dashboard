@@ -10,6 +10,7 @@ export function dashboardRoutes(deps: Deps) {
       settings: await getSettings(deps),
       widgets: await listWidgets(deps),
       revision: await deps.cache.revision(),
+      span: await deps.cache.span(),
       currencies: (await deps.cache.commodities())
         .filter((x) => x.kind === "currency")
         .map((x) => x.symbol),

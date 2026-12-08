@@ -215,6 +215,15 @@ export async function createDuckDbCache(): Promise<Cache> {
       return reader.getRowObjectsJS() as unknown as CommodityRow[];
     },
 
+    async span() {
+      const reader = await writer.runAndReadAll(
+        `SELECT strftime(min(date), '%Y-%m-%d') AS "from", strftime(max(date), '%Y-%m-%d') AS "to"
+         FROM store.txn`,
+      );
+      const row = reader.getRowObjectsJS()[0] as { from: string | null; to: string | null };
+      return row.from && row.to ? { from: row.from, to: row.to } : null;
+    },
+
     query: (sql, params, options) => run(sql, params, options?.timeoutMs ?? DEFAULT_TIMEOUT_MS),
 
     async validate(sql, params) {

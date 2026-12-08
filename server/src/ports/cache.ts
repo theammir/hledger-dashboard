@@ -18,6 +18,8 @@ export interface Cache {
   /** Replaces the whole cache in one transaction; readers never see a half-built cache. */
   replace(snapshot: CacheSnapshot): Promise<void>;
   commodities(): Promise<CommodityRow[]>;
+  /** First and last transaction date, for the dashboard's "all" range; null when empty. */
+  span(): Promise<{ from: string; to: string } | null>;
   /** Runs one read-only SELECT against the w1 views. Throws QueryFailedError. */
   query(
     sql: string,

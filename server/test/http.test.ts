@@ -20,6 +20,8 @@ test("UC1: dashboard lists presets and a widget returns rows", async () => {
   const dash = await (await app.request("/api/dashboard")).json();
   assert.equal(dash.widgets.length, 8);
   assert.deepEqual(dash.currencies, ["EUR", "UAH", "USD"]);
+  assert.match(dash.span.from, /^2024-01-\d\d$/);
+  assert.match(dash.span.to, /^2025-12-\d\d$/);
   const id = dash.widgets[0].id;
   const res = await app.request(`/api/widgets/${id}/data`, {
     method: "POST",
