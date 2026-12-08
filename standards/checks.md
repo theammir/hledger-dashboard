@@ -9,21 +9,27 @@ Every automated check, what it catches, and where it runs. Hooks are defined in
 | Lint               | `biome lint` (part of `biome check`)                      | Likely bugs, unused code, unsafe patterns; import order                                                                     | ✓ staged files                           | ✓ whole repo |
 | Typecheck (server) | `tsc --noEmit` in `server/`                               | Type errors, including strict null and index checks                                                                         |                                          | ✓            |
 | Typecheck (web)    | `svelte-check` in `web/`                                  | Type errors in `.svelte` and `.ts`, including API types shared with the server                                              |                                          | ✓            |
-| Tests (server)     | `node --test` in `server/`                                | API fails to boot, `hledger` missing; regressions in use cases and adapters                                                 |                                          | ✓            |
-| Architecture       | `server/test/architecture.test.ts` (part of server tests) | `domain/`, `ports/` or `app/` importing adapters, HTTP or jobs (ADR 0010); `try` outside `adapters/` and `jobs/` (ADR 0012) |                                          | ✓            |
-| Tests (web)        | `node --test` in `web/`                                   | Regressions in the widget runtime (formatters, templates, data shapes) and process ids                                      |                                          | ✓            |
+| Tests (server)     | `node --test` in `server/`                                | API fails to boot, `hledger` missing; regressions in use cases and adapters                                                 |                                          | by hand      |
+| Architecture       | `server/test/architecture.test.ts` (part of server tests) | `domain/`, `ports/` or `app/` importing adapters, HTTP or jobs (ADR 0010); `try` outside `adapters/` and `jobs/` (ADR 0012) |                                          | by hand      |
+| Tests (web)        | `node --test` in `web/`                                   | Regressions in the widget runtime (formatters, templates, data shapes) and process ids                                      |                                          | by hand      |
 | Build              | `tsc -p tsconfig.build.json` (server), `vite build` (web) | Code that typechecks but does not bundle or emit                                                                            |                                          | ✓            |
 
 `pnpm verify` runs all of them in order. Run it before asking for review.
 
+## Tests are not in the hooks
+
+Tests spawn `hledger` and ingest the test journal, so they take seconds. Until CI
+runs them, run `pnpm test` (or `pnpm verify`) by hand before asking for review.
+
 ## Why the split
 
 Commit hooks must be fast enough to never be skipped, so they only touch staged
-files. Everything that needs the whole project (types across packages, the build,
-anything that spawns `hledger`) runs before push.
+files. Checks that need the whole project (types across packages, the build) run
+before push.
 
 ## Not checked automatically (yet)
 
 - Bundle size budget for `web/`.
+- Tests, until CI exists (see above).
 - That `tasks/taskN/spec.md` fits one page. Checked by hand against
   [spec-format.md](/standards/spec-format.md).

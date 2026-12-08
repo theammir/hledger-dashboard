@@ -14,3 +14,4 @@ before the spec was drafted; the exported chat turns are added at the end of the
 | [06-domain-input.md](/tasks/task2/ai/06-domain-input.md) | 11 | **Author's input** for the domain spec: account structure, savings and expense rate, liability signs, commodity `kind` tag, rate explorer windows |
 | [07-orm-adr-input.md](/tasks/task2/ai/07-orm-adr-input.md) | 12 | **Author's request** for an ADR on the query builder or ORM, if any (drafted as ADR 0015) |
 | [08-plan-and-sql-limits.md](/tasks/task2/ai/08-plan-and-sql-limits.md) | 13–17 | Author's question on limiting widget SQL (left as is for now); ADR 0015 accepted; the plan is removed and its decisions recorded in the spec and the domain spec |
+| [09-feedback-tests-in-hooks.md](/tasks/task2/ai/09-feedback-tests-in-hooks.md) | 18 | **Author's feedback:** tests leave the git hooks until CI exists |
