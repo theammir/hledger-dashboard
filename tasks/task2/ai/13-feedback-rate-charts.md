@@ -79,3 +79,11 @@ Grafana-like sections, which change the widget format again and need an ADR.
 ## 🧑 Human (author), 21:45 UTC
 
 > i suppose that now each section will have a +widget button, and x/y will be relative to a section. Each section also has a title and can be collapsed. Let's make sectons able to be collapsed by default.
+
+The agent drafted [ADR 0019](/adr/0019-dashboard-sections.md): sections as
+containers with their own grid, a saved "collapsed by default" flag and a local
+fold toggle.
+
+## 🧑 Human (author), 21:48 UTC
+
+> i approve the adr

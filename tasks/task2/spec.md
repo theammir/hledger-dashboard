@@ -35,7 +35,8 @@ save sends `If-Match`. The sync job uses the git and pricehist adapters
 - data access without an ORM or query builder: [ADR 0015](/adr/0015-no-orm-sql-in-adapters.md);
 - widget-owned bucket sizes and dashboard variables: [ADR 0016](/adr/0016-widget-buckets-and-dashboard-variables.md);
 - price sources set in the dashboard: [ADR 0017](/adr/0017-price-sources-in-the-dashboard.md);
-- a widget repeated per value, each copy hidden on its own: [ADR 0018](/adr/0018-repeated-widgets.md).
+- a widget repeated per value, each copy hidden on its own: [ADR 0018](/adr/0018-repeated-widgets.md);
+- dashboard sections, each with its own grid: [ADR 0019](/adr/0019-dashboard-sections.md).
 
 **Domain rules** are in [tasks/task2/domain.md](/tasks/task2/domain.md):
 account roles from an editable config, formulas, signs, time windows, and the
@@ -121,6 +122,6 @@ Each row runs as one business process with its own `processId`, a UUIDv7
       A stale version or a stale `If-Match` returns 409 (tests).
 - [ ] AC7: Stage B: on the fixture journal, the net-worth preset's SQL matches
       `hledger bal --value=end,<CUR>` (parity test).
-- [ ] AC8: ADRs [0010](/adr/0010-layers-and-dependency-injection.md)–[0018](/adr/0018-repeated-widgets.md)
+- [ ] AC8: ADRs [0010](/adr/0010-layers-and-dependency-injection.md)–[0019](/adr/0019-dashboard-sections.md)
       exist; the diagrams exist as `.mmd` and `.svg` in [tasks/task2/diagrams/](/tasks/task2/diagrams/).
 - [ ] AC9: `pnpm verify` passes.
