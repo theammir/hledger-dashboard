@@ -14,18 +14,28 @@ export function eventRoutes(deps: Deps) {
         queue.push(event);
         wake();
       });
-      stream.onAbort(unsubscribe);
+      stream.onAbort(() => {
+        unsubscribe();
+        wake();
+      });
       while (!stream.aborted) {
         const event = queue.shift();
         if (event) {
           await stream.writeSSE({ event: event.type, data: JSON.stringify(event) });
           continue;
         }
+        // Wait for an event, a disconnect, or the keep-alive tick. The timer is
+        // cleared on wake so a closed connection does not linger for 15 s.
         await new Promise<void>((resolve) => {
-          wake = resolve;
-          setTimeout(resolve, 15_000); // keep-alive tick
+          const tick = setTimeout(resolve, 15_000);
+          wake = () => {
+            clearTimeout(tick);
+            resolve();
+          };
         });
-        if (queue.length === 0) await stream.writeSSE({ event: "ping", data: "" });
+        if (!stream.aborted && queue.length === 0) {
+          await stream.writeSSE({ event: "ping", data: "" });
+        }
       }
       unsubscribe();
     }),
