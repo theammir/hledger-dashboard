@@ -164,12 +164,74 @@ the posting date) and the account's `type` and `roles`.
 | `pending_price` | `date`, `base`, `quote`, `rate`, `source`, `fetched_at`; PK (`date`, `base`, `quote`)                                                                                                       |
 | `sync_run`      | `process_id` PK (UUIDv7), `trigger` (`webhook`, `poll`, `manual`, `save`), `caused_by` (list), `started_at`, `finished_at`, `outcome` (`ok`, `skipped`, `failed`), `revision`, `error_code` |
 
+## Widget format
+
+This section is the current widget format, kept up to date as decisions change. The
+reasons are in [ADR 0013](/adr/0013-widget-definition-sql-echarts.md); the zod schema
+in `server/src/domain/widget.ts` is the check. It is also the reference that a
+prompt for LLM-generated widgets is built from. [ADR 0016](/adr/0016-widget-buckets-and-dashboard-variables.md)
+(proposed) replaces `$interval` with widget-owned bucket sizes and adds dashboard
+variables; this section changes when it is accepted and built.
+
+A widget is stored as a definition plus its place on the grid:
+
+| Field                    | Meaning                                                                                                               |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `title`                  | 1–80 characters, shown in the tile header                                                                             |
+| `grid`                   | `{x, y, w, h}` on a 12-column grid; `x + w ≤ 12`; one row is 70 px                                                    |
+| `query.sql`              | one DuckDB `SELECT` (or `WITH … SELECT`) over the `w1` views and `valued_postings(currency)`                          |
+| `query.params`           | the widget's own parameters with defaults: `{name: string \| number}`                                                 |
+| `window`                 | `inherit` (default), `ytd` or `{last: "<n><D\|W\|M\|Y>"}`; see Time                                                   |
+| `windowChoices`          | optional list of windows for a selector in the tile; the choice is not saved                                          |
+| `view.echarts`           | an ECharts option as JSON, plus the runtime additions below                                                           |
+| `view.seriesFor`         | optional `{column, template}`: one series per distinct value of `column`                                              |
+| `interactions.drilldown` | optional `{param, from, when?}`: a click sets `param` from column `from` of the clicked row, if column `when` is true |
+
+**The query:**
+
+- Parameters use DuckDB's named form, `$name`. The dashboard binds `$from` and `$to`
+  (inclusive ISO dates, after the widget's window is applied), `$interval` (`day`,
+  `week`, `month`, `quarter` or `year`) and `$currency` (the main currency). These
+  names are reserved; `query.params` cannot declare them. A parameter the SQL uses
+  must have a value, or the query fails.
+- It runs on a read-only connection with no file or network access, and is stopped
+  after 5 seconds.
+- Result values arrive as JSON: dates as `YYYY-MM-DD` strings, decimals and counts as
+  numbers, lists and structs as arrays and objects, `NULL` as `null`.
+- Ratios that can divide by zero return `NULL`, not an error (see Formulas).
+
+**The view:**
+
+- The rows become `dataset[0]`; series pick columns by name with `encode`, for example
+  `{x: "date", y: "net_worth"}`.
+- Rows in long format (one row per date and commodity) use `seriesFor` instead of
+  listing series, because the values are not known in advance.
+- Time series use `xAxis.type: "time"`. A category axis with long-format rows
+  misaligns series that have gaps.
+- The background is transparent and the theme is dark.
+
+**Runtime additions** (the parts plain ECharts JSON cannot express):
+
+| Addition        | Syntax                                                                                                                 | Result                                                                                         |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Named formatter | the string `"$fmt:money"`, `"$fmt:compact"` or `"$fmt:percent"` anywhere                                               | replaced by a function; use where ECharts expects a formatter function                         |
+| Value template  | `{{last.<column>}}`, `{{first.<column>}}`, `{{params.<name>}}`, with an optional `\|money`, `\|compact` or `\|percent` | replaced by the value from the last or first row, or a bound parameter; a missing value is `—` |
+| `seriesFor`     | `{column, template}`                                                                                                   | one series per value, each reading a filtered dataset                                          |
+| Shape adapters  | `sankey`/`graph` with `encode: {source, target, value}`; `sunburst`/`treemap` with `encode: {path, value}`             | rows turned into nodes and links, or into a tree split on `:` in `path`                        |
+
+Formats: `money` is whole units with the currency code (`1,234 UAH`); `compact` is
+`1.2M`; `percent` multiplies by 100 with one decimal (`43.7%`).
+
+**Drill-down:** a click pushes the value into the widget's own parameter, and the
+tile shows the path with a back button. The parameter must be declared in
+`query.params` with a default, which is the top level.
+
 ## Validation
 
 | Rule                                                                                        | Error                     |
 | ------------------------------------------------------------------------------------------- | ------------------------- |
 | Main currency is a known commodity with `kind = currency`                                   | `Validation`              |
-| A widget definition matches the zod schema for ADR 0013                                     | `Validation`              |
+| A widget definition matches the widget format above                                         | `Validation`              |
 | Widget SQL is one statement, a `SELECT` or `WITH … SELECT`, and runs with `LIMIT 0` on `w1` | `QueryFailed`             |
 | A widget's grid fits the 12-column grid                                                     | `Validation`              |
 | A write to `widget` or `setting` carries the current `version`                              | `Conflict`                |

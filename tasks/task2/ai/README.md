@@ -16,3 +16,4 @@ before the spec was drafted; the exported chat turns are added at the end of the
 | [08-plan-and-sql-limits.md](/tasks/task2/ai/08-plan-and-sql-limits.md) | 13–17 | Author's question on limiting widget SQL (left as is for now); ADR 0015 accepted; the plan is removed and its decisions recorded in the spec and the domain spec |
 | [09-feedback-tests-in-hooks.md](/tasks/task2/ai/09-feedback-tests-in-hooks.md) | 18 | **Author's feedback:** tests leave the git hooks until CI exists |
 | [10-dashboard-variables-input.md](/tasks/task2/ai/10-dashboard-variables-input.md) | 19–21 | **Author's input:** the weekly savings rate looks broken; widgets should own their aggregation period and focus each other on click (drafted as ADR 0016) |
+| [11-adr-amendments-answers.md](/tasks/task2/ai/11-adr-amendments-answers.md) | 22–23 | Author's question on amending accepted ADRs; answer: an `amended by` status, and the widget format kept current in the domain spec |
