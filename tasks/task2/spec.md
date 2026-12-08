@@ -29,7 +29,8 @@ save sends `If-Match`. The sync job uses the git and pricehist adapters
 - layers and DI: [ADR 0010](/adr/0010-layers-and-dependency-injection.md);
 - logging by business process id: [ADR 0011](/adr/0011-logging-and-process-tracing.md);
 - the global error handler: [ADR 0012](/adr/0012-error-handling.md);
-- the widget format: [ADR 0013](/adr/0013-widget-definition-sql-echarts.md).
+- the widget format: [ADR 0013](/adr/0013-widget-definition-sql-echarts.md);
+- data access without an ORM or query builder: [ADR 0015](/adr/0015-no-orm-sql-in-adapters.md).
 
 **Domain rules** are in [tasks/task2/domain.md](/tasks/task2/domain.md):
 account roles from an editable config, formulas, signs, time windows, and the
@@ -112,6 +113,6 @@ Each row runs as one business process with its own `processId`, a UUIDv7
       A stale version or a stale `If-Match` returns 409 (tests).
 - [ ] AC7: Stage B: on the fixture journal, the net-worth preset's SQL matches
       `hledger bal --value=end,<CUR>` (parity test).
-- [ ] AC8: ADRs [0010](/adr/0010-layers-and-dependency-injection.md)–[0014](/adr/0014-single-flight-sync-job.md)
+- [ ] AC8: ADRs [0010](/adr/0010-layers-and-dependency-injection.md)–[0015](/adr/0015-no-orm-sql-in-adapters.md)
       exist; the diagrams exist as `.mmd` and `.svg` in [tasks/task2/diagrams/](/tasks/task2/diagrams/).
 - [ ] AC9: `pnpm verify` passes.
