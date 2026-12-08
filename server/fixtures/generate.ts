@@ -35,19 +35,25 @@ let usd = 39.5;
 let eur = 42.5;
 let voo = 380;
 let prices = header;
+// The shape the price fetcher writes (tasks/task2/domain.md, Prices): one block
+// per day, records sorted by commodity, a blank line between days.
+const days: string[] = [];
 for (const y of [2024, 2025]) {
   for (let m = 1; m <= 12; m++) {
     for (const d of [1, 15]) {
       usd *= 1 + (random() - 0.45) * 0.01;
       eur *= 1 + (random() - 0.45) * 0.012;
       voo *= 1 + (random() - 0.4) * 0.03;
-      prices += `P ${day(y, m, d)} USD ${usd.toFixed(2)} UAH\n`;
-      prices += `P ${day(y, m, d)} EUR ${eur.toFixed(2)} UAH\n`;
-      prices += `P ${day(y, m, d)} VOO ${voo.toFixed(2)} USD\n`;
+      days.push(
+        `P ${day(y, m, d)} EUR ${eur.toFixed(2)} UAH\n` +
+          `P ${day(y, m, d)} USD ${usd.toFixed(2)} UAH\n` +
+          `P ${day(y, m, d)} VOO ${voo.toFixed(2)} USD\n`,
+      );
     }
     rates.set(`${y}-${m}`, { usd, eur, voo });
   }
 }
+prices += days.join("\n");
 writeFileSync(join(out, "prices.journal"), prices);
 
 for (const y of [2024, 2025]) {
