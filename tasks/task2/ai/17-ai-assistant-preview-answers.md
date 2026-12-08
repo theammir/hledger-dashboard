@@ -13,3 +13,10 @@ into task 2.
 The agent revised the ADR: proposed changes form a draft kept by the browser, drawn
 live over the section and saved only on accept; each further prompt sends the draft
 and the model sees the section as the preview shows it.
+
+## 🧑 Human (author), 23:06 UTC
+
+> yes, sending account names is fine. and we are moving the feature to task2, the next tasks are not business implementation related. i accept the adr
+
+The agent marked ADR 0020 accepted and moved LLM-generated widgets from "Later"
+into the task 2 spec.

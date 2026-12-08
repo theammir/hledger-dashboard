@@ -1,4 +1,4 @@
-> 🤖 Drafted by AI from [tasks/task2/ai/01-task2-input.md](/tasks/task2/ai/01-task2-input.md), [tasks/task2/ai/02-scope-answers.md](/tasks/task2/ai/02-scope-answers.md), [tasks/task2/ai/03-sync-and-architecture-answers.md](/tasks/task2/ai/03-sync-and-architecture-answers.md) and [tasks/task2/ai/04-feedback-uuidv7-and-widgets.md](/tasks/task2/ai/04-feedback-uuidv7-and-widgets.md); reviewed by the author.
+> 🤖 Drafted by AI from [tasks/task2/ai/01-task2-input.md](/tasks/task2/ai/01-task2-input.md), [tasks/task2/ai/02-scope-answers.md](/tasks/task2/ai/02-scope-answers.md), [tasks/task2/ai/03-sync-and-architecture-answers.md](/tasks/task2/ai/03-sync-and-architecture-answers.md) and [tasks/task2/ai/04-feedback-uuidv7-and-widgets.md](/tasks/task2/ai/04-feedback-uuidv7-and-widgets.md); the AI assistant from [tasks/task2/ai/16-ai-assistant-input.md](/tasks/task2/ai/16-ai-assistant-input.md) and [tasks/task2/ai/17-ai-assistant-preview-answers.md](/tasks/task2/ai/17-ai-assistant-preview-answers.md); reviewed by the author.
 
 # Task 2: Specification
 
@@ -36,14 +36,15 @@ save sends `If-Match`. The sync job uses the git and pricehist adapters
 - widget-owned bucket sizes and dashboard variables: [ADR 0016](/adr/0016-widget-buckets-and-dashboard-variables.md);
 - price sources set in the dashboard: [ADR 0017](/adr/0017-price-sources-in-the-dashboard.md);
 - a widget repeated per value, each copy hidden on its own: [ADR 0018](/adr/0018-repeated-widgets.md);
-- dashboard sections, each with its own grid: [ADR 0019](/adr/0019-dashboard-sections.md).
+- dashboard sections, each with its own grid: [ADR 0019](/adr/0019-dashboard-sections.md);
+- an AI assistant that drafts widget changes with the user's own key:
+  [ADR 0020](/adr/0020-ai-widget-assistant.md).
 
 **Domain rules** are in [tasks/task2/domain.md](/tasks/task2/domain.md):
 account roles from an editable config, formulas, signs, time windows, and the
 column-level schema.
 
-**Later:** the LSP relay and editor completion, LLM-generated widgets, custom code
-widgets.
+**Later:** the LSP relay and editor completion, custom code widgets.
 
 ## Components / modules
 
@@ -105,12 +106,13 @@ Each row runs as one business process with its own `processId`, a UUIDv7
 | UC5 | Save a journal file                   | `If-Match` checked, then `hledger check`, commit (stage B: push), ingest, SSE                                                          | 200 and new revision, 422 with the line, or 409        |
 | UC6 | Webhook, poll, Sync now               | Single-flight run: fetch; if it brought a push, commit pending prices and push; ingest the HEAD unless `REVISION` already has it       | SSE `revision`; `SYNC_RUN` recorded                    |
 | UC7 | Timer, Refresh prices, save a source  | Each `PRICE_SOURCE` fetched with pricehist from the day after its latest price into `PENDING_PRICE`, then the rates rebuilt (ADR 0017) | SSE `rates`; failed sources listed                     |
+| UC8 | Prompt on a section or a widget       | The model reads the section with the draft over it, may read single widgets, and proposes changes checked like UC4 (ADR 0020)          | A live preview to refine, save (409 if stale) or drop  |
 
 ## Acceptance criteria
 
 - [ ] AC1: Stage A: the server starts on the fixture journal, and every preset widget's
       SQL returns rows (`server/test/widgets.test.ts`).
-- [ ] AC2: UC1–UC7 have routes in the typed client, each covered by an `app.request()`
+- [ ] AC2: UC1–UC8 have routes in the typed client, each covered by an `app.request()`
       test, and are reachable in the web app.
 - [ ] AC3: The layer rule is checked automatically. A forbidden import fails `pnpm verify`.
 - [ ] AC4: For one UC5 request with `X-Process-Id`, the test captures the logs. Every
@@ -123,6 +125,6 @@ Each row runs as one business process with its own `processId`, a UUIDv7
       A stale version or a stale `If-Match` returns 409 (tests).
 - [ ] AC7: Stage B: on the fixture journal, the net-worth preset's SQL matches
       `hledger bal --value=end,<CUR>` (parity test).
-- [ ] AC8: ADRs [0010](/adr/0010-layers-and-dependency-injection.md)–[0019](/adr/0019-dashboard-sections.md)
+- [ ] AC8: ADRs [0010](/adr/0010-layers-and-dependency-injection.md)–[0020](/adr/0020-ai-widget-assistant.md)
       exist; the diagrams exist as `.mmd` and `.svg` in [tasks/task2/diagrams/](/tasks/task2/diagrams/).
 - [ ] AC9: `pnpm verify` passes.
