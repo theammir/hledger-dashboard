@@ -1,0 +1,259 @@
+// Stage B state store: state.duckdb (tasks/task2/domain.md, "State is the app's
+// own data"). SQL stays in this file and rows are parsed with zod (ADR 0015).
+// One connection; every write is a single statement, so none of them needs an
+// explicit transaction.
+import { randomUUIDv7 } from "node:crypto";
+import { type DuckDBConnection, DuckDBInstance, type DuckDBValue } from "@duckdb/node-api";
+import { z } from "zod";
+import { ConflictError, NotFoundError } from "../../domain/errors.ts";
+import {
+  GridSchema,
+  type Widget,
+  WidgetDefinitionSchema,
+  WidgetOriginSchema,
+} from "../../domain/widget.ts";
+import type { Clock } from "../../ports/clock.ts";
+import type { PriceRow } from "../../ports/ledger.ts";
+import type { Settings, StateStore, SyncRun } from "../../ports/state.ts";
+import { migrate, STATE_MIGRATIONS } from "./migrate.ts";
+
+type Params = Record<string, DuckDBValue>;
+
+const ISO = (column: string) => `strftime(${column}, '%Y-%m-%dT%H:%M:%S.%gZ')`;
+const json = <T extends z.ZodType>(schema: T) =>
+  z
+    .string()
+    .transform((text) => JSON.parse(text) as unknown)
+    .pipe(schema);
+
+const SETTINGS_KEY = "general";
+const SettingRow = z
+  .object({ value: json(z.object({ mainCurrency: z.string() })), version: z.number() })
+  .transform((r): Settings => ({ ...r.value, version: r.version }));
+
+const WIDGET_COLUMNS = `CAST(id AS VARCHAR) AS id, definition, grid, origin, version,
+  ${ISO("updated_at")} AS updated_at`;
+const WidgetRow = z
+  .object({
+    id: z.string(),
+    definition: json(WidgetDefinitionSchema),
+    grid: json(GridSchema),
+    origin: WidgetOriginSchema,
+    version: z.number(),
+    updated_at: z.string(),
+  })
+  .transform(
+    ({ updated_at, ...rest }): Widget => ({
+      ...rest,
+      updatedAt: updated_at,
+    }),
+  );
+
+const PriceRowSchema = z.object({
+  date: z.string(),
+  base: z.string(),
+  quote: z.string(),
+  rate: z.string(),
+});
+
+const SyncRunRow = z
+  .object({
+    process_id: z.string(),
+    trigger: z.enum(["webhook", "poll", "manual", "save"]),
+    caused_by: z.array(z.string()),
+    started_at: z.string(),
+    finished_at: z.string(),
+    outcome: z.enum(["ok", "skipped", "failed"]),
+    revision: z.string().nullable(),
+    error_code: z.string().nullable(),
+  })
+  .transform(
+    (r): SyncRun => ({
+      processId: r.process_id,
+      trigger: r.trigger,
+      causedBy: r.caused_by,
+      startedAt: r.started_at,
+      finishedAt: r.finished_at,
+      outcome: r.outcome,
+      revision: r.revision,
+      errorCode: r.error_code,
+    }),
+  );
+
+/** Sync runs kept for the status view; older ones are deleted on insert. */
+const KEEP_SYNC_RUNS = 500;
+
+export async function createDuckDbState(options: {
+  path: string;
+  clock: Clock;
+  defaultCurrency: string;
+}): Promise<StateStore & { close(): void }> {
+  const instance = await DuckDBInstance.create(options.path, {
+    autoinstall_known_extensions: "false",
+    autoload_known_extensions: "false",
+  });
+  const connection: DuckDBConnection = await instance.connect();
+  await migrate(connection, STATE_MIGRATIONS);
+  const now = () => options.clock.now().toISOString();
+
+  async function select<T>(schema: z.ZodType<T>, sql: string, params: Params = {}): Promise<T[]> {
+    const reader = await connection.runAndReadAll(sql, params);
+    return reader.getRowObjectsJson().map((row) => schema.parse(row));
+  }
+
+  await connection.run(`INSERT INTO setting VALUES ($key, $value, 1, $at) ON CONFLICT DO NOTHING`, {
+    key: SETTINGS_KEY,
+    value: JSON.stringify({ mainCurrency: options.defaultCurrency }),
+    at: now(),
+  });
+
+  async function getWidget(id: string): Promise<Widget> {
+    const [widget] = await select(
+      WidgetRow,
+      `SELECT ${WIDGET_COLUMNS} FROM widget WHERE id = $id`,
+      {
+        id,
+      },
+    );
+    if (!widget) throw new NotFoundError(`Widget ${id} does not exist`);
+    return widget;
+  }
+
+  /** A versioned write returned no row: decide between NotFound and Conflict (ADR 0015). */
+  async function staleWidget(id: string, expected: number): Promise<never> {
+    const current = await getWidget(id);
+    throw new ConflictError(
+      `Widget "${current.definition.title}" changed since version ${expected}`,
+      { version: current.version },
+    );
+  }
+
+  async function getSettings(): Promise<Settings> {
+    const [settings] = await select(
+      SettingRow,
+      "SELECT value, version FROM setting WHERE key = $key",
+      { key: SETTINGS_KEY },
+    );
+    if (!settings) throw new NotFoundError("Settings are missing");
+    return settings;
+  }
+
+  return {
+    getSettings,
+
+    async saveSettings(next, expectedVersion) {
+      const [saved] = await select(
+        SettingRow,
+        `UPDATE setting SET value = $value, version = version + 1, updated_at = $at
+         WHERE key = $key AND version = $version RETURNING value, version`,
+        {
+          key: SETTINGS_KEY,
+          value: JSON.stringify({ mainCurrency: next.mainCurrency }),
+          version: expectedVersion,
+          at: now(),
+        },
+      );
+      if (saved) return saved;
+      const current = await getSettings();
+      throw new ConflictError("Settings changed since you loaded them", {
+        version: current.version,
+      });
+    },
+
+    listWidgets: () => select(WidgetRow, `SELECT ${WIDGET_COLUMNS} FROM widget ORDER BY id`),
+
+    getWidget,
+
+    async insertWidget(input) {
+      const [widget] = await select(
+        WidgetRow,
+        `INSERT INTO widget VALUES ($id, $definition, $grid, $origin, 1, $at)
+         RETURNING ${WIDGET_COLUMNS}`,
+        {
+          id: randomUUIDv7(),
+          definition: JSON.stringify(input.definition),
+          grid: JSON.stringify(input.grid),
+          origin: input.origin,
+          at: now(),
+        },
+      );
+      if (!widget) throw new Error("INSERT … RETURNING returned no row");
+      return widget;
+    },
+
+    async updateWidget(id, patch, expectedVersion) {
+      const [widget] = await select(
+        WidgetRow,
+        `UPDATE widget SET definition = $definition, grid = $grid,
+           version = version + 1, updated_at = $at
+         WHERE id = $id AND version = $version RETURNING ${WIDGET_COLUMNS}`,
+        {
+          id,
+          version: expectedVersion,
+          definition: JSON.stringify(patch.definition),
+          grid: JSON.stringify(patch.grid),
+          at: now(),
+        },
+      );
+      return widget ?? staleWidget(id, expectedVersion);
+    },
+
+    async deleteWidget(id, expectedVersion) {
+      const reader = await connection.runAndReadAll(
+        "DELETE FROM widget WHERE id = $id AND version = $version RETURNING id",
+        { id, version: expectedVersion },
+      );
+      if (reader.currentRowCount === 0) await staleWidget(id, expectedVersion);
+    },
+
+    async addPendingPrices(rows: readonly PriceRow[]) {
+      if (rows.length === 0) return 0;
+      // The rows travel as one JSON parameter; DISTINCT ON drops duplicates within
+      // the batch, ON CONFLICT those already pending.
+      const reader = await connection.runAndReadAll(
+        `INSERT INTO pending_price
+         SELECT DISTINCT ON (date, base, quote) date, base, quote, rate, NULL, $at
+         FROM (SELECT CAST(j->>'date' AS DATE) AS date, j->>'base' AS base,
+                      j->>'quote' AS quote, j->>'rate' AS rate
+               FROM (SELECT unnest(CAST($rows AS JSON[])) AS j))
+         ON CONFLICT DO NOTHING RETURNING 1`,
+        { rows: JSON.stringify(rows), at: now() },
+      );
+      return reader.currentRowCount;
+    },
+
+    pendingPrices: () =>
+      select(
+        PriceRowSchema,
+        `SELECT strftime(date, '%Y-%m-%d') AS date, base, quote, rate
+         FROM pending_price ORDER BY date, base, quote`,
+      ),
+
+    async recordSyncRun(run: SyncRun) {
+      await connection.run(
+        `INSERT INTO sync_run VALUES ($processId, $trigger, CAST(CAST($causedBy AS JSON) AS VARCHAR[]),
+           $startedAt, $finishedAt, $outcome, $revision, $errorCode)`,
+        { ...run, causedBy: JSON.stringify(run.causedBy) },
+      );
+      await connection.run(
+        `DELETE FROM sync_run WHERE process_id NOT IN
+           (SELECT process_id FROM sync_run ORDER BY started_at DESC LIMIT ${KEEP_SYNC_RUNS})`,
+      );
+    },
+
+    syncRuns: (limit) =>
+      select(
+        SyncRunRow,
+        `SELECT CAST(process_id AS VARCHAR) AS process_id, trigger, caused_by,
+           ${ISO("started_at")} AS started_at, ${ISO("finished_at")} AS finished_at,
+           outcome, revision, error_code
+         FROM sync_run ORDER BY started_at DESC, process_id DESC LIMIT $limit`,
+        { limit },
+      ),
+
+    close() {
+      connection.closeSync();
+      instance.closeSync();
+    },
+  };
+}

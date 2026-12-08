@@ -1,0 +1,148 @@
+// The same contract for both state stores: in memory (stage A, unit tests) and
+// state.duckdb (stage B). DuckDB-only behaviour (restarts, migrations) follows.
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, describe, test } from "node:test";
+import { pathToFileURL } from "node:url";
+import { DuckDBInstance } from "@duckdb/node-api";
+import { migrate } from "../src/adapters/duckdb/migrate.ts";
+import { createDuckDbState } from "../src/adapters/duckdb/state.ts";
+import { createMemoryState } from "../src/adapters/memory/state.ts";
+import { ConflictError, NotFoundError } from "../src/domain/errors.ts";
+import { WidgetDefinitionSchema } from "../src/domain/widget.ts";
+import type { StateStore, SyncRun } from "../src/ports/state.ts";
+import { fixedClock } from "./support/clock.ts";
+
+const definition = WidgetDefinitionSchema.parse({
+  title: "W",
+  query: { sql: "SELECT 1" },
+  view: { echarts: {} },
+});
+const grid = { x: 0, y: 0, w: 4, h: 2 };
+const clock = fixedClock("2026-01-15");
+const options = { clock, defaultCurrency: "UAH" };
+
+const dir = await mkdtemp(join(tmpdir(), "state-test-"));
+after(() => rm(dir, { recursive: true, force: true }));
+let files = 0;
+const nextFile = () => join(dir, `state-${++files}.duckdb`);
+
+const stores: Record<string, () => Promise<StateStore>> = {
+  memory: async () => createMemoryState(options),
+  duckdb: () => createDuckDbState({ ...options, path: nextFile() }),
+};
+
+const run = (n: number, outcome: SyncRun["outcome"] = "ok"): SyncRun => ({
+  processId: `0193a000-0000-7000-8000-00000000000${n}`,
+  trigger: "poll",
+  causedBy: n > 1 ? ["0193a000-0000-7000-8000-0000000000aa"] : [],
+  startedAt: `2026-01-15T10:0${n}:00.000Z`,
+  finishedAt: `2026-01-15T10:0${n}:01.000Z`,
+  outcome,
+  revision: outcome === "failed" ? null : "abc",
+  errorCode: outcome === "failed" ? "unavailable" : null,
+});
+
+for (const [name, create] of Object.entries(stores)) {
+  describe(`${name} state store`, () => {
+    test("settings start from the default currency and need the current version", async () => {
+      const s = await create();
+      assert.deepEqual(await s.getSettings(), { mainCurrency: "UAH", version: 1 });
+      const next = await s.saveSettings({ mainCurrency: "USD" }, 1);
+      assert.deepEqual(next, { mainCurrency: "USD", version: 2 });
+      await assert.rejects(s.saveSettings({ mainCurrency: "EUR" }, 1), ConflictError);
+      assert.equal((await s.getSettings()).mainCurrency, "USD");
+    });
+
+    test("widgets: versions, stale writes and missing ids", async () => {
+      const s = await create();
+      const w = await s.insertWidget({ definition, grid, origin: "user" });
+      assert.equal(w.version, 1);
+      assert.match(w.id, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f-]{21}$/);
+      assert.equal(w.updatedAt, clock.now().toISOString());
+      assert.deepEqual(await s.getWidget(w.id), w);
+      const moved = await s.updateWidget(w.id, { definition, grid: { ...grid, x: 2 } }, 1);
+      assert.equal(moved.version, 2);
+      assert.equal(moved.grid.x, 2);
+      await assert.rejects(s.updateWidget(w.id, { definition, grid }, 1), ConflictError);
+      await assert.rejects(s.deleteWidget(w.id, 1), ConflictError);
+      await s.deleteWidget(w.id, 2);
+      await assert.rejects(s.getWidget(w.id), NotFoundError);
+      await assert.rejects(s.updateWidget(w.id, { definition, grid }, 2), NotFoundError);
+      await assert.rejects(s.deleteWidget(w.id, 2), NotFoundError);
+    });
+
+    test("widgets are listed in creation order", async () => {
+      const s = await create();
+      const a = await s.insertWidget({ definition, grid, origin: "preset" });
+      const b = await s.insertWidget({ definition, grid, origin: "user" });
+      assert.deepEqual(
+        (await s.listWidgets()).map((w) => w.id),
+        [a.id, b.id],
+      );
+    });
+
+    test("pending prices are deduplicated by (date, base, quote)", async () => {
+      const s = await create();
+      const row = { date: "2026-01-15", base: "USD", quote: "UAH", rate: "41.5" };
+      assert.equal(await s.addPendingPrices([row, row]), 1);
+      assert.equal(await s.addPendingPrices([{ ...row, rate: "42" }]), 0);
+      assert.equal(await s.addPendingPrices([]), 0);
+      assert.deepEqual(await s.pendingPrices(), [row]);
+    });
+
+    test("sync runs come back newest first", async () => {
+      const s = await create();
+      await s.recordSyncRun(run(1));
+      await s.recordSyncRun(run(2, "failed"));
+      const runs = await s.syncRuns(10);
+      assert.deepEqual(runs, [run(2, "failed"), run(1)]);
+      assert.equal((await s.syncRuns(1)).length, 1);
+    });
+  });
+}
+
+describe("state.duckdb across restarts", () => {
+  test("widgets, settings and pending prices survive a reopen (AC6)", async () => {
+    const path = nextFile();
+    const first = await createDuckDbState({ ...options, path });
+    const w = await first.insertWidget({ definition, grid, origin: "user" });
+    await first.saveSettings({ mainCurrency: "EUR" }, 1);
+    await first.addPendingPrices([{ date: "2026-01-15", base: "USD", quote: "UAH", rate: "41" }]);
+    first.close();
+
+    const second = await createDuckDbState({ ...options, path });
+    assert.deepEqual(await second.getWidget(w.id), w);
+    assert.deepEqual(await second.getSettings(), { mainCurrency: "EUR", version: 2 });
+    assert.equal((await second.pendingPrices()).length, 1);
+    second.close();
+  });
+
+  test("migrations run once, in order, and a newer database is refused", async () => {
+    const migrations = await mkdtemp(join(dir, "migrations-"));
+    const url = pathToFileURL(`${migrations}/`);
+    await writeFile(join(migrations, "0001-a.sql"), "CREATE TABLE a (x INTEGER);");
+    await writeFile(join(migrations, "notes.txt"), "not a migration");
+    const instance = await DuckDBInstance.create(":memory:");
+    const connection = await instance.connect();
+
+    assert.deepEqual(await migrate(connection, url), [1]);
+    assert.deepEqual(await migrate(connection, url), []);
+
+    await writeFile(join(migrations, "0002-b.sql"), "INSERT INTO a VALUES (1);");
+    assert.deepEqual(await migrate(connection, url), [2]);
+
+    await writeFile(join(migrations, "0003-broken.sql"), "INSERT INTO a VALUES (2); SELEC;");
+    await assert.rejects(migrate(connection, url), /0003-broken.sql failed/);
+    const rows = await connection.runAndReadAll("SELECT count(*)::INTEGER AS n FROM a");
+    assert.equal(rows.getRowObjectsJS()[0]?.n, 1, "a failed migration is rolled back");
+
+    await rm(join(migrations, "0003-broken.sql"));
+    await connection.run("INSERT INTO schema_migration VALUES (9, '0009-x.sql', now())");
+    await assert.rejects(migrate(connection, url), /migration 9, newer than this server/);
+    connection.closeSync();
+    instance.closeSync();
+  });
+});

@@ -180,6 +180,15 @@ the posting date) and the account's `type` and `roles`.
 | `pending_price` | `date`, `base`, `quote`, `rate`, `source`, `fetched_at`; PK (`date`, `base`, `quote`)                                                                                                       |
 | `sync_run`      | `process_id` PK (UUIDv7), `trigger` (`webhook`, `poll`, `manual`, `save`), `caused_by` (list), `started_at`, `finished_at`, `outcome` (`ok`, `skipped`, `failed`), `revision`, `error_code` |
 
+- The schema is created by numbered files in `server/migrations/state/`, applied in
+  order at startup and recorded in `schema_migration` (ADR 0015). A file is never
+  edited after it ships; a change is a new file.
+- The settings are one `setting` row with the key `general`, so they share one version.
+- `pending_price.rate` is text: the value is written to the prices journal exactly
+  as the source returned it.
+- Only the newest 500 `sync_run` rows are kept.
+- `state.duckdb` lives in `DATA_DIR` (default `server/.data/`).
+
 ## Widget format
 
 This section is the current widget format, kept up to date as decisions change. The

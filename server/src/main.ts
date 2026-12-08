@@ -1,13 +1,16 @@
 // Composition root (ADR 0010): the only place that knows which adapters run.
-// Stage A: the test journal, in-memory DuckDB and state, stub prices, no remote.
+// State persists in DATA_DIR/state.duckdb. Still stage A: the test journal,
+// in-memory cache, stub prices, no remote.
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { loadAccountsConfig } from "./adapters/config/accounts.ts";
 import { createDuckDbCache } from "./adapters/duckdb/cache.ts";
+import { createDuckDbState } from "./adapters/duckdb/state.ts";
 import { createFsRepo } from "./adapters/fs/repo.ts";
 import { createHledgerLedger } from "./adapters/hledger/ledger.ts";
 import { createMemoryEvents } from "./adapters/memory/events.ts";
-import { createMemoryState } from "./adapters/memory/state.ts";
 import { createStubPrices } from "./adapters/stub/prices.ts";
 import { systemClock } from "./adapters/system-clock.ts";
 import { ingest } from "./app/ingest.ts";
@@ -32,12 +35,18 @@ process.on("uncaughtException", (error) => {
 
 const accounts = loadAccountsConfig();
 const clock = systemClock;
+const dataDir = process.env.DATA_DIR ?? fileURLToPath(new URL("../.data/", import.meta.url));
+mkdirSync(dataDir, { recursive: true });
 const deps: Deps = {
   accounts,
   clock,
   ledger: createHledgerLedger(),
   cache: await createDuckDbCache(),
-  state: createMemoryState({ clock, defaultCurrency: accounts.defaultCurrency }),
+  state: await createDuckDbState({
+    path: join(dataDir, "state.duckdb"),
+    clock,
+    defaultCurrency: accounts.defaultCurrency,
+  }),
   repo: await createFsRepo({
     source:
       process.env.JOURNAL_DIR ?? fileURLToPath(new URL("../fixtures/journal/", import.meta.url)),
