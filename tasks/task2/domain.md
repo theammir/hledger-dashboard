@@ -95,11 +95,15 @@ All in the main currency.
 
 Consequences that are accepted for now:
 
-- Savings rate and expense rate add up to 100%.
+- Savings rate and expense rate add up to 100% in every period.
 - Unrealised gains change net worth and invested, but they are not earned.
 - A ratio over a window is the sum of each part over the window, divided:
   Σ saved / Σ earned. It is not an average of the per-period ratios.
 - An empty ratio is `NULL` in SQL, never a division error, and a tile shows it as `—`.
+- The savings-rate tile shows a **running rate**: Σ saved / Σ earned from the start
+  of the range to each day, so its last point is the rate of the whole range. A rate
+  per week or month swings wildly in periods without a salary
+  ([ADR 0016](/adr/0016-widget-buckets-and-dashboard-variables.md)).
 
 **Where the signs are shown:**
 
@@ -109,15 +113,27 @@ Consequences that are accepted for now:
 
 ## Time
 
-- **Global controls:** the date range `$from`–`$to` (inclusive) and the interval
-  `$interval`: `day`, `week`, `month`, `quarter` or `year`.
-- **Period ends:** a period ends on its last day, or on `$to` if that is earlier.
+- **The dashboard range** `$from`–`$to` (inclusive) is the only global time control:
+  this month, last month, year to date, last year, last 12 months, all (first to
+  last transaction), or custom dates. A quick choice stays relative: a shared "year
+  to date" link means the year to date when it is opened.
+- **Buckets belong to the widget** ([ADR 0016](/adr/0016-widget-buckets-and-dashboard-variables.md)).
+  A widget that groups by time declares `bucket` (`day`, `week`, `month`, `quarter`
+  or `year`), bound as `$bucket`; `bucketChoices` adds a selector to its tile. The
+  presets use: net worth by day (week or month to choose), the big numbers and the
+  savings rate by day, cash flow by month (quarter or year to choose).
+- **Bucket bounds:** a bucket starts on its calendar boundary, or on `$from` if that
+  is later, and ends on its last day, or on `$to` if that is earlier. So the first
+  and last buckets never count days outside the range.
 - **A widget's own window:**
   - `inherit` (the default);
   - `{ last: "<n><D|W|M|Y>" }`, counted back from `$to`;
   - `ytd`, from 1 January of `$to`'s year.
 - **A local window selector:** a widget may list `windowChoices` to get one in its
   tile. The choice is local to the browser and is not saved.
+- **A focus:** a click on a cash-flow bar sets the dashboard variable `focus` to
+  that bucket. Widgets that follow it (the spending breakdown, the journal stats)
+  use it instead of the dashboard range; see "Dashboard variables" below.
 
 **The rate explorer** uses `windowChoices: ["inherit", "1W", "1M", "1Y", "ytd", "5Y"]`.
 It follows the dashboard by default. It shows the rates of the selected commodities
@@ -167,11 +183,10 @@ the posting date) and the account's `type` and `roles`.
 ## Widget format
 
 This section is the current widget format, kept up to date as decisions change. The
-reasons are in [ADR 0013](/adr/0013-widget-definition-sql-echarts.md); the zod schema
-in `server/src/domain/widget.ts` is the check. It is also the reference that a
-prompt for LLM-generated widgets is built from. [ADR 0016](/adr/0016-widget-buckets-and-dashboard-variables.md)
-(proposed) replaces `$interval` with widget-owned bucket sizes and adds dashboard
-variables; this section changes when it is accepted and built.
+reasons are in [ADR 0013](/adr/0013-widget-definition-sql-echarts.md), amended by
+[ADR 0016](/adr/0016-widget-buckets-and-dashboard-variables.md); the zod schema in
+`server/src/domain/widget.ts` is the check. It is also the reference that a prompt
+for LLM-generated widgets is built from.
 
 A widget is stored as a definition plus its place on the grid:
 
@@ -183,17 +198,22 @@ A widget is stored as a definition plus its place on the grid:
 | `query.params`           | the widget's own parameters with defaults: `{name: string \| number}`                                                 |
 | `window`                 | `inherit` (default), `ytd` or `{last: "<n><D\|W\|M\|Y>"}`; see Time                                                   |
 | `windowChoices`          | optional list of windows for a selector in the tile; the choice is not saved                                          |
+| `bucket`                 | optional `day`, `week`, `month`, `quarter` or `year`, bound as `$bucket`; see Time                                    |
+| `bucketChoices`          | optional list of buckets for a selector in the tile, including `bucket`; the choice is not saved                      |
+| `follows`                | optional `{range?, values?}`: dashboard variables the query uses; see Dashboard variables                             |
 | `view.echarts`           | an ECharts option as JSON, plus the runtime additions below                                                           |
 | `view.seriesFor`         | optional `{column, template}`: one series per distinct value of `column`                                              |
 | `interactions.drilldown` | optional `{param, from, when?}`: a click sets `param` from column `from` of the clicked row, if column `when` is true |
+| `interactions.select`    | optional `{set: {variable: column \| {from, to}}}`: a click sets dashboard variables from the clicked row             |
 
 **The query:**
 
 - Parameters use DuckDB's named form, `$name`. The dashboard binds `$from` and `$to`
-  (inclusive ISO dates, after the widget's window is applied), `$interval` (`day`,
-  `week`, `month`, `quarter` or `year`) and `$currency` (the main currency). These
-  names are reserved; `query.params` cannot declare them. A parameter the SQL uses
-  must have a value, or the query fails.
+  (inclusive ISO dates: the followed range variable or the dashboard range, then the
+  widget's window), `$currency` (the main currency) and, for widgets that declare
+  `bucket`, `$bucket`. These names are reserved; `query.params` cannot declare them.
+  A parameter the SQL uses must have a value, or the query fails, so only a widget
+  with `bucket` may use `$bucket`.
 - It runs on a read-only connection with no file or network access, and is stopped
   after 5 seconds.
 - Result values arrive as JSON: dates as `YYYY-MM-DD` strings, decimals and counts as
@@ -224,7 +244,46 @@ Formats: `money` is whole units with the currency code (`1,234 UAH`); `compact` 
 
 **Drill-down:** a click pushes the value into the widget's own parameter, and the
 tile shows the path with a back button. The parameter must be declared in
-`query.params` with a default, which is the top level.
+`query.params` with a default, which is the top level. Drill-down is local to the
+tile and keeps working inside a followed range.
+
+**Dashboard variables** let one click narrow other widgets. Widgets know variable
+names, not each other.
+
+- A variable is a **range** (`{from, to}`, set from two columns) or a **value** (a
+  string or number, set from one column). Only widgets set them, through
+  `interactions.select`; the dashboard shows each as a chip with ✕, and keeps them
+  in the URL hash after the tab (`#dashboard?range=ytd&v.focus=2025-03-01..2025-03-31`),
+  so the back button undoes a click and a view can be shared.
+- `follows.range` names a range variable that replaces the dashboard range while it
+  is set. `follows.values` names value variables, each bound to the widget's
+  parameter of the same name, which must be declared in `query.params`; its default
+  applies while the variable is unset. A following tile shows the value in its
+  header.
+- A widget does not follow a variable it sets. It shades the selected row on its x
+  axis (or selects the slice, for a pie) instead. Clicking the selected row again
+  clears the variables it set. Changing the dashboard range clears range variables.
+- A widget that sets `focus` must return the bucket bounds as columns, e.g. `start`
+  and `end`.
+
+**When to set and follow** (the brief for whoever writes a widget, person or LLM):
+
+- **Set a variable** when a click picks a period or a category that other widgets can
+  explain: a cash-flow bar sets `focus`, a slice of an expense pie can set `account`.
+- **Follow a variable** when the widget is a breakdown or a detail of something that
+  can be focused: the expense pie and the journal stats follow `focus`.
+- **Do not follow** on overview and trend widgets whose point is the whole range:
+  net worth, the big numbers, the rate explorer. Focusing them hides the context the
+  focus is compared to.
+- **Avoid chains:** a widget that follows a variable should not set another one that
+  others follow.
+- **Reuse names:** `focus` for a range and `account` for an account prefix.
+
+**Checks when a widget is saved:** the schema; then a dry run (`LIMIT 0`), whose
+column names must include every column named in `interactions` and `seriesFor`.
+The schema also rejects a followed value that is not declared in `query.params`, and
+a widget that sets and follows the same variable. Following a variable that no
+widget sets is saved, with a warning, since the setter may be added later.
 
 ## Validation
 
@@ -233,6 +292,7 @@ tile shows the path with a back button. The parameter must be declared in
 | Main currency is a known commodity with `kind = currency`                                   | `Validation`              |
 | A widget definition matches the widget format above                                         | `Validation`              |
 | Widget SQL is one statement, a `SELECT` or `WITH … SELECT`, and runs with `LIMIT 0` on `w1` | `QueryFailed`             |
+| Columns named in a widget's `interactions` and `seriesFor` are in that dry run's result     | `Validation`              |
 | A widget's grid fits the 12-column grid                                                     | `Validation`              |
 | A write to `widget` or `setting` carries the current `version`                              | `Conflict`                |
 | A journal save carries the current revision in `If-Match`, and `hledger check` passes       | `Conflict` / `Validation` |
