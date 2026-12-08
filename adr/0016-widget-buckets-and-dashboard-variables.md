@@ -2,7 +2,7 @@
 
 # 0016. Widgets own their bucket size and talk through dashboard variables
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-08
 - Assignment: task2
 

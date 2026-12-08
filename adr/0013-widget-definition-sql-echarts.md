@@ -2,7 +2,7 @@
 
 # 0013. A widget is an SQL query plus an ECharts option, also in the static stage
 
-- Status: accepted
+- Status: accepted, amended by [adr/0016-widget-buckets-and-dashboard-variables.md](/adr/0016-widget-buckets-and-dashboard-variables.md)
 - Date: 2026-12-07
 - Assignment: task2
 
