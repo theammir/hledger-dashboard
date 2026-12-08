@@ -2,7 +2,6 @@ import { fileURLToPath } from "node:url";
 import { loadAccountsConfig } from "../../src/adapters/config/accounts.ts";
 import { createDuckDbCache } from "../../src/adapters/duckdb/cache.ts";
 import { createFsRepo } from "../../src/adapters/fs/repo.ts";
-import { createHledgerLedger } from "../../src/adapters/hledger/ledger.ts";
 import { createMemoryEvents } from "../../src/adapters/memory/events.ts";
 import { createMemoryState } from "../../src/adapters/memory/state.ts";
 import { createStubPrices } from "../../src/adapters/stub/prices.ts";
@@ -12,6 +11,7 @@ import { seedPresets } from "../../src/app/widgets.ts";
 import { createSyncRunner } from "../../src/jobs/sync-runner.ts";
 import type { Deps } from "../../src/ports/deps.ts";
 import { fixedClock } from "./clock.ts";
+import { sharedLedger } from "./ledger.ts";
 
 export async function createTestDeps(): Promise<Deps> {
   const accounts = loadAccountsConfig();
@@ -19,7 +19,7 @@ export async function createTestDeps(): Promise<Deps> {
   const deps: Deps = {
     accounts,
     clock,
-    ledger: createHledgerLedger(),
+    ledger: sharedLedger,
     cache: await createDuckDbCache(),
     state: createMemoryState({ clock, defaultCurrency: accounts.defaultCurrency }),
     repo: await createFsRepo({

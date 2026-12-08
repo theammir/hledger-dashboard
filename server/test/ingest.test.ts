@@ -6,11 +6,11 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createDuckDbCache } from "../src/adapters/duckdb/cache.ts";
 import { createFsRepo } from "../src/adapters/fs/repo.ts";
-import { createHledgerLedger } from "../src/adapters/hledger/ledger.ts";
 import { createMemoryState } from "../src/adapters/memory/state.ts";
 import { ingest } from "../src/app/ingest.ts";
 import { parseAccountsConfig } from "../src/domain/roles.ts";
 import { fixedClock } from "./support/clock.ts";
+import { sharedLedger } from "./support/ledger.ts";
 import { captureLogs } from "./support/logs.ts";
 
 const accounts = parseAccountsConfig(
@@ -20,7 +20,7 @@ const accounts = parseAccountsConfig(
 async function depsFor(source: string) {
   const clock = fixedClock("2026-01-15");
   return {
-    ledger: createHledgerLedger(),
+    ledger: sharedLedger,
     cache: await createDuckDbCache(),
     repo: await createFsRepo({ source, main: "main.journal" }),
     state: createMemoryState({ clock, defaultCurrency: "UAH" }),
