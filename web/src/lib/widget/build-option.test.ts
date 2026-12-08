@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { buildOption } from "./build-option.ts";
+
+const ctx = (rows: Array<Record<string, unknown>>) => ({
+  rows,
+  params: { from: "2025-01-01", to: "2025-12-31" },
+  currency: "UAH",
+});
+
+test("rows become dataset 0", () => {
+  const option = buildOption({ view: { echarts: { series: [{ type: "bar" }] } } }, ctx([{ x: 1 }]));
+  assert.deepEqual(option.dataset, [{ source: [{ x: 1 }] }]);
+});
+
+test("templates read the last row, the first row and the params, with formats", () => {
+  const option = buildOption(
+    {
+      view: {
+        echarts: {
+          graphic: [
+            {
+              style: {
+                text: "{{last.v|money}} / {{first.v|percent}} / {{params.from}} / {{last.missing}}",
+              },
+            },
+          ],
+        },
+      },
+    },
+    ctx([{ v: 0.25 }, { v: 1234567.4 }]),
+  ) as { graphic: Array<{ style: { text: string } }> };
+  assert.equal(option.graphic[0]?.style.text, "1,234,567 UAH / 25.0% / 2025-01-01 / —");
+});
+
+test("null values render as a dash", () => {
+  const option = buildOption(
+    { view: { echarts: { title: { text: "{{last.rate|percent}}" } } } },
+    ctx([{ rate: null }]),
+  );
+  assert.deepEqual(option.title, { text: "—" });
+  const empty = buildOption({ view: { echarts: { title: { text: "{{last.rate}}" } } } }, ctx([]));
+  assert.deepEqual(empty.title, { text: "—" });
+});
+
+test("$fmt strings become formatter functions", () => {
+  const option = buildOption(
+    { view: { echarts: { tooltip: { valueFormatter: "$fmt:money" } } } },
+    ctx([]),
+  ) as {
+    tooltip: { valueFormatter: (v: unknown) => string };
+  };
+  assert.equal(option.tooltip.valueFormatter(1500), "1,500 UAH");
+  assert.throws(() => buildOption({ view: { echarts: { x: "$fmt:nope" } } }, ctx([])), /nope/);
+});
+
+test("seriesFor makes one filtered series per value", () => {
+  const option = buildOption(
+    {
+      view: {
+        echarts: {},
+        seriesFor: { column: "c", template: { type: "line", encode: { x: "d", y: "v" } } },
+      },
+    },
+    ctx([
+      { c: "USD", d: "1", v: 1 },
+      { c: "EUR", d: "1", v: 2 },
+      { c: "USD", d: "2", v: 3 },
+    ]),
+  ) as { series: Array<{ name: string; datasetIndex: number }>; dataset: unknown[] };
+  assert.deepEqual(
+    option.series.map((s) => [s.name, s.datasetIndex]),
+    [
+      ["USD", 1],
+      ["EUR", 2],
+    ],
+  );
+  assert.equal(option.dataset.length, 3);
+});
+
+test("sankey rows become nodes and links", () => {
+  const option = buildOption(
+    {
+      view: {
+        echarts: { series: [{ type: "sankey", encode: { source: "s", target: "t", value: "v" } }] },
+      },
+    },
+    ctx([
+      { s: "Income:Salary", t: "Income", v: 10 },
+      { s: "Income", t: "Expenses:Food", v: 4 },
+    ]),
+  ) as { series: Array<{ data: unknown; links: unknown; encode?: unknown }> };
+  assert.deepEqual(option.series[0]?.data, [
+    { name: "Income:Salary" },
+    { name: "Income" },
+    { name: "Expenses:Food" },
+  ]);
+  assert.deepEqual(option.series[0]?.links, [
+    { source: "Income:Salary", target: "Income", value: 10 },
+    { source: "Income", target: "Expenses:Food", value: 4 },
+  ]);
+  assert.equal(option.series[0]?.encode, undefined);
+});
+
+test("sunburst rows with account paths become a tree", () => {
+  const option = buildOption(
+    { view: { echarts: { series: [{ type: "sunburst", encode: { path: "a", value: "v" } }] } } },
+    ctx([
+      { a: "Expenses:Food:Groceries", v: 3 },
+      { a: "Expenses:Food:Restaurants", v: 1 },
+      { a: "Expenses:Rent", v: 5 },
+    ]),
+  ) as { series: Array<{ data: unknown }> };
+  assert.deepEqual(option.series[0]?.data, [
+    {
+      name: "Expenses",
+      children: [
+        {
+          name: "Food",
+          children: [
+            { name: "Groceries", value: 3 },
+            { name: "Restaurants", value: 1 },
+          ],
+        },
+        { name: "Rent", value: 5 },
+      ],
+    },
+  ]);
+});

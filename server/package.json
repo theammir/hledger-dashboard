@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./app": "./src/app.ts"
+    "./app": "./src/app.ts",
+    "./widget": "./src/domain/widget.ts"
   },
   "scripts": {
     "dev": "node --watch src/main.ts | pino-pretty",
