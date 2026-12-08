@@ -1,6 +1,7 @@
 // Stage A repository: a copy of the fixture journal in a temp directory, so
 // saves never touch the committed fixtures. Revisions are content hashes.
-// Stage B replaces this with the git working copy (ADR 0007).
+// The server uses the git working copy (adapters/git); this one serves the
+// tests that do not need git.
 import { createHash } from "node:crypto";
 import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

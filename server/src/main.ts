@@ -1,6 +1,7 @@
 // Composition root (ADR 0010): the only place that knows which adapters run.
-// State and cache persist in DATA_DIR. Still stage A: the test journal, stub
-// prices, no remote.
+// State, cache and the journal's git working copy live in DATA_DIR. Without
+// JOURNAL_REMOTE, a local bare repository seeded from the test journal stands in
+// for the remote. Prices are still a stub.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,7 +9,7 @@ import { serve } from "@hono/node-server";
 import { loadAccountsConfig } from "./adapters/config/accounts.ts";
 import { createDuckDbCache } from "./adapters/duckdb/cache.ts";
 import { createDuckDbState } from "./adapters/duckdb/state.ts";
-import { createFsRepo } from "./adapters/fs/repo.ts";
+import { createGitRepo, seedBareRemote } from "./adapters/git/repo.ts";
 import { createHledgerLedger } from "./adapters/hledger/ledger.ts";
 import { createMemoryEvents } from "./adapters/memory/events.ts";
 import { createStubPrices } from "./adapters/stub/prices.ts";
@@ -37,6 +38,17 @@ const accounts = loadAccountsConfig();
 const clock = systemClock;
 const dataDir = process.env.DATA_DIR ?? fileURLToPath(new URL("../.data/", import.meta.url));
 mkdirSync(dataDir, { recursive: true });
+const branch = process.env.JOURNAL_BRANCH ?? "main";
+let remote = process.env.JOURNAL_REMOTE;
+if (!remote) {
+  remote = join(dataDir, "dev-remote.git");
+  await seedBareRemote({
+    source: fileURLToPath(new URL("../fixtures/journal/", import.meta.url)),
+    bare: remote,
+    branch,
+  });
+  log.warn({ event: "git.dev_remote", remote });
+}
 const deps: Deps = {
   accounts,
   clock,
@@ -47,10 +59,15 @@ const deps: Deps = {
     clock,
     defaultCurrency: accounts.defaultCurrency,
   }),
-  repo: await createFsRepo({
-    source:
-      process.env.JOURNAL_DIR ?? fileURLToPath(new URL("../fixtures/journal/", import.meta.url)),
+  repo: await createGitRepo({
+    remote,
+    branch,
+    dir: join(dataDir, "journal"),
     main: process.env.JOURNAL_MAIN ?? "main.journal",
+    author: {
+      name: process.env.JOURNAL_AUTHOR_NAME ?? "hledger dashboard",
+      email: process.env.JOURNAL_AUTHOR_EMAIL ?? "dashboard@localhost",
+    },
   }),
   prices: createStubPrices({
     "USD/UAH": "41.50",

@@ -30,7 +30,7 @@ export async function readJournalFile(deps: Pick<Deps, "ledger" | "repo">, path:
   return { path, content: await deps.repo.readFile(path), revision: await deps.repo.head() };
 }
 
-/** UC5: check on a copy, write, re-ingest, notify. Stage B adds commit and push. */
+/** UC5: check on a copy, commit and push (ADR 0007), re-ingest, notify. */
 export async function saveJournalFile(
   deps: JournalDeps,
   edit: { path: string; content: string; baseRevision: string },
