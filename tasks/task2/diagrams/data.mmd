@@ -1,7 +1,7 @@
 erDiagram
   %% Source of truth: journal files in git (stage A: fixture directory).
   %% Cache (stage A in memory, stage B cache.duckdb): REVISION .. RATE; rebuilt per revision.
-  %% State (stage A in memory, stage B state.duckdb): SETTING, WIDGET, PENDING_PRICE, SYNC_RUN.
+  %% State (stage A in memory, stage B state.duckdb): SETTING, WIDGET, PENDING_PRICE, PRICE_SOURCE, SYNC_RUN.
   %% Column-level schema and formulas: tasks/task2/domain.md.
 
   REVISION ||--o{ TXN : contains
@@ -12,6 +12,7 @@ erDiagram
   COMMODITY ||--o{ PRICE : "base / quote"
   COMMODITY ||--o{ RATE : "valued / in currency"
   COMMODITY ||--o{ PENDING_PRICE : "base / quote"
+  COMMODITY ||--o| PRICE_SOURCE : "fetched by (ADR 0017)"
   SETTING }o--|| COMMODITY : "main_currency (kind=currency)"
   SYNC_RUN }o--o| REVISION : "ingested"
 
@@ -64,6 +65,13 @@ erDiagram
     date date
     decimal rate
     timestamp fetched_at
+  }
+  PRICE_SOURCE {
+    text commodity PK
+    text source "pricehist source or manual"
+    text quote
+    text ticker
+    int version "optimistic lock"
   }
   SYNC_RUN {
     uuid process_id PK

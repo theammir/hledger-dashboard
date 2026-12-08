@@ -17,8 +17,9 @@ same remote.
   currencies (eligible as the display currency) or assets (stocks and other
   valuables). All amounts can be shown in one main currency, switchable at any
   time, using hledger's `-X` valuation, which also derives inverse and cross rates.
-- **Exchange rates fetched daily** with `pricehist`. They are committed to your
-  repository together with your next edit, never on their own.
+- **Exchange rates fetched daily** with `pricehist`, from sources set per
+  commodity in the Prices tab. They are committed to your repository together
+  with your next edit, or after a push of yours reaches the server.
 - **Dashboard of widgets** on a resizable tile grid: drill-down pie and sunburst
   charts by account hierarchy, histograms, multi-line time series. Every widget
   follows the selected date range.
@@ -61,6 +62,7 @@ and the default currency are in `server/config/accounts.json`.
 | `SYNC_WEBHOOK_SECRET`  | none (webhook off)    | Secret of the push webhook at `POST /api/sync/webhook`   |
 | `SYNC_POLL_SECONDS`    | `300`                 | How often to fetch the remote; `0` turns polling off     |
 | `HLEDGER_BIN`          | `hledger`             | hledger binary                                           |
+| `PRICEHIST_BIN`        | `pricehist`           | pricehist binary                                         |
 | `LOG_LEVEL`            | `info`                | pino log level                                           |
 | `PORT`                 | `8787`                | API port                                                 |
 
