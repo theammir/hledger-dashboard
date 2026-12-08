@@ -39,3 +39,21 @@ collapsed state is kept, and an interim fix.
 ## 🧑 Human (author), 21:16 UTC
 
 > Maybe we make all charts (except for the main currency) visible by default, and hiding them individually is saved with the layout.
+
+The agent drafted [ADR 0018](/adr/0018-repeated-widgets.md): `repeat: {param, sql}`,
+hidden values in `grid.hidden`, sections left out.
+
+## 🧑 Human (author), 21:24 UTC, on the draft's last consequence
+
+> > - Negative: every copy runs its own query; with a handful of commodities this is a
+>   few small queries on the cache.
+> can we optimize that to run one big query, would it make any sense, or will it overcomplicate the widget system, because now for exchange rates there's a query archestrator on top of widget's declaration?
+
+The agent proposed `repeat: {column}` instead: the widget's one query returns all
+values in long format, and the client splits the rows into one tile per value,
+like `seriesFor` splits them into series. Tile-local controls (window, bucket,
+drill-down) are then shared by the copies.
+
+## 🧑 Human (author), 21:26 UTC
+
+> Ok.
