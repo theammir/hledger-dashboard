@@ -1,8 +1,70 @@
+// Composition root (ADR 0010): the only place that knows which adapters run.
+// Stage A: the test journal, in-memory DuckDB and state, stub prices, no remote.
+import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
+import { loadAccountsConfig } from "./adapters/config/accounts.ts";
+import { createDuckDbCache } from "./adapters/duckdb/cache.ts";
+import { createFsRepo } from "./adapters/fs/repo.ts";
+import { createHledgerLedger } from "./adapters/hledger/ledger.ts";
+import { createMemoryEvents } from "./adapters/memory/events.ts";
+import { createMemoryState } from "./adapters/memory/state.ts";
+import { createStubPrices } from "./adapters/stub/prices.ts";
+import { systemClock } from "./adapters/system-clock.ts";
+import { ingest } from "./app/ingest.ts";
+import { refreshPrices } from "./app/prices.ts";
+import { syncOnce } from "./app/sync.ts";
+import { seedPresets } from "./app/widgets.ts";
 import { createApp } from "./app.ts";
+import { startPriceTimer } from "./jobs/price-timer.ts";
+import { createSyncRunner } from "./jobs/sync-runner.ts";
+import { runProcess } from "./platform/context.ts";
+import { log } from "./platform/log.ts";
+import type { Deps } from "./ports/deps.ts";
+
+process.on("unhandledRejection", (error) => {
+  log.fatal({ event: "process.unhandled_rejection", err: error });
+  process.exit(1);
+});
+process.on("uncaughtException", (error) => {
+  log.fatal({ event: "process.uncaught_exception", err: error });
+  process.exit(1);
+});
+
+const accounts = loadAccountsConfig();
+const clock = systemClock;
+const deps: Deps = {
+  accounts,
+  clock,
+  ledger: createHledgerLedger(),
+  cache: await createDuckDbCache(),
+  state: createMemoryState({ clock, defaultCurrency: accounts.defaultCurrency }),
+  repo: await createFsRepo({
+    source:
+      process.env.JOURNAL_DIR ?? fileURLToPath(new URL("../fixtures/journal/", import.meta.url)),
+    main: process.env.JOURNAL_MAIN ?? "main.journal",
+  }),
+  prices: createStubPrices({
+    "USD/UAH": "41.50",
+    "EUR/UAH": "45.10",
+    "EUR/USD": "1.09",
+    "UAH/USD": "0.024",
+  }),
+  events: createMemoryEvents(),
+  sync: { trigger: () => ({ running: false }) },
+};
+deps.sync = createSyncRunner({
+  clock,
+  run: () => syncOnce(deps),
+  record: (run) => deps.state.recordSyncRun(run),
+});
+
+await runProcess("startup", async () => {
+  await ingest(deps);
+  await seedPresets(deps);
+});
+startPriceTimer({ refresh: () => refreshPrices(deps), intervalMs: 24 * 60 * 60 * 1000 });
 
 const port = Number(process.env.PORT ?? 8787);
-
-serve({ fetch: createApp().fetch, port }, (info) => {
-  console.log(`server listening on http://localhost:${info.port}`);
+serve({ fetch: createApp(deps).fetch, port }, (info) => {
+  log.info({ event: "server.listening", port: info.port });
 });

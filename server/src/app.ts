@@ -1,12 +1,25 @@
-import { createHledgerLedger } from "./adapters/hledger/ledger.ts";
 import { createBaseApp } from "./http/base.ts";
+import { dashboardRoutes } from "./http/routes/dashboard.ts";
+import { eventRoutes } from "./http/routes/events.ts";
+import { journalRoutes } from "./http/routes/journal.ts";
+import { priceRoutes } from "./http/routes/prices.ts";
+import { settingsRoutes } from "./http/routes/settings.ts";
+import { syncRoutes } from "./http/routes/sync.ts";
+import { widgetRoutes } from "./http/routes/widgets.ts";
+import type { Deps } from "./ports/deps.ts";
 
-const ledger = createHledgerLedger();
-
-export function createApp() {
-  return createBaseApp().get("/health", async (c) =>
-    c.json({ ok: true as const, hledger: await ledger.version() }),
-  );
+export function createApp(deps: Deps) {
+  return createBaseApp()
+    .get("/health", async (c) =>
+      c.json({ ok: true as const, hledger: await deps.ledger.version() }),
+    )
+    .route("/dashboard", dashboardRoutes(deps))
+    .route("/widgets", widgetRoutes(deps))
+    .route("/settings", settingsRoutes(deps))
+    .route("/journal", journalRoutes(deps))
+    .route("/sync", syncRoutes(deps))
+    .route("/prices", priceRoutes(deps))
+    .route("/events", eventRoutes(deps));
 }
 
 /** Route types, imported by the web client for a typed `hc` client. */
