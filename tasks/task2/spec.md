@@ -76,7 +76,8 @@ widgets.
 - big numbers with a sparkline: net worth, invested, savings rate;
 - a cash-flow histogram: spending, investments and unspent per period, plus an
   expense-rate line;
-- a spending pie with drill-down and back;
+- a spending pie with drill-down and back, with the same accounts as bars beside it,
+  largest first;
 - an exchange-rate explorer with its own zoom.
 
 ## Data

@@ -393,14 +393,32 @@ export const PRESETS: ReadonlyArray<{
       },
       interactions: { drilldown: { param: "prefix", from: "account", when: "has_children" } },
       view: {
+        // The pie on the left; on the right the same rows as bars, largest first,
+        // in the same colours (`colorBy: "data"` follows the pie's palette order).
         echarts: {
           tooltip: { trigger: "item", valueFormatter: "$fmt:money" },
+          grid: { left: "52%", right: 120, top: 16, bottom: 16, containLabel: true },
+          xAxis: { type: "value", show: false },
+          yAxis: {
+            type: "category",
+            inverse: true,
+            axisTick: { show: false },
+            axisLine: { show: false },
+          },
           series: [
             {
               type: "pie",
-              radius: ["35%", "70%"],
+              center: ["26%", "50%"],
+              radius: ["30%", "60%"],
               encode: { itemName: "account", value: "amount" },
               label: { formatter: "{@leaf}\n{d}%" },
+            },
+            {
+              type: "bar",
+              colorBy: "data",
+              barMaxWidth: 28,
+              encode: { y: "leaf", x: "amount" },
+              label: { show: true, position: "right", formatter: "$fmt:money" },
             },
           ],
         },
