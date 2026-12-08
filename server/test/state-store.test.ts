@@ -1,7 +1,7 @@
 // The same contract for both state stores: in memory (stage A, unit tests) and
 // state.duckdb (stage B). DuckDB-only behaviour (restarts, migrations) follows.
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
@@ -180,6 +180,33 @@ describe("state.duckdb across restarts", () => {
     await rm(join(migrations, "0003-broken.sql"));
     await connection.run("INSERT INTO schema_migration VALUES (9, '0009-x.sql', now())");
     await assert.rejects(migrate(connection, url), /migration 9, newer than this server/);
+    connection.closeSync();
+    instance.closeSync();
+  });
+
+  test("0003 drops the pending prices the stage A stand-in left, keeps fetched ones", async () => {
+    const real = new URL("../migrations/state/", import.meta.url);
+    const migrations = await mkdtemp(join(dir, "migrations-"));
+    for (const name of ["0001-initial.sql", "0002-price-sources.sql"]) {
+      await copyFile(new URL(name, real), join(migrations, name));
+    }
+    const url = pathToFileURL(`${migrations}/`);
+    const instance = await DuckDBInstance.create(":memory:");
+    const connection = await instance.connect();
+    await migrate(connection, url);
+    await connection.run(
+      `INSERT INTO pending_price VALUES
+         ('2026-12-01', 'USD', 'UAH', '41.50', NULL, now()),
+         ('2026-12-02', 'USD', 'UAH', '43.70', 'yahoo', now())`,
+    );
+
+    await copyFile(
+      new URL("0003-drop-stub-prices.sql", real),
+      join(migrations, "0003-drop-stub-prices.sql"),
+    );
+    assert.deepEqual(await migrate(connection, url), [3]);
+    const rows = await connection.runAndReadAll("SELECT rate FROM pending_price");
+    assert.deepEqual(rows.getRowObjectsJS(), [{ rate: "43.70" }]);
     connection.closeSync();
     instance.closeSync();
   });
