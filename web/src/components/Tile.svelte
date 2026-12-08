@@ -185,7 +185,7 @@
   <div class="cell" style={style(rects[0])}>
     <div class="tile">
       <header>
-        <h3>{fillTemplates(definition.title, { rows: [], params: bound, currency })}</h3>
+        <h3>{loaded ? fillTemplates(definition.title, { rows: [], params: bound, currency }) : ""}</h3>
         <button class="edit" onclick={() => onedit(widget)} title="Edit">✎</button>
       </header>
       {#if error}
