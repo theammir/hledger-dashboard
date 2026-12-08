@@ -1,0 +1,13 @@
+{
+  "defaultCurrency": "UAH",
+  "roles": {
+    "asset": ["^Assets(:|$)"],
+    "liability": ["^Liabilities(:|$)"],
+    "income": ["^Income(:|$)"],
+    "expense": ["^Expenses(:|$)"],
+    "cash": ["^Assets:Cash(:|$)", "^Assets:Bank(:|$)"],
+    "savings": ["^Assets:[^:]+:Savings(:|$)"],
+    "invested": ["^Assets:Invest(:|$)"],
+    "tax": ["^Expenses:Taxes(:|$)"]
+  }
+}
