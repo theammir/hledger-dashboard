@@ -1,10 +1,23 @@
 <script lang="ts">
-  import type { Widget } from "@hledger-dashboard/server/widget";
+  import type { Grid, Section, Widget } from "@hledger-dashboard/server/widget";
   import { untrack } from "svelte";
   import { ApiError, startAction, unwrap } from "../lib/api.ts";
 
-  let { widget, onclose }: { widget: Widget | null; onclose: (changed: boolean) => void } =
-    $props();
+  let {
+    widget,
+    sections,
+    section,
+    bottom,
+    onclose,
+  }: {
+    widget: Widget | null;
+    sections: Section[];
+    /** The section a new widget goes into; "+ Widget" of that section (ADR 0019). */
+    section: string;
+    /** The first free row under a section's tiles, where a new or moved widget goes. */
+    bottom: (sectionId: string) => number;
+    onclose: (changed: boolean) => void;
+  } = $props();
 
   const blank = {
     title: "New widget",
@@ -24,7 +37,17 @@
   };
   // The editor works on a copy; the parent remounts it for another widget.
   let definition = $state(untrack(() => JSON.stringify(widget?.definition ?? blank, null, 2)));
-  let grid = $state(untrack(() => ({ ...(widget?.grid ?? { x: 0, y: 40, w: 4, h: 3 }) })));
+  let grid = $state(
+    untrack((): Grid => ({ ...(widget?.grid ?? { x: 0, y: bottom(section), w: 4, h: 3 }) })),
+  );
+  let sectionId = $state(untrack(() => widget?.sectionId ?? section));
+
+  // Grids are relative to the section, so a widget moved to another section
+  // keeps its row only if it returns to its own; otherwise it goes under the
+  // last tile there instead of leaving a gap above it.
+  function pickSection() {
+    grid.y = sectionId === widget?.sectionId ? widget.grid.y : bottom(sectionId);
+  }
   let problems = $state<string[]>([]);
   // Saved, but with warnings (e.g. a followed variable no widget sets) to read before closing.
   let warnings = $state<string[] | null>(null);
@@ -33,7 +56,7 @@
     problems = [];
     const { api } = startAction();
     try {
-      const body = { definition: JSON.parse(definition), grid };
+      const body = { sectionId, definition: JSON.parse(definition), grid };
       const saved = widget
         ? await unwrap(
             api.api.widgets[":id"].$put({
@@ -78,6 +101,14 @@
     <h2>{widget ? "Edit widget" : "New widget"}</h2>
     <textarea bind:value={definition} spellcheck="false"></textarea>
     <div class="grid">
+      <label
+        >Section
+        <select bind:value={sectionId} onchange={pickSection}>
+          {#each sections as s (s.id)}
+            <option value={s.id}>{s.title}</option>
+          {/each}
+        </select>
+      </label>
       {#each ["x", "y", "w", "h"] as const as key}
         <label>{key} <input type="number" bind:value={grid[key]}></label>
       {/each}

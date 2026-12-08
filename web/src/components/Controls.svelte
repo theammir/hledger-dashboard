@@ -13,7 +13,6 @@
     currencies,
     onrange,
     oncurrency,
-    onadd,
   }: {
     choice: RangeChoice;
     /** The dates `choice` resolves to, shown in the date inputs. */
@@ -22,7 +21,6 @@
     currencies: string[];
     onrange: (choice: RangeChoice) => void;
     oncurrency: (c: string) => void;
-    onadd: () => void;
   } = $props();
 
   const quick = Object.entries(QUICK_RANGES) as Array<[QuickRange, string]>;
@@ -60,10 +58,9 @@
       {/each}
     </select>
   </label>
-  <button onclick={onadd}>+ Widget</button>
 </div>
 
 <style>
   .controls { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
-  input, select, button { background: #2a2a2a; color: #ddd; border: 1px solid #444; border-radius: 4px; padding: 2px 6px; }
+  input, select { background: #2a2a2a; color: #ddd; border: 1px solid #444; border-radius: 4px; padding: 2px 6px; }
 </style>
