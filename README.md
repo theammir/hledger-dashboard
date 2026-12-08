@@ -40,6 +40,7 @@ nix develop          # or: direnv allow
 pnpm install         # also installs the git hooks
 pnpm --filter @hledger-dashboard/server dev   # API on :8787
 pnpm --filter @hledger-dashboard/web dev      # UI on :5173, proxies /api
+                                              # (to another API: API_URL=http://localhost:8788)
 pnpm verify          # everything the hooks check: format, lint, types, tests, build
 ```
 
