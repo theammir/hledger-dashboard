@@ -3,8 +3,33 @@ export type FormatName = "money" | "compact" | "percent";
 const isMissing = (v: unknown) =>
   v === null || v === undefined || v === "" || Number.isNaN(Number(v));
 
+/**
+ * The number to format. Axis and tooltip formatters get the number itself, but a
+ * series `label.formatter` gets ECharts' callback params, whose `value` is the
+ * whole dataset row. For those, the number is the first encoded dimension that
+ * holds one: `value` for a pie, `x` for a horizontal bar, `y` for a vertical one.
+ */
+function numberOf(v: unknown): unknown {
+  if (!v || typeof v !== "object" || !("encode" in v) || !("value" in v)) return v;
+  const { value, encode, dimensionNames } = v as {
+    value: unknown;
+    encode: Record<string, number[] | undefined>;
+    dimensionNames?: string[];
+  };
+  if (!value || typeof value !== "object") return value;
+  for (const key of ["value", "x", "y"]) {
+    const dim = encode[key]?.[0];
+    if (dim === undefined) continue;
+    const cell = Array.isArray(value)
+      ? value[dim]
+      : (value as Record<string, unknown>)[dimensionNames?.[dim] ?? ""];
+    if (typeof cell === "number") return cell;
+  }
+  return undefined;
+}
+
 export function formatters(currency: string): Record<FormatName, (value: unknown) => string> {
-  return {
+  const formats: Record<FormatName, (v: unknown) => string> = {
     money: (v) =>
       isMissing(v) ? "—" : `${Math.round(Number(v)).toLocaleString("en-US")} ${currency}`,
     compact: (v) =>
@@ -14,5 +39,10 @@ export function formatters(currency: string): Record<FormatName, (value: unknown
             Number(v),
           ),
     percent: (v) => (isMissing(v) ? "—" : `${(Number(v) * 100).toFixed(1)}%`),
+  };
+  return {
+    money: (v) => formats.money(numberOf(v)),
+    compact: (v) => formats.compact(numberOf(v)),
+    percent: (v) => formats.percent(numberOf(v)),
   };
 }

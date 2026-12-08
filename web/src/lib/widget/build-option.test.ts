@@ -54,6 +54,30 @@ test("$fmt strings become formatter functions", () => {
   assert.throws(() => buildOption({ view: { echarts: { x: "$fmt:nope" } } }, ctx([])), /nope/);
 });
 
+test("$fmt in a series label formats the encoded number of the row", () => {
+  const option = buildOption(
+    { view: { echarts: { series: [{ type: "bar", label: { formatter: "$fmt:money" } }] } } },
+    ctx([]),
+  ) as { series: { label: { formatter: (p: unknown) => string } }[] };
+  const label = option.series[0]?.label.formatter;
+  const row = { leaf: "Food", amount: 12345.4 };
+  const names = ["leaf", "amount"];
+  // A horizontal bar encodes the amount on x, a vertical one on y, a pie as value.
+  assert.equal(
+    label?.({ value: row, encode: { x: [1], y: [0] }, dimensionNames: names }),
+    "12,345 UAH",
+  );
+  assert.equal(
+    label?.({ value: row, encode: { x: [0], y: [1] }, dimensionNames: names }),
+    "12,345 UAH",
+  );
+  assert.equal(
+    label?.({ value: row, encode: { value: [1] }, dimensionNames: names }),
+    "12,345 UAH",
+  );
+  assert.equal(label?.({ value: ["Food", 7], encode: { x: [1], y: [0] } }), "7 UAH");
+});
+
 test("seriesFor makes one filtered series per value", () => {
   const option = buildOption(
     {

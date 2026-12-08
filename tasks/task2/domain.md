@@ -311,13 +311,13 @@ A widget is stored as a definition plus its section and its place on that sectio
 
 **Runtime additions** (the parts plain ECharts JSON cannot express):
 
-| Addition        | Syntax                                                                                                                 | Result                                                                                         |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Named formatter | the string `"$fmt:money"`, `"$fmt:compact"` or `"$fmt:percent"` anywhere                                               | replaced by a function; use where ECharts expects a formatter function                         |
-| Value template  | `{{last.<column>}}`, `{{first.<column>}}`, `{{params.<name>}}`, with an optional `\|money`, `\|compact` or `\|percent` | replaced by the value from the last or first row, or a bound parameter; a missing value is `—` |
-| `seriesFor`     | `{column, template}`                                                                                                   | one series per value, each reading a filtered dataset                                          |
-| `repeat`        | `{column}`; `{{repeat}}` in the title or the option                                                                    | one tile per value, from that value's rows; `{{repeat}}` is the value                          |
-| Shape adapters  | `sankey`/`graph` with `encode: {source, target, value}`; `sunburst`/`treemap` with `encode: {path, value}`             | rows turned into nodes and links, or into a tree split on `:` in `path`                        |
+| Addition        | Syntax                                                                                                                 | Result                                                                                                                                                                  |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Named formatter | the string `"$fmt:money"`, `"$fmt:compact"` or `"$fmt:percent"` anywhere                                               | replaced by a function; use where ECharts expects a formatter function. In a series `label.formatter` it formats the row's encoded number (`value`, else `x`, else `y`) |
+| Value template  | `{{last.<column>}}`, `{{first.<column>}}`, `{{params.<name>}}`, with an optional `\|money`, `\|compact` or `\|percent` | replaced by the value from the last or first row, or a bound parameter; a missing value is `—`                                                                          |
+| `seriesFor`     | `{column, template}`                                                                                                   | one series per value, each reading a filtered dataset                                                                                                                   |
+| `repeat`        | `{column}`; `{{repeat}}` in the title or the option                                                                    | one tile per value, from that value's rows; `{{repeat}}` is the value                                                                                                   |
+| Shape adapters  | `sankey`/`graph` with `encode: {source, target, value}`; `sunburst`/`treemap` with `encode: {path, value}`             | rows turned into nodes and links, or into a tree split on `:` in `path`                                                                                                 |
 
 Formats: `money` is whole units with the currency code (`1,234 UAH`); `compact` is
 `1.2M`; `percent` multiplies by 100 with one decimal (`43.7%`).
