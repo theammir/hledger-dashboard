@@ -12,7 +12,7 @@ import { createDuckDbState } from "../src/adapters/duckdb/state.ts";
 import { createMemoryState } from "../src/adapters/memory/state.ts";
 import { ConflictError, NotFoundError } from "../src/domain/errors.ts";
 import { WidgetDefinitionSchema } from "../src/domain/widget.ts";
-import type { StateStore, SyncRun } from "../src/ports/state.ts";
+import type { AssistRun, StateStore, SyncRun } from "../src/ports/state.ts";
 import { fixedClock } from "./support/clock.ts";
 
 const definition = WidgetDefinitionSchema.parse({
@@ -196,6 +196,35 @@ for (const [name, create] of Object.entries(stores)) {
       const runs = await s.syncRuns(10);
       assert.deepEqual(runs, [run(2, "failed"), run(1)]);
       assert.equal((await s.syncRuns(1)).length, 1);
+    });
+
+    test("assist runs come back newest first, with a missing cost as null", async () => {
+      const s = await create();
+      const first: AssistRun = {
+        processId: "0193a000-0000-7000-8000-000000000001",
+        startedAt: "2026-01-15T10:01:00.000Z",
+        durationMs: 4200,
+        model: "openai/gpt-oss-120b",
+        sectionId: "s1",
+        outcome: "proposed",
+        rounds: 3,
+        failedProposals: 1,
+        promptTokens: 12000,
+        completionTokens: 900,
+        cost: 0.00123,
+        errorCode: null,
+      };
+      const second: AssistRun = {
+        ...first,
+        processId: "0193a000-0000-7000-8000-000000000002",
+        startedAt: "2026-01-15T10:02:00.000Z",
+        outcome: "failed",
+        cost: null,
+        errorCode: "unavailable",
+      };
+      await s.recordAssistRun(first);
+      await s.recordAssistRun(second);
+      assert.deepEqual(await s.assistRuns(10), [second, first]);
     });
   });
 }

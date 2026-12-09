@@ -21,10 +21,19 @@ export type ChatMessage =
   | { role: "assistant"; content: string | null; toolCalls: ToolCall[] }
   | { role: "tool"; toolCallId: string; content: string };
 
+export interface Usage {
+  promptTokens: number;
+  completionTokens: number;
+  /** What the request cost, when the provider reports it (OpenRouter does), in its credits. */
+  cost?: number | undefined;
+}
+
 export interface Completion {
   content: string | null;
+  /** The model's reasoning text, when the provider returns it; logged, never sent back. */
+  reasoning?: string | undefined;
   toolCalls: ToolCall[];
-  usage?: { promptTokens: number; completionTokens: number } | undefined;
+  usage?: Usage | undefined;
 }
 
 export interface Inference {

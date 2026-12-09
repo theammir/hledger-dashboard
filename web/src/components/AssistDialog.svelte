@@ -10,6 +10,7 @@
     section,
     widget,
     draft,
+    range,
     model,
     onresult,
     onclose,
@@ -18,6 +19,8 @@
     /** The widget the prompt was opened on, or null for the whole section. */
     widget: Widget | null;
     draft: Draft;
+    /** The range on screen: the model sees its widgets' rows over it (ADR 0022). */
+    range: { from: string; to: string };
     model: string;
     onresult: (draft: Draft, summary: string) => void;
     onclose: () => void;
@@ -42,6 +45,7 @@
             ...(widget ? { widgetId: widget.id } : {}),
             prompt,
             draft,
+            range: { from: range.from, to: range.to },
           },
         }),
       );

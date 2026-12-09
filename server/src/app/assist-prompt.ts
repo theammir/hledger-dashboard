@@ -25,6 +25,11 @@ How to answer:
   widget under the others.
 - If a change is rejected, the errors come back as the tool result: fix them and call
   propose_changes again with all changes.
+- When the changes pass, the reply shows the rows each new or changed widget returns
+  for the dashboard's range: the count, the first and the last rows. Check them
+  against the request. If they are wrong (empty, all null, a wrong sign, a percentage
+  in the thousands), call propose_changes with only the fixes, as a replace of the
+  widget id shown. If they are right, call finish with the summary for the user.
 - If the request is unclear or impossible, answer in text without calling a tool.
 
 The query:

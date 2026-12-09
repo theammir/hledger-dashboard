@@ -48,11 +48,13 @@ function parseDefinition(input: WidgetDefinitionInput): WidgetDefinition {
 export async function sampleParams(
   deps: Pick<Deps, "state" | "clock" | "cache">,
   definition: WidgetDefinition,
+  /** The dashboard's range, for the rows shown to the assistant (ADR 0022). */
+  range?: { from: string; to: string },
 ) {
   const span = await deps.cache.span();
-  const to = span?.to ?? deps.clock.today();
+  const to = range?.to ?? span?.to ?? deps.clock.today();
   const yearBefore = addMonths(to, -12);
-  const from = span && span.from > yearBefore ? span.from : yearBefore;
+  const from = range?.from ?? (span && span.from > yearBefore ? span.from : yearBefore);
   return {
     from,
     to,

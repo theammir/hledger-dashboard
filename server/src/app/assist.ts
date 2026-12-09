@@ -1,7 +1,11 @@
-// UC8: the assistant (ADR 0020). One prompt runs a short tool loop: the model
-// reads the section with the draft laid over it, may read single widgets, and
-// ends by proposing changes, which are checked like the widget editor's and
-// merged into the draft. Nothing is saved until saveDraft().
+// UC8: the assistant (ADR 0020, amended by 0022). One prompt runs a short tool
+// loop: the model reads the section with the draft laid over it, may read single
+// widgets, and proposes changes, which are checked like the widget editor's and
+// merged into the draft. A proposal that passes is answered with a sample of its
+// rows; the model then calls finish or proposes fixes. Every turn is logged under
+// the prompt's process id, and one assist_run row counts what it used. Nothing is
+// saved until saveDraft().
+import { createHash } from "node:crypto";
 import {
   type Draft,
   type DraftItem,
@@ -12,6 +16,7 @@ import {
 } from "../domain/draft.ts";
 import { ProposalSchema } from "../domain/draft-schema.ts";
 import {
+  AppError,
   ConflictError,
   type FieldError,
   UnavailableError,
@@ -21,7 +26,8 @@ import { type Widget, WidgetDefinitionSchema } from "../domain/widget.ts";
 import { currentProcess, runProcess } from "../platform/context.ts";
 import { log } from "../platform/log.ts";
 import type { Deps } from "../ports/deps.ts";
-import type { ChatMessage, Inference, ToolCall, ToolSpec } from "../ports/inference.ts";
+import type { ChatMessage, Completion, Inference, ToolCall, ToolSpec } from "../ports/inference.ts";
+import type { AssistRun } from "../ports/state.ts";
 import { systemPrompt } from "./assist-prompt.ts";
 import { checkSection } from "./sections.ts";
 import { checked, definitionProblems, sampleParams } from "./widgets.ts";
@@ -36,6 +42,8 @@ export interface AssistRequest {
   widgetId?: string | undefined;
   prompt: string;
   draft: Draft;
+  /** The range the dashboard shows; the model sees its result over it (ADR 0022). */
+  range?: { from: string; to: string } | undefined;
 }
 
 export type AssistResult =
@@ -88,6 +96,18 @@ const TOOLS: ToolSpec[] = [
         },
       },
       required: ["summary", "changes"],
+    },
+  },
+  {
+    name: "finish",
+    description:
+      "End the turn after propose_changes was accepted and its rows look right. The proposal stays as the preview.",
+    parameters: {
+      type: "object",
+      properties: {
+        summary: { type: "string", description: "One or two sentences for the user." },
+      },
+      required: ["summary"],
     },
   },
 ];
@@ -244,10 +264,32 @@ function errorText(errors: readonly FieldError[]): string {
     .join("\n")}`;
 }
 
+/** What a prompt used, for its `assist_run` row; filled in as the rounds go. */
+interface Tally {
+  rounds: number;
+  failed: number;
+  promptTokens: number;
+  completionTokens: number;
+  cost: number | null;
+}
+
+/** A proposal that passed the checks; it stands unless the model revises it. */
+interface Accepted {
+  summary: string;
+  draft: Draft;
+}
+
+const proposed = (accepted: Accepted, summary?: string): AssistResult => ({
+  outcome: "proposed",
+  summary: summary?.trim() || accepted.summary,
+  draft: accepted.draft,
+});
+
 async function loop(
   deps: AssistDeps,
   inference: Inference,
   request: AssistRequest,
+  tally: Tally,
 ): Promise<AssistResult> {
   const sections = await deps.state.listSections();
   const section = sections.find((s) => s.id === request.sectionId);
@@ -263,22 +305,73 @@ async function loop(
       section: sections.find((s) => s.id === widget.sectionId)?.title ?? "",
     }));
   const messages = await firstMessages(deps, request, section?.title ?? "", items, elsewhere);
+  const [system, user] = messages;
+  log.info({
+    event: "assist.request",
+    model: inference.model,
+    sectionId: request.sectionId,
+    widgetId: request.widgetId,
+    prompt: request.prompt,
+    draftChanges: request.draft.length,
+    range: request.range,
+    // The system prompt is rebuilt from the code and the cache, so its hash tells
+    // which one was used without repeating it on every request (ADR 0022).
+    systemPrompt: {
+      sha256: createHash("sha256")
+        .update(system?.content ?? "")
+        .digest("hex")
+        .slice(0, 16),
+      chars: system?.content?.length ?? 0,
+    },
+    message: user?.content,
+  });
   const signal = AbortSignal.timeout(LIMITS.ms);
-  let failed = 0;
+  const ctx: ToolContext = {
+    deps,
+    stored,
+    readable: [...items, ...elsewhere.map((e) => e.widget)],
+    base: request.draft,
+    range: request.range,
+    accepted: null,
+  };
   let lastErrors: FieldError[] = [];
 
   for (let round = 1; round <= LIMITS.rounds; round++) {
+    tally.rounds = round;
     const started = performance.now();
-    const reply = await inference.complete({ messages, tools: TOOLS, signal });
+    // A timeout or a provider error after a good proposal: the proposal stands.
+    // Other failures go on to the global handler (ADR 0012).
+    const reply: Completion | null = await inference
+      .complete({ messages, tools: TOOLS, signal })
+      .catch((error: unknown) => {
+        if (ctx.accepted && error instanceof UnavailableError) {
+          log.warn({ event: "assist.cut_short", round, reason: error.message });
+          return null;
+        }
+        throw error;
+      });
+    if (!reply) return proposed(ctx.accepted as Accepted);
+    tally.promptTokens += reply.usage?.promptTokens ?? 0;
+    tally.completionTokens += reply.usage?.completionTokens ?? 0;
+    if (reply.usage?.cost !== undefined) tally.cost = (tally.cost ?? 0) + reply.usage.cost;
     log.info({
       event: "assist.round",
       round,
-      tools: reply.toolCalls.map((c) => c.name),
+      content: reply.content,
+      reasoning: reply.reasoning,
+      toolCalls: reply.toolCalls.map((c) => ({
+        id: c.id,
+        name: c.name,
+        arguments: c.arguments,
+        ...(c.invalid ? { invalid: c.invalid } : {}),
+      })),
       promptTokens: reply.usage?.promptTokens,
       completionTokens: reply.usage?.completionTokens,
+      cost: reply.usage?.cost,
       ms: Math.round(performance.now() - started),
     });
     if (reply.toolCalls.length === 0) {
+      if (ctx.accepted) return proposed(ctx.accepted);
       return {
         outcome: "answered",
         message: reply.content?.trim() || "The model gave no answer.",
@@ -287,18 +380,16 @@ async function loop(
     }
     messages.push({ role: "assistant", content: reply.content, toolCalls: reply.toolCalls });
     for (const call of reply.toolCalls) {
-      const readable = [...items, ...elsewhere.map((e) => e.widget)];
-      const result = await runTool(deps, stored, readable, request.draft, call);
-      if ("done" in result) {
-        log.info({ event: "assist.proposed", rounds: round, changes: result.changes });
-        return { outcome: "proposed", summary: result.summary, draft: result.draft };
-      }
+      const result = await runTool(ctx, call);
+      if ("finished" in result) return result.finished;
+      log.info({ event: "assist.tool_result", round, tool: call.name, callId: call.id, ...result });
       if (result.rejected) {
-        failed += 1;
+        tally.failed += 1;
         lastErrors = result.rejected;
-        if (failed >= LIMITS.failedProposals) {
+        if (tally.failed >= LIMITS.failedProposals) {
+          if (ctx.accepted) return proposed(ctx.accepted);
           throw new ValidationError(
-            `The model's changes failed the checks ${failed} times`,
+            `The model's changes failed the checks ${tally.failed} times`,
             lastErrors,
           );
         }
@@ -306,24 +397,30 @@ async function loop(
       messages.push({ role: "tool", toolCallId: call.id, content: result.text });
     }
   }
+  if (ctx.accepted) return proposed(ctx.accepted);
   throw new ValidationError(`The model did not finish in ${LIMITS.rounds} rounds`, lastErrors);
 }
 
-type ToolResult =
-  | { text: string; rejected?: FieldError[] }
-  | { done: true; summary: string; draft: Draft; changes: number };
+interface ToolContext {
+  deps: AssistDeps;
+  stored: readonly StoredWidget[];
+  readable: readonly { id: string; definition: unknown; grid: unknown }[];
+  /** The draft the prompt started from. */
+  base: Draft;
+  range: AssistRequest["range"];
+  /** The latest proposal that passed; a further proposal refines it. */
+  accepted: Accepted | null;
+}
 
-async function runTool(
-  deps: AssistDeps,
-  stored: readonly StoredWidget[],
-  readable: readonly { id: string; definition: unknown; grid: unknown }[],
-  draft: Draft,
-  call: ToolCall,
-): Promise<ToolResult> {
+type ToolResult =
+  | { text: string; rejected?: FieldError[] | undefined }
+  | { finished: AssistResult };
+
+async function runTool(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
   if (call.invalid) return { text: `The arguments were ${call.invalid}. Send JSON.` };
   if (call.name === "get_widget") {
     const id = (call.arguments as { id?: unknown } | undefined)?.id;
-    const item = readable.find((i) => i.id === id);
+    const item = ctx.readable.find((i) => i.id === id);
     return {
       text: item
         ? JSON.stringify({ id: item.id, definition: item.definition, grid: item.grid })
@@ -331,16 +428,92 @@ async function runTool(
     };
   }
   if (call.name === "propose_changes") {
-    const result = await tryProposal(deps, stored, draft, call.arguments);
+    const draft = ctx.accepted?.draft ?? ctx.base;
+    const result = await tryProposal(ctx.deps, ctx.stored, draft, call.arguments);
     if ("errors" in result) return { text: errorText(result.errors), rejected: result.errors };
-    return {
-      done: true,
-      summary: result.proposal.summary,
-      draft: result.draft,
-      changes: result.proposal.changes.length,
-    };
+    ctx.accepted = { summary: result.proposal.summary, draft: result.draft };
+    const shown = changedWidgets(draft, result.draft, result.proposal);
+    // Removals alone have no rows to look at: done without another round.
+    if (shown.length === 0) return { finished: proposed(ctx.accepted) };
+    return { text: await samplesText(ctx.deps, shown, ctx.range) };
   }
-  return { text: `There is no tool "${call.name}". Use get_widget or propose_changes.` };
+  if (call.name === "finish") {
+    if (!ctx.accepted) {
+      return { text: "Nothing has been proposed yet: call propose_changes, or answer in text." };
+    }
+    const summary = (call.arguments as { summary?: unknown } | undefined)?.summary;
+    return { finished: proposed(ctx.accepted, typeof summary === "string" ? summary : "") };
+  }
+  return {
+    text: `There is no tool "${call.name}". Use get_widget, propose_changes or finish.`,
+  };
+}
+
+/** The widgets a proposal added or replaced, with the ids the draft now gives them. */
+function changedWidgets(
+  before: Draft,
+  after: Draft,
+  proposal: Proposal,
+): Array<{ id: string; mark: "added" | "changed"; definition: unknown }> {
+  const earlier = new Set(before.flatMap((c) => (c.op === "add" ? [c.id] : [])));
+  const added = after.filter((c) => c.op === "add" && !earlier.has(c.id));
+  return [
+    ...added.map((c) => ({
+      id: c.op === "add" ? c.id : "",
+      mark: "added" as const,
+      definition: c.op === "add" ? c.definition : null,
+    })),
+    ...proposal.changes.flatMap((c) =>
+      c.op === "replace"
+        ? [{ id: c.widgetId, mark: "changed" as const, definition: c.definition }]
+        : [],
+    ),
+  ];
+}
+
+const SAMPLE_EDGE = 5;
+
+/** Long fractions cost tokens and tell the model nothing more. */
+const compact = (row: Record<string, unknown>) =>
+  JSON.stringify(row, (_key, value) =>
+    typeof value === "number" && !Number.isInteger(value) ? Number(value.toPrecision(6)) : value,
+  );
+
+/**
+ * D2 of ADR 0022: the rows each new or changed widget shows for the dashboard's
+ * range, so the model can see an empty result or an absurd number and fix it. Only
+ * the count and the first and last rows, to keep the reply short.
+ */
+async function samplesText(
+  deps: AssistDeps,
+  shown: ReturnType<typeof changedWidgets>,
+  range: AssistRequest["range"],
+): Promise<string> {
+  const parts = await Promise.all(
+    shown.map(async ({ id, mark, definition }) => {
+      // It passed the checks, so it parses.
+      const parsed = WidgetDefinitionSchema.parse(definition);
+      const params = await sampleParams(deps, parsed, range);
+      const head = `${id} "${parsed.title}" (${mark}), ${params.from} to ${params.to}:`;
+      const result = await deps.cache.describe(parsed.query.sql, params);
+      if ("error" in result) return `${head} the query failed: ${result.error}`;
+      const { columns, rows } = result;
+      const picked =
+        rows.length <= SAMPLE_EDGE * 2
+          ? rows.map(compact)
+          : [
+              ...rows.slice(0, SAMPLE_EDGE).map(compact),
+              `… ${rows.length - SAMPLE_EDGE * 2} more rows …`,
+              ...rows.slice(-SAMPLE_EDGE).map(compact),
+            ];
+      return [`${head} ${rows.length} rows; columns ${columns.join(", ")}`, ...picked].join("\n");
+    }),
+  );
+  return [
+    "Accepted: the user now sees this as a preview. The rows each new or changed widget shows:",
+    parts.join("\n\n"),
+    "Check them against the request. An empty result, a column of nulls, a wrong sign or an absurd size (a percentage in the thousands) means a mistake: then call propose_changes with only the fixes, using the widget ids above. Otherwise call finish with a one or two sentence summary for the user.",
+  ].join("\n\n");
 }
 
 /** UC8: one prompt; runs as its own process, caused by the request (ADR 0011). */
@@ -350,9 +523,50 @@ export async function assist(deps: AssistDeps, request: AssistRequest): Promise<
     throw new UnavailableError("The assistant is off: set AI_API_KEY and AI_MODEL");
   }
   const parent = currentProcess()?.processId;
-  return runProcess("assist", () => loop(deps, inference, request), {
-    causedBy: parent ? [parent] : undefined,
-  });
+  return runProcess(
+    "assist",
+    async () => {
+      const startedAt = deps.clock.now().toISOString();
+      const started = performance.now();
+      const tally: Tally = {
+        rounds: 0,
+        failed: 0,
+        promptTokens: 0,
+        completionTokens: 0,
+        cost: null,
+      };
+      // The run is recorded however the prompt ends; the error itself still goes
+      // on to the global handler (ADR 0012).
+      const settled = await loop(deps, inference, request, tally).then(
+        (result) => ({ result, error: null }),
+        (error: unknown) => ({ result: null, error }),
+      );
+      const { result, error } = settled;
+      const run: AssistRun = {
+        processId: currentProcess()?.processId ?? "",
+        startedAt,
+        durationMs: Math.round(performance.now() - started),
+        model: inference.model,
+        sectionId: request.sectionId,
+        outcome: result ? result.outcome : error instanceof ValidationError ? "rejected" : "failed",
+        rounds: tally.rounds,
+        failedProposals: tally.failed,
+        promptTokens: tally.promptTokens,
+        completionTokens: tally.completionTokens,
+        cost: tally.cost,
+        errorCode: result ? null : error instanceof AppError ? error.code : "internal",
+      };
+      const { processId: _, ...counts } = run;
+      log.info({ event: "assist.outcome", ...counts });
+      // Counting must not turn a good answer into an error.
+      await deps.state.recordAssistRun(run).catch((failure: unknown) => {
+        log.warn({ event: "assist.record_failed", err: failure });
+      });
+      if (!result) throw error;
+      return result;
+    },
+    { causedBy: parent ? [parent] : undefined },
+  );
 }
 
 /**

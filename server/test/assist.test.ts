@@ -135,6 +135,7 @@ test("UC8: the model reads a widget, fixes a rejected query, and the draft comes
           changes: [{ op: "add", definition: bigNumber }],
         }),
       ),
+    () => tools(call("finish", { summary: "" })),
   ]);
   const before = (await deps.state.listWidgets()).length;
   const logs = captureLogs();
@@ -164,7 +165,7 @@ test("UC8: the model reads a widget, fixes a rejected query, and the draft comes
   assert.match(String(rejection?.role === "tool" && rejection.content), /Rejected/);
 
   const rounds = logs.lines.filter((l) => l.event === "assist.round");
-  assert.equal(rounds.length, 3);
+  assert.equal(rounds.length, 4);
   assert.ok(rounds.every((l) => l.kind === "assist"));
 });
 
@@ -180,6 +181,7 @@ test("UC8: a follow-up prompt sees the draft as the section, and can replace a d
           ],
         }),
       ),
+    () => tools(call("finish", { summary: "Renamed it" })),
   ]);
   const result = await assist(
     { ...deps, inference },
@@ -209,7 +211,10 @@ test("UC8: a text reply ends the loop; repeated rejections and missing config fa
     ),
     ValidationError,
   );
-
+  const [failedRun] = await deps.state.assistRuns(1);
+  assert.equal(failedRun?.outcome, "rejected");
+  assert.equal(failedRun?.errorCode, "validation");
+  assert.equal(failedRun?.failedProposals, LIMITS.failedProposals);
   await assert.rejects(
     assist(deps, { sectionId: cashflow.id, prompt: "x", draft: [] }),
     UnavailableError,
@@ -323,10 +328,11 @@ test("the adapter speaks Chat Completions with tools, and maps failures to Unava
               },
               { id: "b", type: "function", function: { name: "get_widget", arguments: "{oops" } },
             ],
+            reasoning: "Read the widget first.",
           },
         },
       ],
-      usage: { prompt_tokens: 10, completion_tokens: 2 },
+      usage: { prompt_tokens: 10, completion_tokens: 2, cost: 0.00042 },
     }),
   });
   const result = await ok.complete({
@@ -350,7 +356,8 @@ test("the adapter speaks Chat Completions with tools, and maps failures to Unava
   });
   assert.deepEqual(result.toolCalls[0]?.arguments, { id: "w" });
   assert.match(String(result.toolCalls[1]?.invalid), /not JSON/);
-  assert.deepEqual(result.usage, { promptTokens: 10, completionTokens: 2 });
+  assert.deepEqual(result.usage, { promptTokens: 10, completionTokens: 2, cost: 0.00042 });
+  assert.equal(result.reasoning, "Read the widget first.");
 
   const failing = createOpenAiCompatibleInference({
     baseUrl: "https://example.test/v1",
@@ -384,6 +391,7 @@ test("UC8: widgets of other sections are listed and readable, but cannot be chan
           changes: [{ op: "add", definition: bigNumber }],
         }),
       ),
+    () => tools(call("finish", { summary: "Added a count" })),
   ]);
   const result = await assist(
     { ...deps, inference },
@@ -395,4 +403,154 @@ test("UC8: widgets of other sections are listed and readable, but cannot be chan
   assert.match(String(read?.role === "tool" && read.content), /"definition"/);
   const rejected = seen[2]?.at(-1);
   assert.match(String(rejected?.role === "tool" && rejected.content), /in this section/);
+});
+
+test("ADR 0022: the model sees its rows, fixes the widget, and finish ends the turn; the prompt is logged and counted", async () => {
+  const months = {
+    title: "Months",
+    query: { sql: "SELECT n, n * 1.234567891 AS value FROM range(25) t(n)" },
+    view: { echarts: { graphic: [{ type: "text", style: { text: "{{last.value}}" } }] } },
+  };
+  const used = { promptTokens: 1000, completionTokens: 50, cost: 0.0005 };
+  const { inference, seen } = scripted([
+    () => ({
+      ...tools(
+        call("propose_changes", {
+          summary: "Added months",
+          changes: [{ op: "add", definition: months }],
+        }),
+      ),
+      reasoning: "The user wants a count of months.",
+      usage: used,
+    }),
+    () => ({
+      ...tools(
+        call("propose_changes", {
+          summary: "Renamed",
+          changes: [{ op: "replace", widgetId: "draft-1", definition: { ...months, title: "M" } }],
+        }),
+      ),
+      usage: used,
+    }),
+    () => ({ ...tools(call("finish", { summary: "Added a chart of months." })), usage: used }),
+  ]);
+  const logs = captureLogs();
+  const result = await assist(
+    { ...deps, inference },
+    {
+      sectionId: cashflow.id,
+      prompt: "months please",
+      draft: [],
+      range: { from: "2025-01-01", to: "2025-12-31" },
+    },
+  );
+  logs.restore();
+
+  assert.equal(result.outcome, "proposed");
+  assert.equal(result.outcome === "proposed" && result.summary, "Added a chart of months.");
+  assert.equal(result.draft.length, 1, "the fix refines the first proposal");
+  const added = result.draft[0];
+  assert.equal(added?.op === "add" && added.definition.title, "M");
+
+  const sample = seen[1]?.at(-1);
+  const text = String(sample?.role === "tool" && sample.content);
+  assert.match(text, /^Accepted/);
+  assert.match(
+    text,
+    /draft-1 "Months" \(added\), 2025-01-01 to 2025-12-31: 25 rows; columns n, value/,
+  );
+  assert.match(text, /\{"n":0,"value":0\}/, "the first rows");
+  assert.match(text, /… 15 more rows …/);
+  assert.match(text, /\{"n":24,"value":29\.6296\}/, "the last rows, rounded");
+  assert.match(
+    String((seen[2]?.at(-1) as { content?: string })?.content),
+    /draft-1 "M" \(changed\)/,
+  );
+
+  const processId = logs.lines.find((l) => l.event === "assist.request")?.processId;
+  assert.ok(processId);
+  const mine = logs.lines.filter((l) => l.processId === processId);
+  assert.deepEqual(
+    mine.map((l) => l.event),
+    [
+      "assist.request",
+      "assist.round",
+      "assist.tool_result",
+      "assist.round",
+      "assist.tool_result",
+      "assist.round",
+      "assist.outcome",
+    ],
+  );
+  const request = mine[0] as { prompt: string; systemPrompt: { sha256: string; chars: number } };
+  assert.equal(request.prompt, "months please");
+  assert.match(request.systemPrompt.sha256, /^[0-9a-f]{16}$/);
+  assert.ok(request.systemPrompt.chars > 1000);
+  const firstRound = mine[1] as { reasoning: string; toolCalls: Array<{ arguments: unknown }> };
+  assert.equal(firstRound.reasoning, "The user wants a count of months.");
+  assert.deepEqual(
+    (firstRound.toolCalls[0]?.arguments as { changes?: unknown[] } | undefined)?.changes?.length,
+    1,
+    "tool calls are logged with their arguments",
+  );
+  assert.match(String((mine[2] as { text: string }).text), /25 rows/);
+
+  const [run] = await deps.state.assistRuns(1);
+  assert.equal(run?.processId, processId);
+  assert.equal(run?.outcome, "proposed");
+  assert.equal(run?.model, "test/model");
+  assert.equal(run?.sectionId, cashflow.id);
+  assert.equal(run?.rounds, 3);
+  assert.equal(run?.failedProposals, 0);
+  assert.equal(run?.promptTokens, 3000);
+  assert.equal(run?.completionTokens, 150);
+  assert.ok(Math.abs((run?.cost ?? 0) - 0.0015) < 1e-9);
+});
+
+test("ADR 0022: a proposal stands when the model stops early; removals end at once; finish needs a proposal", async () => {
+  const early = scripted([
+    () => tools(call("finish", { summary: "done" })),
+    () =>
+      tools(
+        call("propose_changes", {
+          summary: "Added a count",
+          changes: [{ op: "add", definition: bigNumber }],
+        }),
+      ),
+    () => {
+      throw new UnavailableError("The model provider is unreachable: timed out");
+    },
+  ]);
+  const cut = await assist(
+    { ...deps, inference: early.inference },
+    { sectionId: cashflow.id, prompt: "count", draft: [] },
+  );
+  assert.match(
+    String((early.seen[1]?.at(-1) as { content?: string } | undefined)?.content),
+    /Nothing has been proposed/,
+  );
+  assert.equal(cut.outcome, "proposed");
+  assert.equal(cut.outcome === "proposed" && cut.summary, "Added a count");
+  assert.equal(cut.draft.length, 1);
+
+  const target = cashflow.widgets[0];
+  assert.ok(target);
+  const removal = scripted([
+    () =>
+      tools(
+        call("propose_changes", {
+          summary: "Removed it",
+          changes: [{ op: "remove", widgetId: target.id }],
+        }),
+      ),
+  ]);
+  const removed = await assist(
+    { ...deps, inference: removal.inference },
+    { sectionId: cashflow.id, prompt: "remove it", draft: [] },
+  );
+  assert.equal(removal.seen.length, 1, "no rows to check, so no second round");
+  assert.deepEqual(
+    removed.draft.map((c) => c.op),
+    ["remove"],
+  );
 });

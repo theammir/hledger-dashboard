@@ -31,7 +31,7 @@ flowchart TB
       A_B["stage B: hledger, cache.duckdb,<br/>state.duckdb, git, pricehist,<br/>OpenAI-compatible chat API"]
     end
     subgraph Platform["platform/"]
-      Log["log (pino)<br/>mixin: processId from<br/>AsyncLocalStorage"]
+      Log["log (pino)<br/>mixin: processId from<br/>AsyncLocalStorage<br/>stdout + DATA_DIR/logs/day.jsonl"]
     end
     Main["main.ts<br/>composition root"]
   end

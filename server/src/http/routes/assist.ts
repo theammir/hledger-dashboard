@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { assist } from "../../app/assist.ts";
 import { DraftSchema } from "../../domain/draft-schema.ts";
+import { isIsoDate } from "../../domain/period.ts";
 import type { Deps } from "../../ports/deps.ts";
 import type { HttpEnv } from "../env.ts";
 import { onInvalid } from "../validate.ts";
@@ -12,6 +13,12 @@ const Body = z.object({
   widgetId: z.string().min(1).optional(),
   prompt: z.string().trim().min(1).max(4000),
   draft: DraftSchema,
+  range: z
+    .object({
+      from: z.string().refine(isIsoDate, "use YYYY-MM-DD"),
+      to: z.string().refine(isIsoDate, "use YYYY-MM-DD"),
+    })
+    .optional(),
 });
 
 /** UC8 (ADR 0020): one prompt in, a merged draft or the model's answer out. Nothing is saved. */

@@ -43,6 +43,23 @@ export interface SyncRun {
   revision: string | null;
   errorCode: string | null;
 }
+/** How one assistant prompt ended (ADR 0022). */
+export type AssistOutcome = "proposed" | "answered" | "rejected" | "failed";
+export interface AssistRun {
+  processId: string;
+  startedAt: string;
+  durationMs: number;
+  model: string;
+  sectionId: string;
+  outcome: AssistOutcome;
+  rounds: number;
+  failedProposals: number;
+  promptTokens: number;
+  completionTokens: number;
+  /** The provider's figure, summed over the rounds; null when it reported none. */
+  cost: number | null;
+  errorCode: string | null;
+}
 export interface StateStore {
   getSettings(): Promise<Settings>;
   saveSettings(patch: SettingsPatch, expectedVersion: number): Promise<Settings>;
@@ -80,4 +97,7 @@ export interface StateStore {
   deletePriceSource(commodity: string, expectedVersion: number): Promise<void>;
   recordSyncRun(run: SyncRun): Promise<void>;
   syncRuns(limit: number): Promise<SyncRun[]>;
+  recordAssistRun(run: AssistRun): Promise<void>;
+  /** Newest first. */
+  assistRuns(limit: number): Promise<AssistRun[]>;
 }

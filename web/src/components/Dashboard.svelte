@@ -375,6 +375,7 @@
     section={target.section}
     widget={target.widget}
     draft={drafts[target.section.id]?.draft ?? []}
+    {range}
     model={assistant.model}
     onresult={(draft, summary) => {
       const earlier = drafts[target.section.id]?.summaries ?? [];

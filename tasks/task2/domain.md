@@ -210,14 +210,15 @@ the posting date) and the account's `type` and `roles`.
 **State is the app's own data.** It lives in memory in stage A and in
 `state.duckdb` in stage B:
 
-| Table           | Columns                                                                                                                                                                                     |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `setting`       | `key` PK, `value` JSON, `version`, `updated_at`                                                                                                                                             |
-| `section`       | `id` PK (UUIDv7), `title`, `position` (order on the page), `collapsed` (opens collapsed), `version`, `updated_at`                                                                           |
-| `widget`        | `id` PK (UUIDv7), `section_id`, `definition` JSON (ADR 0013), `grid` JSON (inside its section), `origin` (`preset`, `user`, `llm`), `version`, `updated_at`                                 |
-| `pending_price` | `date`, `base`, `quote`, `rate`, `source`, `fetched_at`; PK (`date`, `base`, `quote`)                                                                                                       |
-| `price_source`  | `commodity` PK, `source` (a pricehist source, or `manual`), `quote`, `ticker`, `version`, `updated_at`                                                                                      |
-| `sync_run`      | `process_id` PK (UUIDv7), `trigger` (`webhook`, `poll`, `manual`, `save`), `caused_by` (list), `started_at`, `finished_at`, `outcome` (`ok`, `skipped`, `failed`), `revision`, `error_code` |
+| Table           | Columns                                                                                                                                                                                                                                                                |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `setting`       | `key` PK, `value` JSON, `version`, `updated_at`                                                                                                                                                                                                                        |
+| `section`       | `id` PK (UUIDv7), `title`, `position` (order on the page), `collapsed` (opens collapsed), `version`, `updated_at`                                                                                                                                                      |
+| `widget`        | `id` PK (UUIDv7), `section_id`, `definition` JSON (ADR 0013), `grid` JSON (inside its section), `origin` (`preset`, `user`, `llm`), `version`, `updated_at`                                                                                                            |
+| `pending_price` | `date`, `base`, `quote`, `rate`, `source`, `fetched_at`; PK (`date`, `base`, `quote`)                                                                                                                                                                                  |
+| `price_source`  | `commodity` PK, `source` (a pricehist source, or `manual`), `quote`, `ticker`, `version`, `updated_at`                                                                                                                                                                 |
+| `sync_run`      | `process_id` PK (UUIDv7), `trigger` (`webhook`, `poll`, `manual`, `save`), `caused_by` (list), `started_at`, `finished_at`, `outcome` (`ok`, `skipped`, `failed`), `revision`, `error_code`                                                                            |
+| `assist_run`    | `process_id` PK (UUIDv7), `started_at`, `duration_ms`, `model`, `section_id`, `outcome` (`proposed`, `answered`, `rejected`, `failed`), `rounds`, `failed_proposals`, `prompt_tokens`, `completion_tokens`, `cost` (null when the provider reports none), `error_code` |
 
 - The schema is created by numbered files in `server/migrations/state/`, applied in
   order at startup and recorded in `schema_migration` (ADR 0015). A file is never
@@ -227,7 +228,8 @@ the posting date) and the account's `type` and `roles`.
   written to (default `prices.journal`).
 - `pending_price.rate` is text: the value is written to the prices journal exactly
   as the source returned it.
-- Only the newest 500 `sync_run` rows are kept.
+- Only the newest 500 `sync_run` rows are kept. `assist_run` rows are all kept: one
+  per prompt, small, and what the assistant costs is a sum over months.
 - `state.duckdb` lives in `DATA_DIR` (default `server/.data/`).
 
 ## Dashboard sections
@@ -253,7 +255,8 @@ section's first row.
 ## The assistant
 
 With `AI_API_KEY` and `AI_MODEL` set, each section and each widget has a ✨ button
-that opens a prompt ([ADR 0020](/adr/0020-ai-widget-assistant.md)). The model
+that opens a prompt ([ADR 0020](/adr/0020-ai-widget-assistant.md), amended by
+[ADR 0022](/adr/0022-assistant-traces-usage-and-result-feedback.md)). The model
 changes widgets of that one section only.
 
 - **What the model gets:** the widget format, its JSON schema, the columns of the
@@ -262,11 +265,33 @@ changes widgets of that one section only.
   types, the columns its query returns) and, for a prompt on a widget, that widget's
   definition. It reads other definitions with the `get_widget` tool, including widgets
   of other sections, which are listed by title as examples to copy from; it changes
-  only widgets of its own section. Balances and transactions are not sent.
+  only widgets of its own section. Balances and transactions are not sent, except
+  the sample of a proposal's rows below.
 - **The answer** is a call to `propose_changes`: add, replace or remove. Every
   added or replaced definition gets the widget editor's checks; failures go back to
   the model, three times at most. A text answer instead (a question, or why it
   cannot) is shown in the prompt.
+- **The model sees its result** ([ADR 0022](/adr/0022-assistant-traces-usage-and-result-feedback.md)):
+  a proposal that passes is answered with each new or changed widget's rows over the
+  range the dashboard shows: the row count, the first five and the last five rows.
+  The model then calls `finish {summary}`, or proposes fixes, which refine the
+  proposal like a further prompt refines a draft. A proposal it does not revise
+  stands: when it answers in text, runs out of rounds, fails the checks again, or
+  the provider fails or times out. A proposal that only removes widgets has no rows
+  to look at and ends the prompt at once. The user never sees the sample.
+- **Logs:** every prompt runs as its own `assist` process, so the process id shown
+  with an error leads to the whole exchange: `assist.request` (the prompt, the
+  section and widget, the model, the first message, and a hash and the length of the
+  system prompt, which is rebuilt from the code and the cache rather than logged),
+  one `assist.round` per round (the model's text, its reasoning when the provider
+  returns it, the tool calls with their arguments, tokens, cost, time), one
+  `assist.tool_result` per reply sent back (rejections, rows), and `assist.outcome`.
+  Log lines go to stdout and to `DATA_DIR/logs/YYYY-MM-DD.jsonl`, one file per UTC
+  day, kept 30 days; `grep <processId> DATA_DIR/logs/*.jsonl` reads a prompt back.
+- **Usage:** each prompt writes one `assist_run` row when it ends, whatever the
+  outcome: rounds, failed proposals, tokens, and the cost when the provider reports
+  it (OpenRouter does, in its credits). Spending per day is one query:
+  `SELECT started_at::DATE, sum(cost), sum(prompt_tokens) FROM assist_run GROUP BY 1`.
 - **The draft:** the accepted changes are not saved. The section shows them in
   place: new widgets marked "new", replaced ones "changed", removed ones dimmed.
   They work like saved ones; new and changed ones read their rows through

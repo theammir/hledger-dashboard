@@ -16,7 +16,13 @@ import {
 } from "../../domain/widget.ts";
 import type { Clock } from "../../ports/clock.ts";
 import type { PriceRow } from "../../ports/ledger.ts";
-import type { PriceSourceConfig, Settings, StateStore, SyncRun } from "../../ports/state.ts";
+import type {
+  AssistRun,
+  PriceSourceConfig,
+  Settings,
+  StateStore,
+  SyncRun,
+} from "../../ports/state.ts";
 import { migrate, STATE_MIGRATIONS } from "./migrate.ts";
 
 type Params = Record<string, DuckDBValue>;
@@ -120,6 +126,38 @@ const SyncRunRow = z
 
 /** Sync runs kept for the status view; older ones are deleted on insert. */
 const KEEP_SYNC_RUNS = 500;
+
+const AssistRunRow = z
+  .object({
+    process_id: z.string(),
+    started_at: z.string(),
+    duration_ms: z.number(),
+    model: z.string(),
+    section_id: z.string(),
+    outcome: z.enum(["proposed", "answered", "rejected", "failed"]),
+    rounds: z.number(),
+    failed_proposals: z.number(),
+    prompt_tokens: z.number(),
+    completion_tokens: z.number(),
+    cost: z.number().nullable(),
+    error_code: z.string().nullable(),
+  })
+  .transform(
+    (r): AssistRun => ({
+      processId: r.process_id,
+      startedAt: r.started_at,
+      durationMs: r.duration_ms,
+      model: r.model,
+      sectionId: r.section_id,
+      outcome: r.outcome,
+      rounds: r.rounds,
+      failedProposals: r.failed_proposals,
+      promptTokens: r.prompt_tokens,
+      completionTokens: r.completion_tokens,
+      cost: r.cost,
+      errorCode: r.error_code,
+    }),
+  );
 
 export async function createDuckDbState(options: {
   path: string;
@@ -410,6 +448,25 @@ export async function createDuckDbState(options: {
            ${ISO("started_at")} AS started_at, ${ISO("finished_at")} AS finished_at,
            outcome, revision, error_code
          FROM sync_run ORDER BY started_at DESC, process_id DESC LIMIT $limit`,
+        { limit },
+      ),
+
+    async recordAssistRun(run: AssistRun) {
+      await connection.run(
+        `INSERT INTO assist_run VALUES ($processId, $startedAt, $durationMs, $model, $sectionId,
+           $outcome, $rounds, $failedProposals, $promptTokens, $completionTokens,
+           CAST($cost AS DOUBLE), $errorCode)`,
+        { ...run },
+      );
+    },
+
+    assistRuns: (limit) =>
+      select(
+        AssistRunRow,
+        `SELECT CAST(process_id AS VARCHAR) AS process_id, ${ISO("started_at")} AS started_at,
+           duration_ms, model, section_id, outcome, rounds, failed_proposals, prompt_tokens,
+           completion_tokens, cost, error_code
+         FROM assist_run ORDER BY started_at DESC, process_id DESC LIMIT $limit`,
         { limit },
       ),
 

@@ -5,7 +5,13 @@ import { DEFAULT_PRICES_FILE } from "../../domain/prices-journal.ts";
 import type { Section, Widget } from "../../domain/widget.ts";
 import type { Clock } from "../../ports/clock.ts";
 import type { PriceRow } from "../../ports/ledger.ts";
-import type { PriceSourceConfig, Settings, StateStore, SyncRun } from "../../ports/state.ts";
+import type {
+  AssistRun,
+  PriceSourceConfig,
+  Settings,
+  StateStore,
+  SyncRun,
+} from "../../ports/state.ts";
 
 export function createMemoryState(options: { clock: Clock; defaultCurrency: string }): StateStore {
   let settings: Settings = {
@@ -18,6 +24,7 @@ export function createMemoryState(options: { clock: Clock; defaultCurrency: stri
   const pending = new Map<string, PriceRow>();
   const sources = new Map<string, PriceSourceConfig>();
   const runs: SyncRun[] = [];
+  const assistRuns: AssistRun[] = [];
   const now = () => options.clock.now().toISOString();
   const priceKey = (row: PriceRow) => `${row.date}|${row.base}|${row.quote}`;
 
@@ -153,5 +160,9 @@ export function createMemoryState(options: { clock: Clock; defaultCurrency: stri
       runs.splice(50);
     },
     syncRuns: async (limit) => runs.slice(0, limit),
+    recordAssistRun: async (run) => {
+      assistRuns.unshift(run);
+    },
+    assistRuns: async (limit) => assistRuns.slice(0, limit),
   };
 }

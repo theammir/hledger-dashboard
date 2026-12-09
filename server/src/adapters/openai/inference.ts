@@ -19,8 +19,18 @@ interface WireToolCall {
 }
 
 interface WireResponse {
-  choices?: Array<{ message?: { content?: string | null; tool_calls?: WireToolCall[] } }>;
-  usage?: { prompt_tokens?: number; completion_tokens?: number };
+  choices?: Array<{
+    message?: {
+      content?: string | null;
+      tool_calls?: WireToolCall[];
+      /** OpenRouter's name for the reasoning text. */
+      reasoning?: string | null;
+      /** DeepSeek's, vLLM's and LM Studio's name for it. */
+      reasoning_content?: string | null;
+    };
+  }>;
+  /** `cost` is OpenRouter's: it reports the charge in every response (ADR 0022). */
+  usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };
   error?: { message?: string };
 }
 
@@ -106,11 +116,13 @@ export function createOpenAiCompatibleInference(config: InferenceConfig): Infere
       if (!message) throw new UnavailableError("The model provider sent no message");
       return {
         content: message.content ?? null,
+        reasoning: message.reasoning || message.reasoning_content || undefined,
         toolCalls: (message.tool_calls ?? []).map(parseCall),
         usage: body.usage
           ? {
               promptTokens: body.usage.prompt_tokens ?? 0,
               completionTokens: body.usage.completion_tokens ?? 0,
+              ...(typeof body.usage.cost === "number" ? { cost: body.usage.cost } : {}),
             }
           : undefined,
       };

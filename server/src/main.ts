@@ -11,6 +11,7 @@ import { createDuckDbCache } from "./adapters/duckdb/cache.ts";
 import { createDuckDbState } from "./adapters/duckdb/state.ts";
 import { createGitRepo, seedBareRemote } from "./adapters/git/repo.ts";
 import { createHledgerLedger } from "./adapters/hledger/ledger.ts";
+import { dailyLogFiles, teeSinks } from "./adapters/logs/daily-files.ts";
 import { createMemoryEvents } from "./adapters/memory/events.ts";
 import { createOpenAiCompatibleInference } from "./adapters/openai/inference.ts";
 import { createPricehistFeed } from "./adapters/pricehist/feed.ts";
@@ -24,7 +25,7 @@ import { startPolling } from "./jobs/poll-timer.ts";
 import { startPriceTimer } from "./jobs/price-timer.ts";
 import { createSyncRunner } from "./jobs/sync-runner.ts";
 import { runProcess } from "./platform/context.ts";
-import { log } from "./platform/log.ts";
+import { log, setLogSink } from "./platform/log.ts";
 import type { Deps } from "./ports/deps.ts";
 
 process.on("unhandledRejection", (error) => {
@@ -40,6 +41,7 @@ const accounts = loadAccountsConfig();
 const clock = systemClock;
 const dataDir = process.env.DATA_DIR ?? fileURLToPath(new URL("../.data/", import.meta.url));
 mkdirSync(dataDir, { recursive: true });
+setLogSink(teeSinks(process.stdout, dailyLogFiles({ dir: join(dataDir, "logs"), keepDays: 30 })));
 const branch = process.env.JOURNAL_BRANCH ?? "main";
 let remote = process.env.JOURNAL_REMOTE;
 if (!remote) {

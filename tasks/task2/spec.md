@@ -29,7 +29,8 @@ save sends `If-Match`. The sync job uses the git and pricehist adapters
 **Cross-cutting decisions:**
 
 - layers and DI: [ADR 0010](/adr/0010-layers-and-dependency-injection.md);
-- logging by business process id: [ADR 0011](/adr/0011-logging-and-process-tracing.md);
+- logging by business process id: [ADR 0011](/adr/0011-logging-and-process-tracing.md),
+  with logs also kept in a file per day: [ADR 0022](/adr/0022-assistant-traces-usage-and-result-feedback.md);
 - the global error handler: [ADR 0012](/adr/0012-error-handling.md);
 - the widget format: [ADR 0013](/adr/0013-widget-definition-sql-echarts.md);
 - data access without an ORM or query builder: [ADR 0015](/adr/0015-no-orm-sql-in-adapters.md);
@@ -39,7 +40,9 @@ save sends `If-Match`. The sync job uses the git and pricehist adapters
 - a widget repeated per value, each copy hidden on its own: [ADR 0018](/adr/0018-repeated-widgets.md);
 - dashboard sections, each with its own grid: [ADR 0019](/adr/0019-dashboard-sections.md);
 - an AI assistant that drafts widget changes with the user's own key:
-  [ADR 0020](/adr/0020-ai-widget-assistant.md).
+  [ADR 0020](/adr/0020-ai-widget-assistant.md), with its turns logged, its usage
+  counted, and a sample of each proposed widget's rows shown to the model:
+  [ADR 0022](/adr/0022-assistant-traces-usage-and-result-feedback.md).
 
 **Domain rules** are in [tasks/task2/domain.md](/tasks/task2/domain.md):
 account roles from an editable config, formulas, signs, time windows, and the
@@ -98,16 +101,16 @@ stage A and persists in stage B, where writes carry a `version` for optimistic l
 Each row runs as one business process with its own `processId`, a UUIDv7
 ([ADR 0011](/adr/0011-logging-and-process-tracing.md)).
 
-| #   | Trigger                               | Data flow                                                                                                                              | Result                                                 |
-| --- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| UC1 | Open dashboard, change range          | Widgets listed. Each widget's SQL runs with `$from $to $currency`, its own `window` and `$bucket`.                                     | Tiles render; a failing query breaks only its own tile |
-| UC2 | Click a pie slice or a cash-flow bar  | A slice pushes the widget's `$prefix`; a bar sets the dashboard variable `focus` (ADR 0016)                                            | Deeper breakdown; followers re-query for that bucket   |
-| UC3 | Switch main currency                  | Rejected unless `kind = currency`. Stage B builds missing rates.                                                                       | Widgets re-query in the new currency                   |
-| UC4 | Create, edit, move or delete a widget | zod schema, then a dry run of the SQL (`LIMIT 0`), then stored with a version check                                                    | Saved, or 422 for bad SQL / 409 for a stale version    |
-| UC5 | Save a journal file                   | `If-Match` checked, then `hledger check`, commit (stage B: push), ingest, SSE                                                          | 200 and new revision, 422 with the line, or 409        |
-| UC6 | Webhook, poll, Sync now               | Single-flight run: fetch; if it brought a push, commit pending prices and push; ingest the HEAD unless `REVISION` already has it       | SSE `revision`; `SYNC_RUN` recorded                    |
-| UC7 | Timer, Refresh prices, save a source  | Each `PRICE_SOURCE` fetched with pricehist from the day after its latest price into `PENDING_PRICE`, then the rates rebuilt (ADR 0017) | SSE `rates`; failed sources listed                     |
-| UC8 | Prompt on a section or a widget       | The model reads the section with the draft over it, may read single widgets, and proposes changes checked like UC4 (ADR 0020)          | A live preview to refine, save (409 if stale) or drop  |
+| #   | Trigger                               | Data flow                                                                                                                                     | Result                                                 |
+| --- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| UC1 | Open dashboard, change range          | Widgets listed. Each widget's SQL runs with `$from $to $currency`, its own `window` and `$bucket`.                                            | Tiles render; a failing query breaks only its own tile |
+| UC2 | Click a pie slice or a cash-flow bar  | A slice pushes the widget's `$prefix`; a bar sets the dashboard variable `focus` (ADR 0016)                                                   | Deeper breakdown; followers re-query for that bucket   |
+| UC3 | Switch main currency                  | Rejected unless `kind = currency`. Stage B builds missing rates.                                                                              | Widgets re-query in the new currency                   |
+| UC4 | Create, edit, move or delete a widget | zod schema, then a dry run of the SQL over the journal's last year (ADR 0022), then stored with a version check                               | Saved, or 422 for bad SQL / 409 for a stale version    |
+| UC5 | Save a journal file                   | `If-Match` checked, then `hledger check`, commit (stage B: push), ingest, SSE                                                                 | 200 and new revision, 422 with the line, or 409        |
+| UC6 | Webhook, poll, Sync now               | Single-flight run: fetch; if it brought a push, commit pending prices and push; ingest the HEAD unless `REVISION` already has it              | SSE `revision`; `SYNC_RUN` recorded                    |
+| UC7 | Timer, Refresh prices, save a source  | Each `PRICE_SOURCE` fetched with pricehist from the day after its latest price into `PENDING_PRICE`, then the rates rebuilt (ADR 0017)        | SSE `rates`; failed sources listed                     |
+| UC8 | Prompt on a section or a widget       | The model reads the section with the draft over it, proposes changes checked like UC4, sees their rows and fixes or finishes (ADR 0020, 0022) | A live preview to refine, save (409 if stale) or drop  |
 
 ## Acceptance criteria
 
@@ -126,6 +129,6 @@ Each row runs as one business process with its own `processId`, a UUIDv7
       A stale version or a stale `If-Match` returns 409 (tests).
 - [ ] AC7: Stage B: on the fixture journal, the net-worth preset's SQL matches
       `hledger bal --value=end,<CUR>` (parity test).
-- [ ] AC8: ADRs [0010](/adr/0010-layers-and-dependency-injection.md)–[0021](/adr/0021-dashboard-variables-not-shown-as-chips.md)
+- [ ] AC8: ADRs [0010](/adr/0010-layers-and-dependency-injection.md)–[0022](/adr/0022-assistant-traces-usage-and-result-feedback.md)
       exist; the diagrams exist as `.mmd` and `.svg` in [tasks/task2/diagrams/](/tasks/task2/diagrams/).
 - [ ] AC9: `pnpm verify` passes.
