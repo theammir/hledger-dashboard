@@ -62,7 +62,11 @@ test("a section moves, renames, and is deleted only when empty", async () => {
 
   const w = await createWidget(deps, {
     sectionId: s.id,
-    definition: { title: "N", query: { sql: "SELECT 1 AS n" }, view: { echarts: {} } },
+    definition: {
+      title: "N",
+      query: { sql: "SELECT 1 AS n" },
+      view: { echarts: { graphic: [{ type: "text" }] } },
+    },
     grid: { x: 0, y: 0, w: 4, h: 2 },
   });
   await assert.rejects(deleteSection(deps, s.id, up.version), ConflictError);
@@ -74,7 +78,11 @@ test("a widget must name a section that exists", async () => {
   await assert.rejects(
     createWidget(deps, {
       sectionId: "01a257a2-450d-7f99-a78e-652257c0b66f",
-      definition: { title: "N", query: { sql: "SELECT 1 AS n" }, view: { echarts: {} } },
+      definition: {
+        title: "N",
+        query: { sql: "SELECT 1 AS n" },
+        view: { echarts: { graphic: [{ type: "text" }] } },
+      },
       grid: { x: 0, y: 0, w: 4, h: 2 },
     }),
     ValidationError,

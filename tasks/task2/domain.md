@@ -433,6 +433,9 @@ the same value again or an empty one. A drill-down with a `when` column must hav
 at least one clickable row at the first level. A series with `encode.itemName` (a
 pie) must not have a name in two rows (per copy of a repeated widget): each row is a
 slice, so a repeated name splits one category into several slices.
+Before the query runs, the raw definition is checked for keys the schema does not
+know, which parsing would drop without a word (`series` placed next to
+`view.echarts` instead of inside it), and for a view with no series and no graphic.
 Strings in the view are checked too: a `$fmt:` string must name a known formatter,
 `{{ }}` holds only the templates above (and `{{repeat}}`), and a format in an
 ECharts template must be one of the three (`{@amount|usd}` is rejected).

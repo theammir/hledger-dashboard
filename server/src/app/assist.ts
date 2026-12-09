@@ -258,10 +258,18 @@ async function tryProposal(
   return "errors" in merged ? merged : { proposal: parsed.data, draft: merged.draft };
 }
 
-function errorText(errors: readonly FieldError[]): string {
-  return `Rejected, nothing was changed. Fix these and call propose_changes again:\n${errors
-    .map((e) => `- ${e.path}: ${e.message}`)
-    .join("\n")}`;
+/**
+ * A rejected proposal keeps none of its changes, including those without errors;
+ * the model has to send them all again.
+ */
+// FEEDBACK(task2): after a rejection the model resent only the fixed widget and
+// dropped the Cash flow resize that had passed. See tasks/task2/ai/27-feedback-breakdown-draws-nothing.md
+function errorText(errors: readonly FieldError[], changes: number): string {
+  const again =
+    changes > 1
+      ? `none of the ${changes} changes was kept, including the ones without errors. Fix these and call propose_changes again with all ${changes} changes`
+      : "nothing was changed. Fix these and call propose_changes again";
+  return `Rejected: ${again}:\n${errors.map((e) => `- ${e.path}: ${e.message}`).join("\n")}`;
 }
 
 /** What a prompt used, for its `assist_run` row; filled in as the rounds go. */
@@ -430,7 +438,11 @@ async function runTool(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
   if (call.name === "propose_changes") {
     const draft = ctx.accepted?.draft ?? ctx.base;
     const result = await tryProposal(ctx.deps, ctx.stored, draft, call.arguments);
-    if ("errors" in result) return { text: errorText(result.errors), rejected: result.errors };
+    if ("errors" in result) {
+      const changes = (call.arguments as { changes?: unknown } | undefined)?.changes;
+      const count = Array.isArray(changes) ? changes.length : 0;
+      return { text: errorText(result.errors, count), rejected: result.errors };
+    }
     ctx.accepted = { summary: result.proposal.summary, draft: result.draft };
     const shown = changedWidgets(ctx.stored, draft, result.draft, result.proposal);
     // Removals alone have no rows to look at: done without another round.

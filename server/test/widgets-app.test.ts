@@ -135,7 +135,7 @@ test("a repeated widget's column must be in the dry-run result (ADR 0018)", asyn
   const definition = {
     title: "{{repeat}}",
     query: { sql: "SELECT 'USD' AS commodity, 1 AS rate" },
-    view: { echarts: {}, repeat: { column: "symbol" } },
+    view: { echarts: { graphic: [{ type: "text" }] }, repeat: { column: "symbol" } },
   };
   const error = await createWidget(deps, {
     sectionId,
@@ -148,7 +148,10 @@ test("a repeated widget's column must be in the dry-run result (ADR 0018)", asyn
   ]);
   const saved = await createWidget(deps, {
     sectionId,
-    definition: { ...definition, view: { echarts: {}, repeat: { column: "commodity" } } },
+    definition: {
+      ...definition,
+      view: { echarts: { graphic: [{ type: "text" }] }, repeat: { column: "commodity" } },
+    },
     grid: { ...grid, hidden: ["EUR"] },
   });
   assert.deepEqual(saved.grid.hidden, ["EUR"]);

@@ -134,6 +134,53 @@ export const WidgetDefinitionSchema = z
   });
 
 /**
+ * Keys the schema does not know, which zod would drop without a word, and a view
+ * that draws nothing. Checked on the raw input, before parsing strips them.
+ */
+// FEEDBACK(task2): the assistant put `series` next to `view.echarts` instead of
+// inside it; the check passed and the pie drew nothing.
+// See tasks/task2/ai/27-feedback-breakdown-draws-nothing.md
+export function shapeProblems(input: unknown): FieldError[] {
+  if (!input || typeof input !== "object") return [];
+  const def = input as Record<string, unknown>;
+  const problems: FieldError[] = [];
+  const stray = (value: unknown, known: readonly string[], path: string, hint = "") => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return;
+    for (const key of Object.keys(value)) {
+      if (!known.includes(key)) {
+        problems.push({
+          path: path ? `${path}.${key}` : key,
+          message: `unknown key "${key}"${hint ? `; ${hint}` : ""}`,
+        });
+      }
+    }
+  };
+  const shape = WidgetDefinitionSchema.shape;
+  stray(def, Object.keys(shape), "");
+  stray(def.query, Object.keys(shape.query.shape), "query");
+  stray(
+    def.view,
+    Object.keys(shape.view.shape),
+    "view",
+    "ECharts options (series, xAxis, legend, …) go inside view.echarts",
+  );
+  stray(def.interactions, ["drilldown", "select"], "interactions");
+  const view = def.view as { echarts?: Record<string, unknown>; seriesFor?: unknown } | undefined;
+  const echarts = view?.echarts;
+  if (echarts && typeof echarts === "object" && !view?.seriesFor) {
+    const series = [echarts.series ?? []].flat();
+    const graphic = [echarts.graphic ?? []].flat();
+    if (series.length === 0 && graphic.length === 0) {
+      problems.push({
+        path: "view.echarts",
+        message: "no series and no graphic, so the widget draws nothing",
+      });
+    }
+  }
+  return problems;
+}
+
+/**
  * Formatters and templates in the view that the dashboard cannot fill. Checked when
  * a widget is saved, not in the schema: the state store parses every stored row
  * with the schema, so a rule added there later would make widgets saved before it

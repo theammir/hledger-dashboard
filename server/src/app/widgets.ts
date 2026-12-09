@@ -9,6 +9,7 @@ import {
 import {
   type Grid,
   referencedColumns,
+  shapeProblems,
   viewProblems,
   type Widget,
   type WidgetDefinition,
@@ -184,6 +185,10 @@ export async function checked(
   input: WidgetDefinitionInput,
 ) {
   const definition = parseDefinition(input);
+  const misshapen = shapeProblems(input);
+  if (misshapen.length > 0) {
+    throw new ValidationError("The widget definition has misplaced or unknown parts", misshapen);
+  }
   const unfillable = viewProblems(definition);
   if (unfillable.length > 0) {
     throw new ValidationError(
@@ -221,6 +226,8 @@ export async function definitionProblems(
   if (!parsed.success) {
     return parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
   }
+  const misshapen = shapeProblems(input);
+  if (misshapen.length > 0) return misshapen;
   const unfillable = viewProblems(parsed.data);
   if (unfillable.length > 0) return unfillable;
   const params = await sampleParams(deps, parsed.data);

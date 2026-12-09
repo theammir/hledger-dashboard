@@ -74,7 +74,7 @@ test("UC4: create, update, stale update, delete", async () => {
   const definition = {
     title: "Count",
     query: { sql: "SELECT count(*) AS n FROM txn" },
-    view: { echarts: {} },
+    view: { echarts: { graphic: [{ type: "text" }] } },
   };
   const grid = { x: 0, y: 30, w: 4, h: 2 };
   const sectionId = (await (await app.request("/api/dashboard")).json()).sections[0].id;

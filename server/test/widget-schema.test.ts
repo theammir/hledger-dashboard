@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   GridSchema,
   referencedColumns,
+  shapeProblems,
   viewProblems,
   WidgetDefinitionSchema,
 } from "../src/domain/widget.ts";
@@ -106,4 +107,26 @@ test("columns read by encode and templates count as referenced", () => {
     },
   });
   assert.deepEqual(referencedColumns(def).sort(), ["a", "b", "date", "note", "total"]);
+});
+
+test("misplaced keys, which the schema would drop, and a view that draws nothing are problems", () => {
+  // The assistant's definition: `series` next to `echarts` instead of inside it.
+  const misplaced = {
+    ...minimal,
+    view: { echarts: { tooltip: {} }, series: [{ type: "pie" }] },
+  };
+  assert.deepEqual(
+    shapeProblems(misplaced).map((p) => p.path),
+    ["view.series", "view.echarts"],
+  );
+  assert.match(shapeProblems(misplaced)[0]?.message ?? "", /go inside view.echarts/);
+  assert.deepEqual(
+    shapeProblems({ ...minimal, grid: { x: 0 } }).map((p) => p.path),
+    ["grid"],
+  );
+  assert.deepEqual(shapeProblems(minimal), []);
+  assert.deepEqual(
+    shapeProblems({ ...minimal, view: { echarts: { graphic: [{ type: "text" }] } } }),
+    [],
+  );
 });
