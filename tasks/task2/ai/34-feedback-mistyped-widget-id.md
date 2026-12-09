@@ -21,3 +21,12 @@ one draft.
    three `get_widget` calls answered only "No widget". When it had the right id, its
    proposal put `interactions` inside `view`, the third rejection, which ends the
    prompt.
+
+The agent answered unknown ids with the closest real one (`173f5d2`) and offered a
+sturdier fix: short ids like `w1` for the model, translated on the server.
+
+## 🧑 Human (author), 05:53 UTC
+
+> yes, let's create an adr for this
+
+The agent drafted ADR 0025 from this.
