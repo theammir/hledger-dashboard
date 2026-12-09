@@ -27,17 +27,28 @@
   let el: HTMLDivElement;
   // ECharts is loaded on first draw so the dashboard shell renders without it.
   let chart: EChartsType | null = null;
+  // FEEDBACK(task2): two draws could both start before the import finished; both
+  // then called init (which returns the same instance) and added a click handler
+  // each, so one click drilled down twice. The first draw now creates the chart and
+  // later draws wait for it. See tasks/task2/ai/28-feedback-double-drilldown.md
+  let creating: Promise<EChartsType> | null = null;
 
-  async function draw() {
-    if (!chart) {
-      const echarts = await import("echarts");
-      chart = echarts.init(el, "dark", { renderer: "canvas" });
-      chart.on("click", (event) => {
+  function create(): Promise<EChartsType> {
+    creating ??= import("echarts").then((echarts) => {
+      const instance = echarts.init(el, "dark", { renderer: "canvas" });
+      instance.on("click", (event) => {
         const row = (event as { data?: unknown }).data as Record<string, unknown> | undefined;
         if (row) onclick(row);
       });
-      new ResizeObserver(() => chart?.resize()).observe(el);
-    }
+      new ResizeObserver(() => instance.resize()).observe(el);
+      chart = instance;
+      return instance;
+    });
+    return creating;
+  }
+
+  async function draw() {
+    await create();
     const option = buildOption(definition, {
       rows,
       params,
