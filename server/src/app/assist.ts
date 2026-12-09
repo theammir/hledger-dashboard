@@ -34,6 +34,7 @@ import { log } from "../platform/log.ts";
 import type { Deps } from "../ports/deps.ts";
 import type { ChatMessage, Completion, Inference, ToolCall, ToolSpec } from "../ports/inference.ts";
 import type { AssistRun } from "../ports/state.ts";
+import { shortIds } from "./assist-ids.ts";
 import { systemPrompt } from "./assist-prompt.ts";
 import { checkSection } from "./sections.ts";
 import { checked, definitionProblems, sampleParams } from "./widgets.ts";
@@ -415,7 +416,16 @@ async function loop(
       widget,
       section: sections.find((s) => s.id === widget.sectionId)?.title ?? "",
     }));
-  const messages = await firstMessages(deps, request, section?.title ?? "", items, elsewhere);
+  // ADR 0025: the model sees w1, w2, … for saved widgets, in the order the summary
+  // lists them (by id, so a move does not renumber); drafted ones keep draft-N.
+  const ids = shortIds([
+    ...items.filter((i) => i.mark !== "added").map((i) => i.id),
+    ...elsewhere.map((e) => e.widget.id),
+  ]);
+  const messages = (await firstMessages(deps, request, section?.title ?? "", items, elsewhere)).map(
+    (m, i) =>
+      i === 0 || m.role === "tool" || !m.content ? m : { ...m, content: ids.shorten(m.content) },
+  );
   const system = messages[0];
   const user = messages.at(-1);
   log.info({
@@ -436,6 +446,7 @@ async function loop(
         .slice(0, 16),
       chars: system?.content?.length ?? 0,
     },
+    ids: ids.mapping,
     message: user?.content,
   });
   const signal = AbortSignal.timeout(LIMITS.ms);
@@ -503,9 +514,20 @@ async function loop(
     }
     messages.push({ role: "assistant", content: reply.content, toolCalls: reply.toolCalls });
     for (const call of reply.toolCalls) {
-      const result = await runTool(ctx, call);
+      const result = await runTool(ctx, { ...call, arguments: ids.resolve(call.arguments) });
       if ("finished" in result) return result.finished;
-      log.info({ event: "assist.tool_result", round, tool: call.name, callId: call.id, ...result });
+      // What the model sees, and what the log shows, uses its short ids.
+      const text = /no widget "/.test(result.text)
+        ? `${ids.shorten(result.text)}\nThe widget ids are ${ids.range}${ctx.stored.length < items.length ? " and the draft-N ids listed" : ""}.`
+        : ids.shorten(result.text);
+      log.info({
+        event: "assist.tool_result",
+        round,
+        tool: call.name,
+        callId: call.id,
+        ...result,
+        text,
+      });
       if (result.rejected) {
         tally.failed += 1;
         lastErrors = result.rejected;
@@ -517,7 +539,7 @@ async function loop(
           );
         }
       }
-      messages.push({ role: "tool", toolCallId: call.id, content: result.text });
+      messages.push({ role: "tool", toolCallId: call.id, content: text });
     }
   }
   if (ctx.accepted) return proposed(ctx);

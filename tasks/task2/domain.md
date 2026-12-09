@@ -257,15 +257,16 @@ section's first row.
 With `AI_API_KEY` and `AI_MODEL` set, each section and each widget has a ✨ button
 that opens a prompt ([ADR 0020](/adr/0020-ai-widget-assistant.md), amended by
 [ADR 0022](/adr/0022-assistant-traces-usage-and-result-feedback.md),
-[ADR 0023](/adr/0023-refinement-builds-on-the-draft.md) and
-[ADR 0024](/adr/0024-assistant-moves-widgets-and-checks-overlap.md)). The model
+[ADR 0023](/adr/0023-refinement-builds-on-the-draft.md),
+[ADR 0024](/adr/0024-assistant-moves-widgets-and-checks-overlap.md) and
+[ADR 0025](/adr/0025-short-widget-ids-for-the-model.md)). The model
 changes widgets of that one section only.
 
 - **What the model gets:** the widget format, its JSON schema, the columns of the
   `w1` tables, the account roles, account names and commodities, the main currency
-  and today's date; then one line per widget of the section (id, title, grid, chart
-  types, the columns its query returns) and, for a prompt on a widget, that widget's
-  definition. It reads other definitions with the `get_widget` tool, including widgets
+  and today's date; then one line per widget of the section (short id, title, grid,
+  chart types, the columns its query returns) and, for a prompt on a widget, that
+  widget's definition. It reads other definitions with the `get_widget` tool, including widgets
   of other sections, which are listed by title as examples to copy from; it changes
   only widgets of its own section. Balances and transactions are not sent, except
   the sample of a proposal's rows below.
@@ -292,7 +293,8 @@ changes widgets of that one section only.
   has no new rows to look at and ends the prompt at once. The user never sees the sample.
 - **Logs:** every prompt runs as its own `assist` process, so the process id shown
   with an error leads to the whole exchange: `assist.request` (the prompt, the
-  section and widget, the model, the first message, and a hash and the length of the
+  section and widget, the model, the first message, the short ids with the real ids
+  they stand for, and a hash and the length of the
   system prompt, which is rebuilt from the code and the cache rather than logged),
   one `assist.round` per round (the model's text, its reasoning when the provider
   returns it, the tool calls with their arguments, tokens, cost, time), one

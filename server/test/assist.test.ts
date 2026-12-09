@@ -192,7 +192,9 @@ test("UC8: the model reads a widget, fixes a rejected query, and the draft comes
   const [system, user] = seen[0] ?? [];
   assert.match(String(system?.content), /Expenses:/, "account names are in the prompt");
   assert.match(String(system?.content), /posting: .*account VARCHAR/);
-  assert.match(String(user?.content), new RegExp(target.id));
+  // ADR 0025: the model sees short ids, not the UUIDs.
+  assert.match(String(user?.content), /^- w1: "/m);
+  assert.doesNotMatch(String(user?.content), new RegExp(target.id));
   assert.doesNotMatch(String(user?.content), /SELECT/, "the summary leaves out the SQL");
   const widgetReply = seen[1]?.at(-1);
   assert.equal(widgetReply?.role, "tool");
@@ -523,7 +525,8 @@ test("UC8: widgets of other sections are listed and readable, but cannot be chan
     { sectionId: cashflow.id, prompt: "copy that", draft: [] },
   );
   assert.equal(result.outcome, "proposed");
-  assert.match(String(seen[0]?.[1]?.content), new RegExp(`${other.id}: "`));
+  assert.match(String(seen[0]?.[1]?.content), /^- w\d+: ".*" in "/m);
+  assert.doesNotMatch(String(seen[0]?.[1]?.content), new RegExp(other.id));
   const read = seen[1]?.at(-1);
   assert.match(String(read?.role === "tool" && read.content), /"definition"/);
   const rejected = seen[2]?.at(-1);
@@ -781,10 +784,7 @@ test("UC8 (ADR 0024): a replace without a definition names move; overlap is reje
     reply(1),
     /changes\.0\.definition: a replace sends the whole definition; .*op: "move"/,
   );
-  assert.match(
-    reply(2),
-    new RegExp(`changes\\.0\\.grid: overlaps ${flow.id} "Cash flow" at grid 0,0 12x4`),
-  );
+  assert.match(reply(2), /changes\.0\.grid: overlaps w1 "Cash flow" at grid 0,0 12x4/);
   assert.doesNotMatch(reply(3), /Cash flow/, "a move shows no rows: its query did not change");
 
   assert.equal(result.outcome, "proposed");
@@ -815,4 +815,52 @@ test("UC8 (ADR 0024): a replace without a definition names move; overlap is reje
   );
   assert.equal(only.seen.length, 1);
   assert.equal(shortened.outcome === "proposed" && shortened.summary, "Shortened Spending");
+});
+
+// FEEDBACK(task2): the model mistyped a widget UUID five times in one prompt.
+// See tasks/task2/ai/34-feedback-mistyped-widget-id.md
+test("UC8 (ADR 0025): the model sees and sends short ids; the draft and the log keep the real ones", async () => {
+  const fresh = await createTestDeps();
+  const section = (await fresh.state.listSections()).find((s) => s.title === "Cash flow");
+  assert.ok(section);
+  const [flow, spending] = (await fresh.state.listWidgets()).filter(
+    (w) => w.sectionId === section.id,
+  );
+  assert.ok(flow && spending);
+  const { inference, seen } = scripted([
+    () => tools(call("get_widget", { id: "w99" })),
+    () => tools(call("get_widget", { id: "w2" })),
+    () =>
+      tools(
+        call("propose_changes", {
+          summary: "Shortened Spending",
+          changes: [{ op: "move", widgetId: "w2", grid: { ...spending.grid, h: 3 } }],
+        }),
+      ),
+  ]);
+  const logs = captureLogs();
+  const result = await assist(
+    { ...fresh, inference },
+    { sectionId: section.id, widgetId: spending.id, prompt: "shorter", draft: [] },
+  );
+  logs.restore();
+
+  const reply = (round: number) => {
+    const last = seen[round]?.at(-1);
+    return String(last?.role === "tool" && last.content);
+  };
+  const user = String(seen[0]?.at(-1)?.content);
+  assert.match(user, /^- w1: "Cash flow"/m);
+  assert.match(user, /^- w2: "Spending"/m);
+  assert.match(user, /The request is about widget w2:/);
+  assert.doesNotMatch(user, /[0-9a-f]{8}-[0-9a-f]{4}-/, "no UUID reaches the model");
+  assert.match(reply(1), /no widget "w99"\.\nThe widget ids are w1–w\d+\./);
+  assert.match(reply(2), /^\{"id":"w2","definition"/);
+
+  assert.equal(result.outcome, "proposed");
+  const moved = result.draft[0];
+  assert.equal(moved?.op === "replace" && moved.widgetId, spending.id, "the draft has the real id");
+  assert.deepEqual(result.turn.changes, [{ id: spending.id, title: "Spending", op: "changed" }]);
+  const request = logs.lines.find((l) => l.event === "assist.request");
+  assert.equal((request?.ids as Record<string, string> | undefined)?.w2, spending.id);
 });
