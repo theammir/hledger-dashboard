@@ -432,7 +432,7 @@ async function runTool(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
     const result = await tryProposal(ctx.deps, ctx.stored, draft, call.arguments);
     if ("errors" in result) return { text: errorText(result.errors), rejected: result.errors };
     ctx.accepted = { summary: result.proposal.summary, draft: result.draft };
-    const shown = changedWidgets(draft, result.draft, result.proposal);
+    const shown = changedWidgets(ctx.stored, draft, result.draft, result.proposal);
     // Removals alone have no rows to look at: done without another round.
     if (shown.length === 0) return { finished: proposed(ctx.accepted) };
     return { text: await samplesText(ctx.deps, shown, ctx.range) };
@@ -449,25 +449,43 @@ async function runTool(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
   };
 }
 
-/** The widgets a proposal added or replaced, with the ids the draft now gives them. */
+/**
+ * The widgets a proposal added or replaced, with the ids the draft now gives them.
+ * For a replace, `dropped` lists the parts of the old definition the new one lost:
+ * a model rewriting a widget for one request tends to leave out `follows` or
+ * `interactions`, which nothing else would tell it.
+ */
+// FEEDBACK(task2): a replaced spending pie stopped following the cash-flow focus.
+// See tasks/task2/ai/25-label-money-and-focus.md
 function changedWidgets(
+  stored: readonly StoredWidget[],
   before: Draft,
   after: Draft,
   proposal: Proposal,
-): Array<{ id: string; mark: "added" | "changed"; definition: unknown }> {
+): Array<{ id: string; mark: "added" | "changed"; definition: unknown; dropped: string[] }> {
   const earlier = new Set(before.flatMap((c) => (c.op === "add" ? [c.id] : [])));
   const added = after.filter((c) => c.op === "add" && !earlier.has(c.id));
+  const previous = (id: string): unknown => {
+    const drafted = before.find((c) => (c.op === "add" ? c.id : c.widgetId) === id);
+    if (drafted && drafted.op !== "remove") return drafted.definition;
+    return stored.find((w) => w.id === id)?.definition;
+  };
+  const keys = (definition: unknown) =>
+    definition && typeof definition === "object" ? Object.keys(definition) : [];
   return [
     ...added.map((c) => ({
       id: c.op === "add" ? c.id : "",
       mark: "added" as const,
       definition: c.op === "add" ? c.definition : null,
+      dropped: [],
     })),
-    ...proposal.changes.flatMap((c) =>
-      c.op === "replace"
-        ? [{ id: c.widgetId, mark: "changed" as const, definition: c.definition }]
-        : [],
-    ),
+    ...proposal.changes.flatMap((c) => {
+      if (c.op !== "replace") return [];
+      // Defaults filled in, like the stored definitions it is compared with.
+      const kept = new Set(keys(WidgetDefinitionSchema.parse(c.definition)));
+      const dropped = keys(previous(c.widgetId)).filter((key) => !kept.has(key));
+      return [{ id: c.widgetId, mark: "changed" as const, definition: c.definition, dropped }];
+    }),
   ];
 }
 
@@ -490,13 +508,17 @@ async function samplesText(
   range: AssistRequest["range"],
 ): Promise<string> {
   const parts = await Promise.all(
-    shown.map(async ({ id, mark, definition }) => {
+    shown.map(async ({ id, mark, definition, dropped }) => {
       // It passed the checks, so it parses.
       const parsed = WidgetDefinitionSchema.parse(definition);
       const params = await sampleParams(deps, parsed, range);
+      const lost =
+        dropped.length > 0
+          ? `\nThe old definition had ${dropped.join(", ")}, which this one leaves out; put ${dropped.length > 1 ? "them" : "it"} back unless the request asked to remove ${dropped.length > 1 ? "them" : "it"}.`
+          : "";
       const head = `${id} "${parsed.title}" (${mark}), ${params.from} to ${params.to}:`;
       const result = await deps.cache.describe(parsed.query.sql, params);
-      if ("error" in result) return `${head} the query failed: ${result.error}`;
+      if ("error" in result) return `${head} the query failed: ${result.error}${lost}`;
       const { columns, rows } = result;
       const picked =
         rows.length <= SAMPLE_EDGE * 2
@@ -506,7 +528,9 @@ async function samplesText(
               `… ${rows.length - SAMPLE_EDGE * 2} more rows …`,
               ...rows.slice(-SAMPLE_EDGE).map(compact),
             ];
-      return [`${head} ${rows.length} rows; columns ${columns.join(", ")}`, ...picked].join("\n");
+      return (
+        [`${head} ${rows.length} rows; columns ${columns.join(", ")}`, ...picked].join("\n") + lost
+      );
     }),
   );
   return [

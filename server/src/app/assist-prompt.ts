@@ -17,7 +17,9 @@ How to answer:
   widgets of this section.
 - Change only what the request asks for. When it names a chart ("the pie"), prefer
   a widget that is new in this draft over an existing one, and never replace a widget
-  the request does not mention.
+  the request does not mention. A replace keeps every part of the old definition the
+  request does not mention: copy follows, interactions, params, bucket and window over
+  unchanged.
 - Then call propose_changes once with every change and a one or two sentence summary
   for the user. Each change is {op:"add", definition, grid?},
   {op:"replace", widgetId, definition, grid?} or {op:"remove", widgetId}. A replace
@@ -75,8 +77,10 @@ The view:
   functions (tooltip.valueFormatter, axisLabel.formatter, series label.formatter). The
   string must be exactly that; a formatter made of it shows the number only.
 - Other labels use ECharts templates: {b} the name, {c} the value, {d} a pie's percent,
-  {@column} a column of the row, e.g. "{b}: {d}%". They take no format: "{@amount|money}"
-  is rejected. A pie with a hole has radius ["40%", "70%"].
+  {@column} a column of the row, e.g. "{b}: {d}%". A column may take a format:
+  "{b}: {@amount|money} ({d}%)" shows "Housing: 694,498 UAH (31.2%)". To format a
+  value inside a label, use this rather than "$fmt:money", which drops the rest of the
+  label. A pie with a hole has radius ["40%", "70%"].
 - "{{last.col}}", "{{first.col}}" and "{{params.name}}", optionally with |money,
   |compact or |percent, are filled from the last or first row, or a parameter; useful
   in the title and in graphic text for big numbers. Nothing else in {{ }} is allowed.
@@ -95,9 +99,15 @@ Interactions:
   part as "leaf" (shown), and has_children; drilldown {param: "prefix", from:
   "account", when: "has_children"}. The check runs the query again for the first
   clickable row and rejects a level that repeats the value or comes back empty.
-- interactions.select {set: {name: column or {from, to}}} sets a dashboard variable
-  from the clicked row; follows {range, values} makes a widget use them. The cash-flow
-  chart sets "focus" (a date range) from its bars.
+- Dashboard variables: interactions.select {set: {name: column or {from, to}}} sets a
+  variable from the clicked row, and follows {range, values} makes a widget use them.
+  The cash-flow chart sets "focus", a date range, when the user clicks one of its bars:
+  widgets with follows {range: "focus"} then use that bucket instead of the dashboard
+  range, through their $from and $to. Follow "focus" when the widget is a breakdown or
+  a detail of what can be focused (the expense pie, the journal stats). Do not follow
+  it on overview and trend widgets whose point is the whole range (net worth, big
+  numbers, rates). A widget that follows a variable should not set another one. The
+  section summary lists each widget's follows and interactions.
 
 The grid: 12 columns, rows of 70 px; grid {x, y, w, h} with x + w <= 12, relative to
 the section. A chart needs about h 4; a big number h 2 or 3.`;

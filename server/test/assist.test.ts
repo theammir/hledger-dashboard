@@ -554,3 +554,24 @@ test("ADR 0022: a proposal stands when the model stops early; removals end at on
     ["remove"],
   );
 });
+
+test("a replace that leaves out parts of the old definition is pointed out to the model", async () => {
+  const spending = cashflow.widgets.find((w) => w.definition.follows);
+  assert.ok(spending, "a preset in Cash flow follows focus");
+  const { follows: _, ...withoutFollows } = spending.definition;
+  const { inference, seen } = scripted([
+    () =>
+      tools(
+        call("propose_changes", {
+          summary: "Relabelled",
+          changes: [{ op: "replace", widgetId: spending.id, definition: withoutFollows }],
+        }),
+      ),
+    () => tools(call("finish", { summary: "Relabelled" })),
+  ]);
+  await assist({ ...deps, inference }, { sectionId: cashflow.id, prompt: "relabel it", draft: [] });
+  const reply = seen[1]?.at(-1);
+  const text = String(reply?.role === "tool" && reply.content);
+  assert.match(text, /The old definition had follows, which this one leaves out/);
+  assert.doesNotMatch(text, /had .*window/, "defaults filled in by the schema are not reported");
+});
