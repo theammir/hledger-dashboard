@@ -129,6 +129,43 @@ export function bottomRow(items: readonly DraftItem[]): number {
   return Math.max(0, ...items.filter((i) => i.mark !== "removed").map((i) => i.grid.y + i.grid.h));
 }
 
+/** Edits (insert, delete, substitute) between two strings. */
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(
+        (row[j] ?? 0) + 1,
+        (next[j - 1] ?? 0) + 1,
+        (row[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    }
+    row = next;
+  }
+  return row[b.length] ?? 0;
+}
+
+/**
+ * "no widget X", with the id it most likely meant. Widget ids are UUIDv7s that
+ * share most of their digits, and a model copying one can get a digit wrong and
+ * keep sending it; naming the near miss ends that.
+ */
+// FEEDBACK(task2): the model sent "…de3b5e5d887d" for "…de3b3e5d887d" five times.
+// See tasks/task2/ai/34-feedback-mistyped-widget-id.md
+export function unknownWidget(
+  id: string,
+  known: readonly { id: string; definition: unknown }[],
+  where = "",
+): string {
+  const near = known
+    .map((w) => ({ w, d: distance(id, w.id) }))
+    .filter(({ d }) => d <= 3)
+    .sort((a, b) => a.d - b.d)[0]?.w;
+  const hint = near ? `; did you mean ${near.id} "${titleOf(near.definition)}"?` : "";
+  return `no widget "${id}"${where}${hint}`;
+}
+
 /**
  * Folds a proposal into the draft. A change to a drafted widget updates its
  * entry; removing an added one drops it. Unknown ids are reported per change.
@@ -167,9 +204,10 @@ export function mergeProposal(
     }
     const saved = stored.find((w) => w.id === change.widgetId);
     if (!saved) {
+      const known = [...stored, ...next.flatMap((c) => (c.op === "add" ? [c] : []))];
       errors.push({
         path: `changes.${i}.widgetId`,
-        message: `no widget "${change.widgetId}" in this section`,
+        message: unknownWidget(change.widgetId, known, " in this section"),
       });
       return;
     }

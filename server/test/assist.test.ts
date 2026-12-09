@@ -120,6 +120,15 @@ test("a proposal naming an unknown widget is rejected per change", () => {
   assert.deepEqual(result, {
     errors: [{ path: "changes.0.widgetId", message: 'no widget "nope" in this section' }],
   });
+  // A widget id copied with a digit wrong is answered with the one it meant.
+  const id = "01a256eb-f905-7a03-acde-de3b3e5d887d";
+  const typo = mergeProposal(
+    [stored(id)],
+    [],
+    [{ op: "remove", widgetId: id.replace("3e5", "5e5") }],
+  );
+  assert.ok("errors" in typo);
+  assert.match(String(typo.errors[0]?.message), new RegExp(`; did you mean ${id} "${id}"\\?$`));
 });
 
 test("ADR 0023: a turn reports the widgets it added, changed, removed or put back", () => {

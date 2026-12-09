@@ -39,3 +39,4 @@ before the spec was drafted; the exported chat turns are added at the end of the
 | [31-accept-0023.md](/tasks/task2/ai/31-accept-0023.md) | 62 | Author accepts ADR 0023 as written |
 | [32-feedback-resize-needs-whole-definition.md](/tasks/task2/ai/32-feedback-resize-needs-whole-definition.md) | 63 | **Feedback:** "shorten cash flow to fit" failed three times: a resize had to resend the whole definition; ADR 0024 drafted |
 | [33-accept-0024.md](/tasks/task2/ai/33-accept-0024.md) | 64 | Author accepts ADR 0024, confirming a separate `move` operation |
+| [34-feedback-mistyped-widget-id.md](/tasks/task2/ai/34-feedback-mistyped-widget-id.md) | 65 | **Feedback:** "what went wrong now?": the model mistyped a widget id and the replies did not say which id it meant |

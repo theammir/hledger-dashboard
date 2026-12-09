@@ -18,6 +18,7 @@ import {
   type Proposal,
   type StoredWidget,
   turnChanges,
+  unknownWidget,
 } from "../domain/draft.ts";
 import { ProposalSchema } from "../domain/draft-schema.ts";
 import {
@@ -571,7 +572,7 @@ async function runTool(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
             grid: item.grid,
             ...(item.saved ? { saved: item.saved } : {}),
           })
-        : `No widget "${String(id)}".`,
+        : `${unknownWidget(String(id), ctx.readable)}.`,
     };
   }
   if (call.name === "propose_changes") {
