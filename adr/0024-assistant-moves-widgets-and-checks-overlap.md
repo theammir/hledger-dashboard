@@ -2,7 +2,7 @@
 
 # 0024. The assistant can move and resize a widget alone, and a draft whose tiles overlap is rejected
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-09
 - Assignment: task2
 

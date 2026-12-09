@@ -38,3 +38,4 @@ before the spec was drafted; the exported chat turns are added at the end of the
 | [30-feedback-refine-loses-saved-version.md](/tasks/task2/ai/30-feedback-refine-loses-saved-version.md) | 60–61 | **Feedback:** "make bars horizontal" also turned Cash flow; asking to undo it failed because the model sees only the draft, not the saved widget. The author: a refinement must build on the change and know its context (ADR 0023) |
 | [31-accept-0023.md](/tasks/task2/ai/31-accept-0023.md) | 62 | Author accepts ADR 0023 as written |
 | [32-feedback-resize-needs-whole-definition.md](/tasks/task2/ai/32-feedback-resize-needs-whole-definition.md) | 63 | **Feedback:** "shorten cash flow to fit" failed three times: a resize had to resend the whole definition; ADR 0024 drafted |
+| [33-accept-0024.md](/tasks/task2/ai/33-accept-0024.md) | 64 | Author accepts ADR 0024, confirming a separate `move` operation |
