@@ -1,30 +1,22 @@
 flowchart LR
-  %% Updated in task 2 to match the code; the version handed in for task 1 is under
-  %% the task1-submitted tag. Dashed: planned, not built yet.
   subgraph Browser["web/ (Svelte SPA)"]
-    Dash["Dashboard<br/>sections of widgets,<br/>date range, main currency"]
+    Dash["Dashboard<br/>grid of widgets, date range,<br/>main currency"]
     Widget["Widget runtime<br/>(ECharts, lazy)"]
-    Assist["Assistant<br/>prompt, live draft preview,<br/>Save / Discard"]
-    PricesUI["Prices tab<br/>price source per commodity"]
-    SyncUI["Sync tab<br/>runs, Sync now"]
     Editor["Journal editor<br/>(CodeMirror 6 + vim)"]
     Dash --> Widget
-    Dash --> Assist
   end
 
   subgraph Server["server/ (Node + Hono)"]
-    API["HTTP API<br/>(typed routes, problem+json)"]
+    API["HTTP API<br/>(typed routes)"]
     Events["Live updates<br/>(SSE)"]
     LspRelay["LSP relay<br/>(WebSocket ↔ stdio)"]
-    Sync["Sync runner<br/>single-flight; webhook,<br/>poll, Sync now"]
     Repo["Repo service<br/>single writer: fetch,<br/>commit, push, rebase"]
     Ingest["Ingest<br/>journal → cache"]
     Rates["Rate builder<br/>hledger probe → daily rates"]
-    Prices["Price fetcher<br/>(daily timer, Refresh)"]
-    Query["Query service<br/>widget SQL + date range,<br/>unsaved previews"]
-    Assistant["Assistant<br/>tool loop: get_widget,<br/>propose_changes"]
+    Prices["Price fetcher<br/>(daily job)"]
+    Query["Query service<br/>widget SQL + date range"]
     Cache[("cache.duckdb<br/>derived, rebuildable")]
-    State[("state.duckdb<br/>sections, widgets, settings,<br/>price sources, pending prices,<br/>sync runs")]
+    State[("state.duckdb<br/>widgets, settings,<br/>pending prices")]
   end
 
   subgraph Tools["Subprocesses"]
@@ -36,27 +28,17 @@ flowchart LR
 
   Remote[("Git remote<br/>(GitHub / Forgejo)")]
   Local["Author's local editor"]
-  LLM[("Model provider<br/>OpenRouter or any<br/>OpenAI-compatible API")]
 
   Widget -->|queries| API
-  Assist -->|prompt + draft| API
-  PricesUI --> API
-  SyncUI --> API
   Dash -->|subscribe| Events
   Editor -->|save| API
-  Editor <-.->|LSP, planned| LspRelay
-  LspRelay <-.-> LSP
+  Editor <-->|LSP| LspRelay
+  LspRelay <--> LSP
 
   API --> Query --> Cache
   API --> State
   API -->|save| Repo
-  API --> Assistant
-  Assistant -->|"chat/completions + tools<br/>(bring your own key)"| LLM
-  Assistant -->|check proposals| Query
-  Assistant -->|save draft| State
-  Remote -->|push webhook / poll| Sync
-  Sync --> Repo
-  Sync -->|record run| State
+  Remote -->|push webhook / poll| Repo
   Repo <--> Git <-->|fetch / push| Remote
   Local -->|push| Remote
 
@@ -65,13 +47,8 @@ flowchart LR
   Ingest --> Cache
   Ingest --> Rates --> HL
   Rates --> Cache
-  Prices -->|sources| State
   Prices --> PH
-  Prices -->|new rows| State
+  Prices --> State
   Prices -->|pending changed| Rates
   Repo -->|commit pending prices| State
   Ingest -->|revision ready| Events
-  Rates -->|rates ready| Events
-
-  classDef planned stroke-dasharray: 4 3, color: #888
-  class LspRelay,LSP planned

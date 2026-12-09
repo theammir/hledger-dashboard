@@ -1,21 +1,16 @@
 sequenceDiagram
-  %% Updated in task 2 to match the code; the version handed in for task 1 is under
-  %% the task1-submitted tag.
   autonumber
   actor A as Author
   participant R as Git remote
-  participant S as Sync runner + Repo service
+  participant S as Repo service
   participant P as Price store
   participant I as Ingest + rates
   participant D as Dashboard
-  participant X as API (widgets, assistant)
-  participant M as Model provider
 
   rect rgba(127,127,127,0.08)
-  note over A,M: S1. Push from the local editor
+  note over A,D: S1. Push from the local editor
   A->>R: git push
-  R-->>S: webhook (or next poll, or Sync now)
-  S->>S: single-flight: triggers during a run join it
+  R-->>S: webhook (or next poll)
   S->>R: fetch, fast-forward
   S->>P: take pending prices
   S->>R: commit "prices: …" on top, push
@@ -25,8 +20,8 @@ sequenceDiagram
   end
 
   rect rgba(127,127,127,0.08)
-  note over A,M: S2. Save in the web editor
-  A->>S: save file (via API, If-Match: revision)
+  note over A,D: S2. Save in the web editor
+  A->>S: save file (via API)
   S->>S: hledger check
   S->>P: take pending prices
   S->>S: one commit: edit + prices
@@ -42,22 +37,8 @@ sequenceDiagram
   end
 
   rect rgba(127,127,127,0.08)
-  note over A,M: S3. Daily price fetch (sources set in the Prices tab)
-  P->>P: pricehist per source, from the day after the latest known price
+  note over A,D: S3. Daily price fetch
+  P->>P: pricehist, trailing 10 days, skip known
   P->>I: rebuild rates only
   I-->>D: SSE "rates"
-  end
-
-  rect rgba(127,127,127,0.08)
-  note over A,M: S4. Assistant prompt on a section or a widget
-  A->>D: prompt
-  D->>X: POST /api/assist {prompt, draft}
-  X->>M: chat/completions: guide, schema, the section with the draft over it
-  M-->>X: get_widget / propose_changes
-  X->>X: check each definition like the widget editor (dry run on the cache)
-  X-->>D: summary + merged draft, nothing saved
-  D->>D: live preview, refined by more prompts
-  A->>D: Save
-  D->>X: POST /api/sections/:id/draft
-  X->>X: versions still current? write widgets (origin llm), else 409
   end

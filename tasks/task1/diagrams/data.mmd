@@ -1,9 +1,7 @@
 erDiagram
-  %% Updated in task 2 to match the code; the version handed in for task 1 is under
-  %% the task1-submitted tag. Column-level schema: tasks/task2/domain.md.
   %% Source of truth: journal files in the git repository.
   %% cache.duckdb (rebuilt on every revision): REVISION .. RATE.
-  %% state.duckdb (persistent, numbered migrations): SETTING .. SYNC_RUN.
+  %% state.duckdb (persistent): SETTING, WIDGET, PENDING_PRICE.
 
   REVISION ||--o{ TXN : contains
   TXN ||--|{ POSTING : has
@@ -15,10 +13,7 @@ erDiagram
   COMMODITY ||--o{ RATE : "valued"
   COMMODITY ||--o{ RATE : "in currency (kind=currency)"
   COMMODITY ||--o{ PENDING_PRICE : "base / quote"
-  COMMODITY ||--o| PRICE_SOURCE : "fetched by"
   SETTING }o--|| COMMODITY : "main_currency"
-  SECTION ||--o{ WIDGET : holds
-  SYNC_RUN }o--o| REVISION : "ingested"
 
   REVISION {
     text sha PK "git commit"
@@ -26,6 +21,7 @@ erDiagram
   }
   TXN {
     int id PK
+    text revision FK
     date date
     text status "unmarked, pending, cleared"
     text description
@@ -42,13 +38,13 @@ erDiagram
   ACCOUNT {
     text name PK "expenses:food:groceries"
     text parent FK
-    text type "hledger A L E R X C V"
-    list roles "from server/config/accounts.json"
+    text type "asset, liability, equity, revenue, expense"
   }
   COMMODITY {
     text symbol PK
     text kind "currency or asset (journal tag)"
     int precision
+    text price_source "pricehist source"
   }
   PRICE {
     date date
@@ -65,44 +61,23 @@ erDiagram
   }
   SETTING {
     text key PK
-    json value
-    int version "optimistic lock"
-  }
-  SECTION {
-    uuid id PK
-    text title
-    double position "order on the page"
-    bool collapsed "opens collapsed"
-    int version "optimistic lock"
+    text value
   }
   WIDGET {
-    uuid id PK
-    uuid section_id FK
-    json definition "SQL query + ECharts view"
-    json grid "x, y, w, h inside its section"
-    text origin "preset, user or llm"
-    int version "optimistic lock"
+    text id PK
+    text title
+    text query "SQL over cache views"
+    json chart "ECharts option"
+    int x
+    int y
+    int w
+    int h
+    text origin "user or llm"
   }
   PENDING_PRICE {
     date date
     text base FK
     text quote FK
-    text rate "as pricehist returned it"
-    text source "pricehist source"
+    decimal rate
     timestamp fetched_at
-  }
-  PRICE_SOURCE {
-    text commodity PK
-    text source "pricehist source or manual"
-    text quote
-    text ticker
-    int version "optimistic lock"
-  }
-  SYNC_RUN {
-    uuid process_id PK
-    text trigger "webhook, poll, manual, save"
-    list caused_by "absorbed trigger ids"
-    text outcome "ok, skipped, failed"
-    text revision
-    text error_code
   }
