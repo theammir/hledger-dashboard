@@ -2,6 +2,7 @@
 // LLMs in tasks/task2/domain.md ("Widget format"). Shared with web/ (package
 // export "./widget").
 import { z } from "zod";
+import type { FieldError } from "./errors.ts";
 import { BUCKETS } from "./period.ts";
 import { stringColumns, stringProblem } from "./templates.ts";
 
@@ -130,16 +131,25 @@ export const WidgetDefinitionSchema = z
         message: `declare $${param} with a default in query.params`,
       });
     }
-    const texts = [
-      ...strings(def.title, ["title"]),
-      ...strings(def.view.echarts, ["view", "echarts"]),
-      ...strings(def.view.seriesFor?.template, ["view", "seriesFor", "template"]),
-    ];
-    for (const [text, path] of texts) {
-      const message = stringProblem(text);
-      if (message) ctx.addIssue({ code: "custom", path, message });
-    }
   });
+
+/**
+ * Formatters and templates in the view that the dashboard cannot fill. Checked when
+ * a widget is saved, not in the schema: the state store parses every stored row
+ * with the schema, so a rule added there later would make widgets saved before it
+ * unreadable and stop the server at startup.
+ */
+export function viewProblems(def: WidgetDefinition): FieldError[] {
+  const texts = [
+    ...strings(def.title, ["title"]),
+    ...strings(def.view.echarts, ["view", "echarts"]),
+    ...strings(def.view.seriesFor?.template, ["view", "seriesFor", "template"]),
+  ];
+  return texts.flatMap(([text, path]) => {
+    const message = stringProblem(text);
+    return message ? [{ path: path.join("."), message }] : [];
+  });
+}
 
 /** Column names a series' `encode` reads: `{x: "date", y: ["a", "b"]}`. */
 function encodeColumns(series: unknown): string[] {

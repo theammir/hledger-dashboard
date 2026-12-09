@@ -8,6 +8,7 @@ import {
 import {
   type Grid,
   referencedColumns,
+  viewProblems,
   type Widget,
   type WidgetDefinition,
   type WidgetDefinitionInput,
@@ -60,6 +61,13 @@ export async function checked(
   input: WidgetDefinitionInput,
 ) {
   const definition = parseDefinition(input);
+  const unfillable = viewProblems(definition);
+  if (unfillable.length > 0) {
+    throw new ValidationError(
+      "The view has formatters or templates the dashboard cannot fill",
+      unfillable,
+    );
+  }
   const columns = await deps.cache.validate(
     definition.query.sql,
     await sampleParams(deps, definition),
@@ -86,6 +94,8 @@ export async function definitionProblems(
   if (!parsed.success) {
     return parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
   }
+  const unfillable = viewProblems(parsed.data);
+  if (unfillable.length > 0) return unfillable;
   const described = await deps.cache.describe(
     parsed.data.query.sql,
     await sampleParams(deps, parsed.data),

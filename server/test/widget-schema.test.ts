@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { GridSchema, referencedColumns, WidgetDefinitionSchema } from "../src/domain/widget.ts";
+import {
+  GridSchema,
+  referencedColumns,
+  viewProblems,
+  WidgetDefinitionSchema,
+} from "../src/domain/widget.ts";
 
 const minimal = {
   title: "Spending",
@@ -47,15 +52,11 @@ test("the grid must fit 12 columns", () => {
   assert.equal(GridSchema.safeParse({ x: 0, y: 0, w: 0, h: 2 }).success, false);
 });
 
-test("view strings: unknown formatters and templates, and formats in ECharts templates, are rejected", () => {
-  const withView = (echarts: Record<string, unknown>) =>
-    WidgetDefinitionSchema.safeParse({ ...minimal, view: { echarts } });
-  const messages = (echarts: Record<string, unknown>) => {
-    const result = withView(echarts);
-    return result.success
-      ? []
-      : result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
-  };
+test("view strings: unknown formatters and templates, and formats in ECharts templates, are problems", () => {
+  const messages = (echarts: Record<string, unknown>) =>
+    viewProblems(WidgetDefinitionSchema.parse({ ...minimal, view: { echarts } })).map(
+      (p) => `${p.path}: ${p.message}`,
+    );
   assert.match(
     messages({ yAxis: { axisLabel: { formatter: "$fmt:pct" } } }).join(),
     /yAxis.axisLabel.formatter: unknown formatter/,
@@ -68,15 +69,24 @@ test("view strings: unknown formatters and templates, and formats in ECharts tem
     messages({ series: [{ type: "pie", label: { formatter: "{b}: {@amount|money}" } }] }).join(),
     /take no format/,
   );
-  assert.equal(
-    withView({ series: [{ type: "pie", label: { formatter: "{b}: {@amount} ({d}%)" } }] }).success,
-    true,
+  assert.deepEqual(
+    messages({ series: [{ type: "pie", label: { formatter: "{b}: {@amount} ({d}%)" } }] }),
+    [],
   );
-  assert.equal(
-    withView({ title: { text: "{{last.total|money}} of {{first.total}}" }, x: "{{repeat}}" })
-      .success,
-    true,
+  assert.deepEqual(
+    messages({ title: { text: "{{last.total|money}} of {{first.total}}" }, x: "{{repeat}}" }),
+    [],
   );
+});
+
+test("the schema still reads a stored widget whose view breaks a save-time rule", () => {
+  // Stored rows are parsed with the schema on every read; a save-time rule in the
+  // schema stopped the server at startup on a widget saved before the rule existed.
+  const stored = {
+    ...minimal,
+    view: { echarts: { series: [{ type: "pie", label: { formatter: "{@amount|money}" } }] } },
+  };
+  assert.equal(WidgetDefinitionSchema.safeParse(stored).success, true);
 });
 
 test("columns read by encode and templates count as referenced", () => {
