@@ -5,7 +5,13 @@ import { before, test } from "node:test";
 import { createOpenAiCompatibleInference } from "../src/adapters/openai/inference.ts";
 import { assist, LIMITS, saveDraft } from "../src/app/assist.ts";
 import { createApp } from "../src/app.ts";
-import { type Draft, mergeProposal, overlay, type StoredWidget } from "../src/domain/draft.ts";
+import {
+  type Draft,
+  mergeProposal,
+  overlay,
+  type StoredWidget,
+  turnChanges,
+} from "../src/domain/draft.ts";
 import { ConflictError, UnavailableError, ValidationError } from "../src/domain/errors.ts";
 import type { Widget } from "../src/domain/widget.ts";
 import type { Deps } from "../src/ports/deps.ts";
@@ -116,6 +122,27 @@ test("a proposal naming an unknown widget is rejected per change", () => {
   });
 });
 
+test("ADR 0023: a turn reports the widgets it added, changed, removed or put back", () => {
+  const saved = [stored("w1"), stored("w2"), stored("w3")];
+  const before: Draft = [
+    { op: "add", id: "draft-1", definition: { title: "new" }, grid },
+    { op: "replace", widgetId: "w1", baseVersion: 1, definition: { title: "w1 v2" }, grid },
+    { op: "add", id: "draft-2", definition: { title: "kept" }, grid },
+  ];
+  const after: Draft = [
+    { op: "add", id: "draft-1", definition: { title: "new v2" }, grid },
+    { op: "add", id: "draft-2", definition: { title: "kept" }, grid },
+    { op: "remove", widgetId: "w2", baseVersion: 1 },
+    { op: "add", id: "draft-3", definition: { title: "newer" }, grid },
+  ];
+  assert.deepEqual(turnChanges(saved, before, after), [
+    { id: "draft-1", title: "new v2", op: "changed" },
+    { id: "w2", title: "w2", op: "removed" },
+    { id: "draft-3", title: "newer", op: "added" },
+    { id: "w1", title: "w1", op: "put back" },
+  ]);
+});
+
 test("UC8: the model reads a widget, fixes a rejected query, and the draft comes back unsaved", async () => {
   const target = cashflow.widgets[0];
   assert.ok(target);
@@ -193,13 +220,92 @@ test("UC8: a follow-up prompt sees the draft as the section, and can replace a d
   assert.equal(change?.op === "add" && change.definition.title, "Count");
 });
 
+// FEEDBACK(task2): "return the cash flow view to how it was" failed: the model saw
+// only the draft. See tasks/task2/ai/30-feedback-refine-loses-saved-version.md
+test("UC8 (ADR 0023): a refinement gets the earlier turns and the saved version, and can put a widget back", async () => {
+  const target = cashflow.widgets[0];
+  assert.ok(target);
+  const turned = { ...target.definition, title: "Turned" };
+  const draft: Draft = [
+    { op: "add", id: "draft-1", definition: bigNumber, grid: { ...grid, y: 20 } },
+    {
+      op: "replace",
+      widgetId: target.id,
+      baseVersion: target.version,
+      definition: turned,
+      grid: target.grid,
+    },
+  ];
+  const turns = [
+    {
+      prompt: "add a count and turn the bars",
+      reply: "Added a count and turned the bars",
+      changes: [
+        { id: "draft-1", title: "Transactions", op: "added" as const },
+        { id: target.id, title: "Turned", op: "changed" as const },
+      ],
+    },
+  ];
+  let saved: { definition: unknown; grid: unknown } | undefined;
+  const { inference, seen } = scripted([
+    () => tools(call("get_widget", { id: target.id })),
+    (messages) => {
+      const reply = messages.at(-1);
+      saved = JSON.parse(String(reply?.role === "tool" && reply.content)).saved;
+      return tools(
+        call("propose_changes", {
+          summary: "Put it back",
+          changes: [{ op: "replace", widgetId: target.id, ...(saved as object) }],
+        }),
+      );
+    },
+    () => tools(call("finish", { summary: "Put the chart back as it was" })),
+  ]);
+  const logs = captureLogs();
+  const result = await assist(
+    { ...deps, inference },
+    { sectionId: cashflow.id, prompt: "return it to how it was", draft, turns },
+  );
+  logs.restore();
+
+  const first = seen[0] ?? [];
+  assert.deepEqual(
+    first.map((m) => m.role),
+    ["system", "user", "assistant", "user"],
+    "the earlier turn comes before the section",
+  );
+  assert.equal(first[1]?.content, "add a count and turn the bars");
+  assert.match(String(first[2]?.content), /changed .* "Turned"/);
+  assert.match(String(first[3]?.content), /\(changed in this draft\): "Turned"/);
+  assert.deepEqual(saved, { definition: target.definition, grid: target.grid });
+
+  assert.equal(result.outcome, "proposed");
+  assert.deepEqual(
+    result.draft.map((c) => c.op),
+    ["add"],
+    "a replace equal to the saved widget leaves the draft",
+  );
+  assert.deepEqual(result.turn, {
+    prompt: "return it to how it was",
+    reply: "Put the chart back as it was",
+    changes: [{ id: target.id, title: target.definition.title, op: "put back" }],
+  });
+  const request = logs.lines.find((l) => l.event === "assist.request");
+  assert.equal(request?.turns, 1);
+});
+
 test("UC8: a text reply ends the loop; repeated rejections and missing config fail", async () => {
   const answer = scripted([() => ({ content: "Which account?", toolCalls: [] })]);
   const result = await assist(
     { ...deps, inference: answer.inference },
     { sectionId: cashflow.id, prompt: "chart it", draft: [] },
   );
-  assert.deepEqual(result, { outcome: "answered", message: "Which account?", draft: [] });
+  assert.deepEqual(result, {
+    outcome: "answered",
+    message: "Which account?",
+    draft: [],
+    turn: { prompt: "chart it", reply: "Which account?", changes: [] },
+  });
 
   const bad = () =>
     tools(call("propose_changes", { summary: "x", changes: [{ op: "remove", widgetId: "nope" }] }));
@@ -283,6 +389,13 @@ test("UC8 routes: the assistant flag, preview rows, a saved draft, and a 503 whe
 
   const off = await post("/api/assist", { sectionId: cashflow.id, prompt: "x", draft: [] });
   assert.equal(off.status, 503);
+  const badTurn = await post("/api/assist", {
+    sectionId: cashflow.id,
+    prompt: "x",
+    draft: [],
+    turns: [{ prompt: "y", reply: "z", changes: [{ id: "w", title: "t", op: "moved" }] }],
+  });
+  assert.equal(badTurn.status, 400, "turns are checked like the draft");
 
   const on = createApp({
     ...deps,

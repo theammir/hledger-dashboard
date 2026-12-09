@@ -1,7 +1,7 @@
 // Request checks for the assistant's draft and the model's proposals (ADR 0020).
 // The types they produce are declared in draft.ts, which the web app imports.
 import { z } from "zod";
-import type { Draft, Proposal } from "./draft.ts";
+import type { AssistTurn, Draft, Proposal } from "./draft.ts";
 import { GridSchema } from "./widget.ts";
 
 const Json = z.record(z.string(), z.unknown());
@@ -28,6 +28,25 @@ export const DraftSchema: z.ZodType<Draft> = z
     ]),
   )
   .max(50);
+
+/** The draft's earlier turns, as the browser kept them (ADR 0023). */
+export const TurnsSchema: z.ZodType<AssistTurn[]> = z
+  .array(
+    z.object({
+      prompt: z.string().max(4000),
+      reply: z.string().max(4000),
+      changes: z
+        .array(
+          z.object({
+            id: WidgetId,
+            title: z.string().max(200),
+            op: z.enum(["added", "changed", "removed", "put back"]),
+          }),
+        )
+        .max(50),
+    }),
+  )
+  .max(30);
 
 export const ProposalSchema: z.ZodType<Proposal> = z.object({
   summary: z.string().min(1).max(2000),

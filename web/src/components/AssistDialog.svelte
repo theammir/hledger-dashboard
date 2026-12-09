@@ -1,15 +1,17 @@
 <script lang="ts">
-  import type { Draft } from "@hledger-dashboard/server/draft";
+  import type { AssistTurn, Draft } from "@hledger-dashboard/server/draft";
   import type { Section, Widget } from "@hledger-dashboard/server/widget";
   import { ApiError, startAction, unwrap } from "../lib/api.ts";
 
   // One prompt to the assistant (ADR 0020). The answer is a draft for the section,
   // which the dashboard previews; nothing is saved here. A text answer (a
-  // question, or why it cannot) stays open so the user can reply.
+  // question, or why it cannot) stays open so the user can reply; the reply is sent
+  // with the question as an earlier turn (ADR 0023).
   let {
     section,
     widget,
     draft,
+    turns,
     range,
     model,
     onresult,
@@ -19,25 +21,30 @@
     /** The widget the prompt was opened on, or null for the whole section. */
     widget: Widget | null;
     draft: Draft;
+    /** The draft's earlier turns, kept by the dashboard. */
+    turns: AssistTurn[];
     /** The range on screen: the model sees its widgets' rows over it (ADR 0022). */
     range: { from: string; to: string };
     model: string;
-    onresult: (draft: Draft, summary: string) => void;
+    /** The new draft, and every turn that led to it, including this dialog's. */
+    onresult: (draft: Draft, turns: AssistTurn[]) => void;
     onclose: () => void;
   } = $props();
 
   let prompt = $state("");
   let busy = $state(false);
-  let answer = $state<string | null>(null);
+  // Text answers in this dialog; they join the draft's turns once a proposal comes.
+  let asked = $state<AssistTurn[]>([]);
   let problems = $state<string[]>([]);
 
   async function send() {
     if (!prompt.trim() || busy) return;
     busy = true;
-    answer = null;
     problems = [];
     const { api } = startAction();
     try {
+      // The request accepts at most 30 turns; the oldest go first.
+      const earlier = [...turns, ...asked].slice(-30);
       const result = await unwrap(
         api.api.assist.$post({
           json: {
@@ -45,12 +52,17 @@
             ...(widget ? { widgetId: widget.id } : {}),
             prompt,
             draft,
+            turns: earlier,
             range: { from: range.from, to: range.to },
           },
         }),
       );
-      if (result.outcome === "proposed") onresult(result.draft as Draft, result.summary);
-      else answer = result.message;
+      if (result.outcome === "proposed") {
+        onresult(result.draft as Draft, [...earlier, result.turn as AssistTurn]);
+      } else {
+        asked = [...asked, result.turn as AssistTurn];
+        prompt = "";
+      }
     } catch (e) {
       problems =
         e instanceof ApiError
@@ -81,10 +93,10 @@
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
       }}
     ></textarea>
-    {#if answer}
-      <p class="answer">{answer}</p>
-      <p class="hint">The model does not see earlier prompts: edit yours with the details.</p>
-    {/if}
+    {#each asked as turn}
+      <p class="asked">{turn.prompt}</p>
+      <p class="answer">{turn.reply}</p>
+    {/each}
     {#each problems as p}
       <p class="problem">{p}</p>
     {/each}
@@ -102,6 +114,7 @@
   .hint { margin: 0; color: #888; font-size: 12px; }
   textarea { width: 100%; box-sizing: border-box; background: #111; color: #ddd; border: 1px solid #444; padding: 6px; font: inherit; }
   .answer { background: #222; border-left: 3px solid #7fb8e0; margin: 0; padding: 6px 8px; white-space: pre-wrap; font-size: 13px; }
+  .asked { color: #aaa; margin: 0; font-size: 13px; white-space: pre-wrap; }
   .problem { color: #ff8a80; margin: 2px 0; font-size: 13px; }
   .actions { display: flex; gap: 8px; }
 </style>

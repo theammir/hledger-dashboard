@@ -27,6 +27,26 @@ export interface Proposal {
   changes: ProposedChange[];
 }
 
+/** What one turn did to a widget, for the turn history (ADR 0023). */
+export interface TurnChange {
+  id: string;
+  title: string;
+  /** "put back": the draft no longer changes this saved widget. */
+  op: "added" | "changed" | "removed" | "put back";
+}
+
+/**
+ * One earlier prompt of a draft and what came of it. The browser keeps the turns
+ * with the draft and sends them with each prompt, so a refinement can refer to
+ * earlier ones (ADR 0023).
+ */
+export interface AssistTurn {
+  prompt: string;
+  /** The model's summary, or its text answer. */
+  reply: string;
+  changes: TurnChange[];
+}
+
 export interface StoredWidget {
   id: string;
   definition: unknown;
@@ -69,6 +89,35 @@ export function overlay(stored: readonly StoredWidget[], draft: Draft): DraftIte
     }
   }
   return items;
+}
+
+const entryId = (c: DraftChange) => (c.op === "add" ? c.id : c.widgetId);
+const titleOf = (definition: unknown) =>
+  String((definition as { title?: unknown } | null)?.title ?? "");
+
+/** The widgets one turn touched: entries it added, altered or dropped from the draft. */
+export function turnChanges(
+  stored: readonly StoredWidget[],
+  before: Draft,
+  after: Draft,
+): TurnChange[] {
+  const savedTitle = (id: string) => titleOf(stored.find((w) => w.id === id)?.definition);
+  const same = (a: DraftChange, b: DraftChange) => JSON.stringify(a) === JSON.stringify(b);
+  const touched = after.flatMap((c): TurnChange[] => {
+    const earlier = before.find((b) => entryId(b) === entryId(c));
+    if (earlier && same(earlier, c)) return [];
+    if (c.op === "remove")
+      return [{ id: c.widgetId, title: savedTitle(c.widgetId), op: "removed" }];
+    const op = c.op === "add" && !earlier ? "added" : "changed";
+    return [{ id: entryId(c), title: titleOf(c.definition), op }];
+  });
+  const dropped = before.flatMap((b): TurnChange[] => {
+    if (after.some((c) => entryId(c) === entryId(b))) return [];
+    return b.op === "add"
+      ? [{ id: b.id, title: titleOf(b.definition), op: "removed" }]
+      : [{ id: b.widgetId, title: savedTitle(b.widgetId), op: "put back" }];
+  });
+  return [...touched, ...dropped];
 }
 
 /** The first free row under the tiles the preview keeps. */

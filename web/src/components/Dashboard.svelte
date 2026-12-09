@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { type Draft, type DraftMark, overlay } from "@hledger-dashboard/server/draft";
+  import {
+    type AssistTurn,
+    type Draft,
+    type DraftMark,
+    overlay,
+  } from "@hledger-dashboard/server/draft";
   import type { Section, Widget } from "@hledger-dashboard/server/widget";
   import { startAction, unwrap } from "../lib/api.ts";
   import { layout } from "../lib/dashboard/layout.ts";
@@ -35,8 +40,9 @@
   let assistant = $state<{ model: string } | null>(null);
   // The assistant's unsaved changes per section, previewed in place (ADR 0020).
   // Kept only in this page: a reload drops them.
-  // Each prompt's summary is kept, since the draft holds what all of them changed.
-  let drafts = $state<Record<string, { draft: Draft; summaries: string[] }>>({});
+  // The turns that led to the draft go with it: the bar shows their summaries, and
+  // each further prompt sends them so it can build on them (ADR 0023).
+  let drafts = $state<Record<string, { draft: Draft; turns: AssistTurn[] }>>({});
   let asking = $state<{ section: Section; widget: Widget | null } | null>(null);
 
   // The URL hash is the source of truth: every change goes through it, so the
@@ -286,8 +292,8 @@
         {@const entry = drafts[section.id]}
         <div class="draft">
           <ul class="summary">
-            {#each entry?.summaries ?? [] as summary}
-              <li>✨ {summary}</li>
+            {#each (entry?.turns ?? []).filter((t) => t.changes.length > 0) as turn}
+              <li>✨ {turn.reply}</li>
             {/each}
             {#each changeLines(section.id, entry?.draft ?? []) as line}
               <li class="change">{line}</li>
@@ -375,11 +381,13 @@
     section={target.section}
     widget={target.widget}
     draft={drafts[target.section.id]?.draft ?? []}
+    turns={drafts[target.section.id]?.turns ?? []}
     {range}
     model={assistant.model}
-    onresult={(draft, summary) => {
-      const earlier = drafts[target.section.id]?.summaries ?? [];
-      drafts[target.section.id] = { draft, summaries: [...earlier, summary] };
+    onresult={(draft, turns) => {
+      // Every change put back: nothing is left to save or build on.
+      if (draft.length === 0) delete drafts[target.section.id];
+      else drafts[target.section.id] = { draft, turns };
       folded[target.section.id] = false;
       asking = null;
     }}

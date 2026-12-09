@@ -1,18 +1,22 @@
-// UC8: the assistant (ADR 0020, amended by 0022). One prompt runs a short tool
-// loop: the model reads the section with the draft laid over it, may read single
-// widgets, and proposes changes, which are checked like the widget editor's and
-// merged into the draft. A proposal that passes is answered with a sample of its
-// rows; the model then calls finish or proposes fixes. Every turn is logged under
-// the prompt's process id, and one assist_run row counts what it used. Nothing is
-// saved until saveDraft().
+// UC8: the assistant (ADR 0020, amended by 0022 and 0023). One prompt runs a short
+// tool loop: the model gets the draft's earlier turns, reads the section with the
+// draft laid over it, may read single widgets (with their saved version when the
+// draft changed them), and proposes changes, which are checked like the widget
+// editor's and merged into the draft. A proposal that passes is answered with a
+// sample of its rows; the model then calls finish or proposes fixes. Every turn is
+// logged under the prompt's process id, and one assist_run row counts what it
+// used. Nothing is saved until saveDraft().
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
+  type AssistTurn,
   type Draft,
   type DraftItem,
   mergeProposal,
   overlay,
   type Proposal,
   type StoredWidget,
+  turnChanges,
 } from "../domain/draft.ts";
 import { ProposalSchema } from "../domain/draft-schema.ts";
 import {
@@ -42,20 +46,23 @@ export interface AssistRequest {
   widgetId?: string | undefined;
   prompt: string;
   draft: Draft;
+  /** The draft's earlier prompts and what came of them (ADR 0023). */
+  turns?: AssistTurn[] | undefined;
   /** The range the dashboard shows; the model sees its result over it (ADR 0022). */
   range?: { from: string; to: string } | undefined;
 }
 
+/** Every result carries the turn it adds, for the browser to keep with the draft. */
 export type AssistResult =
-  | { outcome: "proposed"; summary: string; draft: Draft }
+  | { outcome: "proposed"; summary: string; draft: Draft; turn: AssistTurn }
   /** The model answered in text: a question, or why it cannot do it. The draft is unchanged. */
-  | { outcome: "answered"; message: string; draft: Draft };
+  | { outcome: "answered"; message: string; draft: Draft; turn: AssistTurn };
 
 const TOOLS: ToolSpec[] = [
   {
     name: "get_widget",
     description:
-      "The full definition and grid of one widget: of this section, or of another section to copy from.",
+      "The full definition and grid of one widget: of this section, or of another section to copy from. For a widget this draft changed or removed, also its saved version.",
     parameters: {
       type: "object",
       properties: { id: { type: "string" } },
@@ -151,7 +158,7 @@ async function summaryLine(deps: AssistDeps, item: DraftItem): Promise<string> {
     "error" in described ? `query fails: ${described.error}` : described.columns.join(", ");
   const { x, y, w, h } = item.grid;
   return [
-    `- ${item.id}${item.mark === "added" ? " (new in this draft)" : ""}: "${def.title ?? ""}"`,
+    `- ${item.id}${item.mark ? MARKS[item.mark] : ""}: "${def.title ?? ""}"`,
     `grid ${x},${y} ${w}x${h}`,
     `charts: ${chartTypes(def)}`,
     `columns: ${columns}`,
@@ -160,6 +167,12 @@ async function summaryLine(deps: AssistDeps, item: DraftItem): Promise<string> {
     ...(def.interactions ? [`interactions: ${JSON.stringify(def.interactions)}`] : []),
   ].join(" | ");
 }
+
+const MARKS = {
+  added: " (new in this draft)",
+  replaced: " (changed in this draft)",
+  removed: " (removed in this draft)",
+} as const;
 
 type LooseDefinition = {
   title?: string;
@@ -198,6 +211,7 @@ async function firstMessages(
         today: deps.clock.today(),
       }),
     },
+    ...(request.turns ?? []).flatMap(turnMessages),
     {
       role: "user",
       content: [
@@ -224,6 +238,43 @@ async function firstMessages(
       ].join("\n\n"),
     },
   ];
+}
+
+/**
+ * An earlier turn as the chat it was: the prompt, then the reply with the widgets
+ * it touched. Its tool calls and rejections are left out (ADR 0023).
+ */
+function turnMessages(turn: AssistTurn): ChatMessage[] {
+  const changed = turn.changes.map((c) => `${c.op} ${c.id} "${c.title}"`).join("; ");
+  return [
+    { role: "user", content: turn.prompt },
+    {
+      role: "assistant",
+      content: changed ? `${turn.reply}\n(${changed})` : turn.reply,
+      toolCalls: [],
+    },
+  ];
+}
+
+/**
+ * A replace that brings a saved widget back to its saved definition and grid is
+ * no change: it leaves the draft, so "put it back" empties that entry rather than
+ * leaving a "changed" widget that equals the saved one.
+ */
+function withoutNoOps(stored: readonly StoredWidget[], draft: Draft): Draft {
+  // JSON drops keys whose value is undefined, which parsing may add.
+  const plain = (value: unknown) => JSON.parse(JSON.stringify(value)) as unknown;
+  return draft.filter((c) => {
+    if (c.op !== "replace") return true;
+    const saved = stored.find((w) => w.id === c.widgetId);
+    const parsed = WidgetDefinitionSchema.safeParse(c.definition);
+    return !(
+      saved &&
+      parsed.success &&
+      isDeepStrictEqual(plain(parsed.data), plain(saved.definition)) &&
+      isDeepStrictEqual(plain(c.grid), plain(saved.grid))
+    );
+  });
 }
 
 /** Checks a proposal; on success the merged draft, otherwise errors for the model. */
@@ -255,7 +306,9 @@ async function tryProposal(
   ).flat();
   if (problems.length > 0) return { errors: problems };
   const merged = mergeProposal(stored, draft, parsed.data.changes);
-  return "errors" in merged ? merged : { proposal: parsed.data, draft: merged.draft };
+  return "errors" in merged
+    ? merged
+    : { proposal: parsed.data, draft: withoutNoOps(stored, merged.draft) };
 }
 
 /**
@@ -287,11 +340,21 @@ interface Accepted {
   draft: Draft;
 }
 
-const proposed = (accepted: Accepted, summary?: string): AssistResult => ({
-  outcome: "proposed",
-  summary: summary?.trim() || accepted.summary,
-  draft: accepted.draft,
-});
+/** The result of a prompt that ends on an accepted proposal, with its turn. */
+function proposed(ctx: ToolContext, summary?: string): AssistResult {
+  const accepted = ctx.accepted as Accepted;
+  const reply = summary?.trim() || accepted.summary;
+  return {
+    outcome: "proposed",
+    summary: reply,
+    draft: accepted.draft,
+    turn: {
+      prompt: ctx.prompt,
+      reply,
+      changes: turnChanges(ctx.stored, ctx.base, accepted.draft),
+    },
+  };
+}
 
 async function loop(
   deps: AssistDeps,
@@ -305,7 +368,8 @@ async function loop(
   const widgets = await deps.state.listWidgets();
   const stored = inSection(widgets, request.sectionId);
   checkDraftTargets(stored, request.draft);
-  const items = overlay(stored, request.draft).filter((i) => i.mark !== "removed");
+  // Removed widgets stay in the summary, marked, so the model can bring them back.
+  const items = overlay(stored, request.draft);
   const elsewhere = widgets
     .filter((w) => w.sectionId !== request.sectionId)
     .map((widget) => ({
@@ -313,7 +377,8 @@ async function loop(
       section: sections.find((s) => s.id === widget.sectionId)?.title ?? "",
     }));
   const messages = await firstMessages(deps, request, section?.title ?? "", items, elsewhere);
-  const [system, user] = messages;
+  const system = messages[0];
+  const user = messages.at(-1);
   log.info({
     event: "assist.request",
     model: inference.model,
@@ -321,6 +386,7 @@ async function loop(
     widgetId: request.widgetId,
     prompt: request.prompt,
     draftChanges: request.draft.length,
+    turns: request.turns?.length ?? 0,
     range: request.range,
     // The system prompt is rebuilt from the code and the cache, so its hash tells
     // which one was used without repeating it on every request (ADR 0022).
@@ -337,8 +403,16 @@ async function loop(
   const ctx: ToolContext = {
     deps,
     stored,
-    readable: [...items, ...elsewhere.map((e) => e.widget)],
+    readable: [
+      ...items.map((item) => readable(item, stored)),
+      ...elsewhere.map(({ widget }) => ({
+        id: widget.id,
+        definition: widget.definition,
+        grid: widget.grid,
+      })),
+    ],
     base: request.draft,
+    prompt: request.prompt,
     range: request.range,
     accepted: null,
   };
@@ -358,7 +432,7 @@ async function loop(
         }
         throw error;
       });
-    if (!reply) return proposed(ctx.accepted as Accepted);
+    if (!reply) return proposed(ctx);
     tally.promptTokens += reply.usage?.promptTokens ?? 0;
     tally.completionTokens += reply.usage?.completionTokens ?? 0;
     if (reply.usage?.cost !== undefined) tally.cost = (tally.cost ?? 0) + reply.usage.cost;
@@ -379,11 +453,13 @@ async function loop(
       ms: Math.round(performance.now() - started),
     });
     if (reply.toolCalls.length === 0) {
-      if (ctx.accepted) return proposed(ctx.accepted);
+      if (ctx.accepted) return proposed(ctx);
+      const message = reply.content?.trim() || "The model gave no answer.";
       return {
         outcome: "answered",
-        message: reply.content?.trim() || "The model gave no answer.",
+        message,
         draft: request.draft,
+        turn: { prompt: request.prompt, reply: message, changes: [] },
       };
     }
     messages.push({ role: "assistant", content: reply.content, toolCalls: reply.toolCalls });
@@ -395,7 +471,7 @@ async function loop(
         tally.failed += 1;
         lastErrors = result.rejected;
         if (tally.failed >= LIMITS.failedProposals) {
-          if (ctx.accepted) return proposed(ctx.accepted);
+          if (ctx.accepted) return proposed(ctx);
           throw new ValidationError(
             `The model's changes failed the checks ${tally.failed} times`,
             lastErrors,
@@ -405,16 +481,36 @@ async function loop(
       messages.push({ role: "tool", toolCallId: call.id, content: result.text });
     }
   }
-  if (ctx.accepted) return proposed(ctx.accepted);
+  if (ctx.accepted) return proposed(ctx);
   throw new ValidationError(`The model did not finish in ${LIMITS.rounds} rounds`, lastErrors);
+}
+
+interface Readable {
+  id: string;
+  definition: unknown;
+  grid: unknown;
+  /** The stored version of a widget the draft replaced or removed (ADR 0023). */
+  saved?: { definition: unknown; grid: unknown } | undefined;
+}
+
+function readable(item: DraftItem, stored: readonly StoredWidget[]): Readable {
+  const saved = item.mark === "replaced" ? stored.find((w) => w.id === item.id) : undefined;
+  return {
+    id: item.id,
+    definition: item.definition,
+    grid: item.grid,
+    // A removed widget is shown as saved already; say so rather than repeat it.
+    ...(saved ? { saved: { definition: saved.definition, grid: saved.grid } } : {}),
+  };
 }
 
 interface ToolContext {
   deps: AssistDeps;
   stored: readonly StoredWidget[];
-  readable: readonly { id: string; definition: unknown; grid: unknown }[];
+  readable: readonly Readable[];
   /** The draft the prompt started from. */
   base: Draft;
+  prompt: string;
   range: AssistRequest["range"];
   /** The latest proposal that passed; a further proposal refines it. */
   accepted: Accepted | null;
@@ -431,7 +527,12 @@ async function runTool(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
     const item = ctx.readable.find((i) => i.id === id);
     return {
       text: item
-        ? JSON.stringify({ id: item.id, definition: item.definition, grid: item.grid })
+        ? JSON.stringify({
+            id: item.id,
+            definition: item.definition,
+            grid: item.grid,
+            ...(item.saved ? { saved: item.saved } : {}),
+          })
         : `No widget "${String(id)}".`,
     };
   }
@@ -446,7 +547,7 @@ async function runTool(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
     ctx.accepted = { summary: result.proposal.summary, draft: result.draft };
     const shown = changedWidgets(ctx.stored, draft, result.draft, result.proposal);
     // Removals alone have no rows to look at: done without another round.
-    if (shown.length === 0) return { finished: proposed(ctx.accepted) };
+    if (shown.length === 0) return { finished: proposed(ctx) };
     return { text: await samplesText(ctx.deps, shown, ctx.range) };
   }
   if (call.name === "finish") {
@@ -454,7 +555,7 @@ async function runTool(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
       return { text: "Nothing has been proposed yet: call propose_changes, or answer in text." };
     }
     const summary = (call.arguments as { summary?: unknown } | undefined)?.summary;
-    return { finished: proposed(ctx.accepted, typeof summary === "string" ? summary : "") };
+    return { finished: proposed(ctx, typeof summary === "string" ? summary : "") };
   }
   return {
     text: `There is no tool "${call.name}". Use get_widget, propose_changes or finish.`,

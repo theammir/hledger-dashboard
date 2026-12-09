@@ -256,7 +256,8 @@ section's first row.
 
 With `AI_API_KEY` and `AI_MODEL` set, each section and each widget has a ✨ button
 that opens a prompt ([ADR 0020](/adr/0020-ai-widget-assistant.md), amended by
-[ADR 0022](/adr/0022-assistant-traces-usage-and-result-feedback.md)). The model
+[ADR 0022](/adr/0022-assistant-traces-usage-and-result-feedback.md) and
+[ADR 0023](/adr/0023-refinement-builds-on-the-draft.md)). The model
 changes widgets of that one section only.
 
 - **What the model gets:** the widget format, its JSON schema, the columns of the
@@ -298,12 +299,22 @@ changes widgets of that one section only.
 - **The draft:** the accepted changes are not saved. The section shows them in
   place: new widgets marked "new", replaced ones "changed", removed ones dimmed.
   They work like saved ones; new and changed ones read their rows through
-  `POST /api/widgets/preview/data`. A bar lists each prompt's summary and each change
+  `POST /api/widgets/preview/data`. A bar lists the summary of each turn that
+  changed something and each change
   by widget title ("changed: Spending → Commodities"), with Refine,
   Save and Discard. The draft lives in the page; a reload drops it.
-- **Refining:** a further prompt, on the section or on any of its widgets, sends the
-  draft along, and the model sees the section as the preview shows it. Earlier
-  prompts are not sent. A change to a drafted widget updates its entry in the draft.
+- **Refining** ([ADR 0023](/adr/0023-refinement-builds-on-the-draft.md)): a further
+  prompt, on the section or on any of its widgets, builds on the draft. The page
+  keeps the draft's turns (each prompt, the model's summary or text answer, and the
+  widgets it added, changed, removed or put back) and sends them with the draft; the
+  model gets them as the earlier chat, without their tool calls, before the section
+  as the preview shows it. The section summary marks widgets new, changed or removed
+  in this draft, and `get_widget` on a changed one also returns `saved`, its
+  definition and grid before the draft, so "put it back" is a replace with the saved
+  version. A replace equal to the saved widget leaves the draft; when nothing is left
+  the draft and its turns are dropped. A change to a drafted widget updates its entry
+  in the draft. A text answer in the prompt dialog joins the turns once a proposal
+  follows; closing the dialog drops it. At most the last 30 turns are sent.
 - **Saving** checks the whole draft again and writes it with `origin = 'llm'`. A
   widget edited since the draft was based on it fails the save with `Conflict`, and
   nothing is written.

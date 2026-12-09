@@ -2,7 +2,7 @@ flowchart TB
   subgraph Web["web/ (Svelte SPA)"]
     Dash["Dashboard<br/>grid, date range, main currency"]
     WR["Widget runtime<br/>SQL rows → ECharts dataset<br/>svelte:boundary per tile"]
-    Draft["Assistant draft<br/>per section, laid over it<br/>until Save or Discard"]
+    Draft["Assistant draft<br/>per section, with its turns;<br/>laid over it until Save or Discard"]
     Ed["Journal editor"]
     Api["api wrapper<br/>X-Process-Id per action,<br/>problem+json → ApiError"]
     Dash --> WR
