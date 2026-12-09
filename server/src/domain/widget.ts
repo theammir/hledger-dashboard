@@ -192,10 +192,73 @@ export function viewProblems(def: WidgetDefinition): FieldError[] {
     ...strings(def.view.echarts, ["view", "echarts"]),
     ...strings(def.view.seriesFor?.template, ["view", "seriesFor", "template"]),
   ];
-  return texts.flatMap(([text, path]) => {
+  const unfilled = texts.flatMap(([text, path]) => {
     const message = stringProblem(text);
     return message ? [{ path: path.join("."), message }] : [];
   });
+  return [...unfilled, ...axisProblems(def)];
+}
+
+/** Series that ECharts draws on an x/y grid, unless they name another coordinate system. */
+const CARTESIAN = new Set([
+  "line",
+  "bar",
+  "scatter",
+  "effectScatter",
+  "pictorialBar",
+  "candlestick",
+  "boxplot",
+]);
+
+/** The view's series, with the path to each; a `seriesFor` template stands for its copies. */
+export function viewSeries(
+  def: WidgetDefinition,
+): Array<{ series: CartesianSeries; path: string }> {
+  return [
+    ...[def.view.echarts.series ?? []]
+      .flat()
+      .map((s, i) => ({ series: s as CartesianSeries, path: `view.echarts.series.${i}` })),
+    ...(def.view.seriesFor
+      ? [
+          {
+            series: def.view.seriesFor.template as CartesianSeries,
+            path: "view.seriesFor.template",
+          },
+        ]
+      : []),
+  ];
+}
+
+export interface CartesianSeries {
+  type?: unknown;
+  coordinateSystem?: unknown;
+  xAxisIndex?: unknown;
+  yAxisIndex?: unknown;
+  encode?: { x?: unknown; y?: unknown };
+}
+
+export const onGrid = (s: CartesianSeries) =>
+  typeof s.type === "string" &&
+  CARTESIAN.has(s.type) &&
+  (s.coordinateSystem === undefined || s.coordinateSystem === "cartesian2d");
+
+/**
+ * A bar, line or scatter series needs an xAxis and a yAxis: without them ECharts
+ * throws ("xAxis "0" not found") and the tile stays empty.
+ */
+// FEEDBACK(task2): the assistant's horizontal bar chart had no axes and drew nothing.
+// See tasks/task2/ai/36-feedback-bar-without-axes.md
+function axisProblems(def: WidgetDefinition): FieldError[] {
+  const { echarts } = def.view;
+  const missing = (["xAxis", "yAxis"] as const).filter((axis) => echarts[axis] === undefined);
+  if (missing.length === 0) return [];
+  return viewSeries(def)
+    .filter(({ series }) => onGrid(series))
+    .slice(0, 1)
+    .map(({ series, path }) => ({
+      path,
+      message: `a ${String(series.type)} series needs ${missing.join(" and ")} in view.echarts; for horizontal bars: xAxis {type: "value"}, yAxis {type: "category"}`,
+    }));
 }
 
 /** Column names a series' `encode` reads: `{x: "date", y: ["a", "b"]}`. */

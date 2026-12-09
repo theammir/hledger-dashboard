@@ -8,9 +8,11 @@ import {
 } from "../domain/period.ts";
 import {
   type Grid,
+  onGrid,
   referencedColumns,
   shapeProblems,
   viewProblems,
+  viewSeries,
   type Widget,
   type WidgetDefinition,
   type WidgetDefinitionInput,
@@ -116,7 +118,44 @@ function rowProblems(
       message: `"${drilldown.when}" is false in every row of the first level, so no row can be clicked`,
     });
   }
-  return problems;
+  return [...problems, ...axisTypeProblems(definition, rows)];
+}
+
+/**
+ * Text on a value axis: ECharts reads "Housing" as no number and draws nothing. The
+ * y axis is a value axis unless told otherwise, so horizontal bars (names on y) need
+ * yAxis {type: "category"}.
+ */
+// FEEDBACK(task2): see tasks/task2/ai/36-feedback-bar-without-axes.md
+function axisTypeProblems(
+  definition: WidgetDefinition,
+  rows: readonly Record<string, unknown>[],
+): FieldError[] {
+  const { echarts } = definition.view;
+  return viewSeries(definition).flatMap(({ series, path }) => {
+    if (!onGrid(series)) return [];
+    return (["x", "y"] as const).flatMap((dim) => {
+      const column = series.encode?.[dim];
+      if (typeof column !== "string") return [];
+      const name = dim === "x" ? "xAxis" : "yAxis";
+      const index = Number(series[dim === "x" ? "xAxisIndex" : "yAxisIndex"] ?? 0);
+      const axis = [echarts[name] ?? []].flat()[index] as { type?: unknown } | undefined;
+      if (!axis) return [];
+      const type = axis.type ?? (dim === "x" ? "category" : "value");
+      if (type !== "value" && type !== "log") return [];
+      const text = rows
+        .map((row) => row[column])
+        .find((v) => typeof v === "string" && Number.isNaN(Number(v)));
+      if (text === undefined) return [];
+      const want = /^\d{4}-\d{2}-\d{2}/.test(String(text)) ? '"time" or "category"' : '"category"';
+      return [
+        {
+          path: `${path}.encode.${dim}`,
+          message: `"${column}" holds text ("${String(text)}"), but ${name} is a value axis, so nothing is drawn; set ${name}.type to ${want}`,
+        },
+      ];
+    });
+  });
 }
 
 /**

@@ -13,7 +13,7 @@ before(async () => {
   sectionId = (await deps.state.listSections())[0]?.id ?? "";
 });
 const grid = { x: 0, y: 20, w: 6, h: 3 };
-const view = { echarts: { series: [{ type: "bar" }] } };
+const view = { echarts: { xAxis: {}, yAxis: {}, series: [{ type: "bar" }] } };
 const base = { from: "2025-01-01", to: "2025-12-31" };
 
 test("a new widget's SQL is dry-run before it is stored", async () => {
@@ -285,4 +285,41 @@ test("a pie with a name in several rows, or a drill-down with no clickable row, 
     ),
     (e: unknown) => e instanceof ValidationError && /no row can be clicked/.test(messages(e)),
   );
+});
+
+// FEEDBACK(task2): the assistant's horizontal bar chart had no axes and drew nothing.
+// See tasks/task2/ai/36-feedback-bar-without-axes.md
+test("a bar series without axes, or with names on a value axis, is rejected", async () => {
+  const bars = (echarts: Record<string, unknown>) =>
+    createWidget(deps, {
+      sectionId,
+      definition: {
+        title: "Bars",
+        query: {
+          sql: "SELECT 'Housing' AS name, 100 AS amount UNION ALL SELECT 'Food', 50",
+        },
+        view: {
+          echarts: { ...echarts, series: [{ type: "bar", encode: { x: "amount", y: "name" } }] },
+        },
+      },
+      grid,
+    });
+  const messages = (e: ValidationError) =>
+    e.errors.map((x) => `${x.path}: ${x.message}`).join("; ");
+  await assert.rejects(bars({}), (e: unknown) => {
+    assert.ok(e instanceof ValidationError);
+    assert.match(messages(e), /view\.echarts\.series\.0: a bar series needs xAxis and yAxis/);
+    return true;
+  });
+  // yAxis is a value axis unless told otherwise: the names would draw nothing.
+  await assert.rejects(bars({ xAxis: { type: "value" }, yAxis: {} }), (e: unknown) => {
+    assert.ok(e instanceof ValidationError);
+    assert.match(
+      messages(e),
+      /encode\.y: "name" holds text \("Housing"\), but yAxis is a value axis/,
+    );
+    return true;
+  });
+  const saved = await bars({ xAxis: { type: "value" }, yAxis: { type: "category" } });
+  assert.equal(saved.definition.title, "Bars");
 });

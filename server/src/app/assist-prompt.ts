@@ -87,6 +87,10 @@ The view:
 - The rows become dataset[0]. Series pick columns by name: encode {x: "date", y: "amount"};
   a pie uses encode {itemName: "name", value: "amount"}.
 - Time series use xAxis {type: "time"}. The theme is dark; do not set a background.
+- Bar, line and scatter series need xAxis and yAxis in view.echarts. The x axis is a
+  category axis and the y axis a value axis unless told otherwise. Horizontal bars put
+  the names on y: xAxis {type: "value"}, yAxis {type: "category", inverse: true},
+  encode {x: "amount", y: "name"}.
 - "$fmt:money", "$fmt:compact" and "$fmt:percent" anywhere in the option become formatter
   functions (tooltip.valueFormatter, axisLabel.formatter, series label.formatter). The
   string must be exactly that; a formatter made of it shows the number only.

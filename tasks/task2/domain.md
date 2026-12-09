@@ -452,7 +452,11 @@ first clickable row's value; that level must have rows, and none of them may off
 the same value again or an empty one. A drill-down with a `when` column must have
 at least one clickable row at the first level. A series with `encode.itemName` (a
 pie) must not have a name in two rows (per copy of a repeated widget): each row is a
-slice, so a repeated name splits one category into several slices.
+slice, so a repeated name splits one category into several slices. A bar, line or
+scatter series on the grid needs `xAxis` and `yAxis` (ECharts throws without them,
+and the tile stays empty), and a column of text on a value axis is rejected: the y
+axis is a value axis unless told otherwise, so horizontal bars need
+`yAxis {type: "category"}`.
 Before the query runs, the raw definition is checked for keys the schema does not
 know, which parsing would drop without a word (`series` placed next to
 `view.echarts` instead of inside it), and for a view with no series and no graphic.

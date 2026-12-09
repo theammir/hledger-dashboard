@@ -41,3 +41,4 @@ before the spec was drafted; the exported chat turns are added at the end of the
 | [33-accept-0024.md](/tasks/task2/ai/33-accept-0024.md) | 64 | Author accepts ADR 0024, confirming a separate `move` operation |
 | [34-feedback-mistyped-widget-id.md](/tasks/task2/ai/34-feedback-mistyped-widget-id.md) | 65–66 | **Feedback:** "what went wrong now?": the model mistyped a widget id and the replies did not say which id it meant. The author asks for an ADR on short ids (ADR 0025) |
 | [35-accept-0025.md](/tasks/task2/ai/35-accept-0025.md) | 67–68 | Author asks whether short ids get confused when widgets are rearranged; the ADR says why not, and the author accepts ADR 0025 |
+| [36-feedback-bar-without-axes.md](/tasks/task2/ai/36-feedback-bar-without-axes.md) | 69 | **Feedback:** the added bar chart draws nothing: a bar series without `xAxis`/`yAxis` |
