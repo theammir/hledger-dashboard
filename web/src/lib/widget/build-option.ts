@@ -103,6 +103,17 @@ function highlight(option: Json, row: Row): void {
       itemStyle: { color: "rgba(255, 255, 255, 0.12)" },
       data: [[{ xAxis: row[x] }, { xAxis: row[x] }]],
     };
+    // FEEDBACK(task2): after the assistant narrowed Cash flow, the band no longer
+    // covered the clicked bar. On a category axis ECharts places a bar's markArea at
+    // the axis ticks, and with fewer ticks than bars (thinned out to fit the width)
+    // the band lands between the wrong ticks or shrinks to nothing; resizing changes
+    // the thinning. A tick per category keeps the band on its bar at every width.
+    // See tasks/task2/ai/37-feedback-focus-band-after-resize.md
+    const axis = [option.xAxis ?? []].flat()[0] as Json | undefined;
+    if (axis && (axis.type ?? "category") === "category") {
+      const tick = (axis.axisTick ?? {}) as Json;
+      axis.axisTick = { ...tick, interval: tick.interval ?? 0 };
+    }
   } else {
     first.selectedMode ??= "single";
   }

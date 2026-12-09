@@ -230,3 +230,18 @@ test("{{repeat}} is the copy's value, and templates read the copy's rows", () =>
   assert.equal(fillTemplates("{{repeat}} in {{last.currency}}", context), "USD in UAH");
   assert.equal(fillTemplates("{{repeat}}", ctx([])), "—");
 });
+
+// FEEDBACK(task2): see tasks/task2/ai/37-feedback-focus-band-after-resize.md
+test("a shaded row on a category axis gets a tick per category, so the band fits its bar at any width", () => {
+  const draw = (xAxis: Record<string, unknown>) =>
+    buildOption(
+      { view: { echarts: { xAxis, series: [{ type: "bar", encode: { x: "start", y: "n" } }] } } },
+      { ...ctx([{ start: "2025-01-01" }, { start: "2025-02-01" }]), selected: 1 },
+    ) as { xAxis: { axisTick?: unknown } };
+  assert.deepEqual(draw({ type: "category" }).xAxis.axisTick, { interval: 0 });
+  assert.deepEqual(draw({ axisTick: { show: false, interval: 2 } }).xAxis.axisTick, {
+    show: false,
+    interval: 2,
+  });
+  assert.equal(draw({ type: "time" }).xAxis.axisTick, undefined);
+});
