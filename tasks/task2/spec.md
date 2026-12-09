@@ -129,6 +129,6 @@ Each row runs as one business process with its own `processId`, a UUIDv7
       A stale version or a stale `If-Match` returns 409 (tests).
 - [ ] AC7: Stage B: on the fixture journal, the net-worth preset's SQL matches
       `hledger bal --value=end,<CUR>` (parity test).
-- [ ] AC8: ADRs [0010](/adr/0010-layers-and-dependency-injection.md)–[0024](/adr/0024-assistant-moves-widgets-and-checks-overlap.md)
+- [ ] AC8: ADRs [0010](/adr/0010-layers-and-dependency-injection.md)–[0025](/adr/0025-short-widget-ids-for-the-model.md)
       exist; the diagrams exist as `.mmd` and `.svg` in [tasks/task2/diagrams/](/tasks/task2/diagrams/).
 - [ ] AC9: `pnpm verify` passes.

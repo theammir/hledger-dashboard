@@ -2,7 +2,7 @@
 
 # 0020. An AI assistant that drafts widget changes through an OpenAI-compatible API
 
-- Status: accepted, amended by [adr/0022-assistant-traces-usage-and-result-feedback.md](/adr/0022-assistant-traces-usage-and-result-feedback.md), [adr/0023-refinement-builds-on-the-draft.md](/adr/0023-refinement-builds-on-the-draft.md) and [adr/0024-assistant-moves-widgets-and-checks-overlap.md](/adr/0024-assistant-moves-widgets-and-checks-overlap.md)
+- Status: accepted, amended by [adr/0022-assistant-traces-usage-and-result-feedback.md](/adr/0022-assistant-traces-usage-and-result-feedback.md), [adr/0023-refinement-builds-on-the-draft.md](/adr/0023-refinement-builds-on-the-draft.md), [adr/0024-assistant-moves-widgets-and-checks-overlap.md](/adr/0024-assistant-moves-widgets-and-checks-overlap.md) and [adr/0025-short-widget-ids-for-the-model.md](/adr/0025-short-widget-ids-for-the-model.md)
 - Date: 2026-12-08
 - Assignment: task2
 

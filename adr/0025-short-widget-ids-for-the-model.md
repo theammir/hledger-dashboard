@@ -2,7 +2,7 @@
 
 # 0025. The model refers to widgets by short ids, translated on the server
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-09
 - Assignment: task2
 
@@ -49,9 +49,9 @@ turns) into short ones.
 - Pro: ids of two or three characters, which a model does not mistype.
 - Pro: the rest of the code is unchanged; translation happens where messages go in
   and out.
-- Con: the same widget can have another short id in the next prompt, if a widget
-  before it was added or removed in between. Earlier turns are translated with the
-  current numbering, so a prompt never mixes two.
+- Con: the same widget can have another short id in a later prompt, if a widget
+  of the section was saved or deleted in between. Earlier turns are translated with
+  the current numbering, so a prompt never mixes two.
 - Con: the logs show what the model saw, so a log line needs the mapping to be read.
 
 ### Option C: a short id stored with each widget
@@ -72,6 +72,12 @@ changing what is stored, and the translation stays at one boundary in
 - **Numbering:** at the start of each prompt, the widgets the model can see are
   numbered in the order the summary lists them: the section's saved widgets (with
   the draft over them), then other sections' widgets. Drafted widgets keep `draft-N`.
+  Saved widgets are listed by id, which for UUIDv7 is the order they were created,
+  not by their place on the grid: moving or resizing a widget does not renumber
+  anything, and the numbering is fixed for the whole prompt. Within a draft it stays
+  the same from prompt to prompt, since removed widgets stay listed (marked) and
+  added ones are `draft-N`. It changes only when a widget of the section is saved or
+  deleted outside the draft, or after Save, which also clears the turns.
 - **Out:** every text sent to the model has each real id replaced by its short id:
   the summary, the focused widget, earlier turns (ADR 0023), `get_widget` results,
   the row samples and rejections.
