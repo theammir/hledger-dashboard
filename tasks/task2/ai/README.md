@@ -29,3 +29,4 @@ before the spec was drafted; the exported chat turns are added at the end of the
 | [21-feedback-startup-crash.md](/tasks/task2/ai/21-feedback-startup-crash.md) | 51 | **Author's report:** the server failed at startup on a stored widget that broke the new view-string check; the check moved from the schema to save time |
 | [22-feedback-drilldown-twice.md](/tasks/task2/ai/22-feedback-drilldown-twice.md) | 52 | **Author's feedback:** the assistant's spending drill-down descended twice into each category; drill-downs are now checked one level deep |
 | [23-accept-0022.md](/tasks/task2/ai/23-accept-0022.md) | 53 | **Author accepts ADR 0022:** assistant turns logged by process id, logs in daily files, usage counted per prompt, the model sees a sample of its result |
+| [24-feedback-pie-label-money.md](/tasks/task2/ai/24-feedback-pie-label-money.md) | 54 | **Feedback:** a pie label formatted as money showed "—"; ECharts gives a pie's label no column names |

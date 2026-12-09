@@ -76,6 +76,8 @@ test("$fmt in a series label formats the encoded number of the row", () => {
     "12,345 UAH",
   );
   assert.equal(label?.({ value: ["Food", 7], encode: { x: [1], y: [0] } }), "7 UAH");
+  // A pie's params have empty dimensionNames: ECharts numbered the row's keys.
+  assert.equal(label?.({ value: row, encode: { value: [1] }, dimensionNames: [] }), "12,345 UAH");
 });
 
 test("seriesFor makes one filtered series per value", () => {
