@@ -251,3 +251,35 @@ test("a drill-down must lead to new values: a level that repeats or blanks the c
     (e: unknown) => e instanceof ValidationError && /offers ".+" again/.test(messages(e)),
   );
 });
+
+test("a pie with a name in several rows, or a drill-down with no clickable row, is rejected", async () => {
+  const expenses = `FROM valued_postings($currency) WHERE list_contains(roles, 'expense') AND date BETWEEN $from AND $to`;
+  const pie = (sql: string, extra: Record<string, unknown> = {}) =>
+    createWidget(deps, {
+      sectionId,
+      definition: {
+        title: "Pie",
+        query: { sql, params: { category: "" } },
+        view: {
+          echarts: { series: [{ type: "pie", encode: { itemName: "name", value: "amount" } }] },
+        },
+        ...extra,
+      },
+      grid,
+    });
+  const messages = (e: ValidationError) => e.errors.map((x) => x.message).join("; ");
+  // The assistant's query: grouped by category and account, so a category repeats.
+  await assert.rejects(
+    pie(
+      `SELECT split_part(account, ':', 2) AS name, sum(value) AS amount ${expenses} GROUP BY 1, account`,
+    ),
+    (e: unknown) => e instanceof ValidationError && /is in several rows/.test(messages(e)),
+  );
+  await assert.rejects(
+    pie(
+      `SELECT split_part(account, ':', 2) AS name, sum(value) AS amount, false AS has_children ${expenses} GROUP BY 1`,
+      { interactions: { drilldown: { param: "category", from: "name", when: "has_children" } } },
+    ),
+    (e: unknown) => e instanceof ValidationError && /no row can be clicked/.test(messages(e)),
+  );
+});

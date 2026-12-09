@@ -147,7 +147,7 @@ export function buildOption(
         throw new Error(`Unknown formatter ${leaf}; use $fmt:money, $fmt:compact or $fmt:percent`);
       return fn;
     }
-    if (hasFormattedColumn(leaf)) return labelFormatter(leaf, format);
+    if (hasFormattedColumn(leaf)) return labelFormatter(leaf, format, context.rows);
     return fillTemplates(leaf, context);
   }) as Json;
   filled.backgroundColor = "transparent";
@@ -163,22 +163,30 @@ interface LabelParams {
   dimensionNames?: string[];
 }
 
-const LABEL_TOKEN = /\{(a|b|c|d)\}|\{@([^}|[][^}|]*)(?:\|(money|compact|percent))?\}/g;
+const LABEL_TOKEN = /\{(a|b|c|d|name)\}|\{@([^}|[][^}|]*)(?:\|(money|compact|percent))?\}/g;
 
 /**
  * A label template with a formatted column, `"{b}: {@amount|money} ({d}%)"`, as a
  * formatter function: ECharts fills `{@amount}` itself but cannot format it. The
  * function fills the same placeholders ECharts does: {a} the series, {b} the name,
  * {c} the value, {d} a pie's percent, and {@column} with an optional format.
+ * A legend's formatter gets only the item's name (`{name}` in ECharts), so its row
+ * is the first one with a cell equal to that name.
  */
 // FEEDBACK(task2): the author wanted "Housing: 694,498 UAH" on the pie, which a
 // whole "$fmt:money" label cannot show. See tasks/task2/ai/25-label-money-and-focus.md
+// A legend formatter showed ": —" because legends pass a name, not params.
+// See tasks/task2/ai/26-feedback-pie-legend-and-layout.md
 export function labelFormatter(
   template: string,
   format: Record<FormatName, (value: unknown) => string>,
-): (params: LabelParams | LabelParams[]) => string {
+  rows: readonly Row[] = [],
+): (params: LabelParams | LabelParams[] | string) => string {
   return (input) => {
-    const params = (Array.isArray(input) ? input[0] : input) ?? {};
+    const params: LabelParams =
+      typeof input === "string"
+        ? { name: input, value: rows.find((r) => Object.values(r).includes(input)) }
+        : ((Array.isArray(input) ? input[0] : input) ?? {});
     const row = params.value;
     const cell = (column: string): unknown => {
       if (Array.isArray(row)) {
@@ -194,7 +202,7 @@ export function labelFormatter(
       (_, letter?: string, column?: string, fmt?: FormatName) => {
         if (column !== undefined) return fmt ? format[fmt](cell(column)) : missing(cell(column));
         if (letter === "a") return params.seriesName ?? "";
-        if (letter === "b") return params.name ?? "";
+        if (letter === "b" || letter === "name") return params.name ?? "";
         if (letter === "d") return params.percent === undefined ? "" : String(params.percent);
         return missing(encodedNumber(params));
       },

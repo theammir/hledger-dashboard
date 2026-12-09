@@ -65,6 +65,60 @@ export async function sampleParams(
 }
 
 /**
+ * Rows a chart cannot draw sensibly. A pie (any series with `encode.itemName`) gets
+ * one slice per row, so a name in several rows splits one category into several
+ * slices, and the legend lists it twice. And a drill-down whose rows are all
+ * unclickable at the first level never opens.
+ */
+// FEEDBACK(task2): the assistant grouped spending by (category, account), so
+// "Housing" came out as two slices, and its has_children was false everywhere.
+// See tasks/task2/ai/26-feedback-pie-legend-and-layout.md
+function rowProblems(
+  definition: WidgetDefinition,
+  rows: readonly Record<string, unknown>[],
+): FieldError[] {
+  const problems: FieldError[] = [];
+  const series = [definition.view.echarts.series ?? []].flat() as Array<{
+    encode?: { itemName?: unknown };
+  }>;
+  series.forEach((s, i) => {
+    const column = s.encode?.itemName;
+    if (typeof column !== "string") return;
+    const seen = new Set<string>();
+    let twice: string | undefined;
+    // A repeated widget (ADR 0018) draws each value's rows in its own tile.
+    const repeat = definition.view.repeat?.column;
+    for (const row of rows) {
+      const name = String(row[column] ?? "");
+      const key = repeat ? `${String(row[repeat])}\u0000${name}` : name;
+      if (seen.has(key)) {
+        twice = name;
+        break;
+      }
+      seen.add(key);
+    }
+    if (twice !== undefined) {
+      problems.push({
+        path: `view.echarts.series.${i}.encode.itemName`,
+        message: `"${twice}" is in several rows, so it is drawn as several slices; return one row per "${column}" (GROUP BY it alone)`,
+      });
+    }
+  });
+  const drilldown = definition.interactions?.drilldown;
+  if (
+    drilldown?.when &&
+    rows.length > 0 &&
+    !rows.some((row) => Boolean(row[drilldown.when ?? ""]))
+  ) {
+    problems.push({
+      path: "interactions.drilldown.when",
+      message: `"${drilldown.when}" is false in every row of the first level, so no row can be clicked`,
+    });
+  }
+  return problems;
+}
+
+/**
  * A drill-down that leads nowhere: clicking a row must open a level whose rows are
  * different values. Found when the assistant's pie drilled from "Housing" into a
  * single "Housing"-looking slice whose click went back to the top, so every level
@@ -146,8 +200,12 @@ export async function checked(
       missing.map((c) => ({ path: "query.sql", message: `no column "${c}" in the result` })),
     );
   }
-  const drill = await drillProblems(deps, definition, rows, params);
-  if (drill.length > 0) throw new ValidationError("The drill-down leads nowhere", drill);
+  const drill = [
+    ...rowProblems(definition, rows),
+    ...(await drillProblems(deps, definition, rows, params)),
+  ];
+  if (drill.length > 0)
+    throw new ValidationError("The widget's rows cannot be drawn as intended", drill);
   return definition;
 }
 
@@ -172,6 +230,8 @@ export async function definitionProblems(
     .filter((c) => !described.columns.includes(c))
     .map((c) => ({ path: "query.sql", message: `no column "${c}" in the result` }));
   if (missing.length > 0) return missing;
+  const rows = rowProblems(parsed.data, described.rows);
+  if (rows.length > 0) return rows;
   return drillProblems(deps, parsed.data, described.rows, params);
 }
 

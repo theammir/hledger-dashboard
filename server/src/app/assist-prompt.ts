@@ -80,7 +80,9 @@ The view:
   {@column} a column of the row, e.g. "{b}: {d}%". A column may take a format:
   "{b}: {@amount|money} ({d}%)" shows "Housing: 694,498 UAH (31.2%)". To format a
   value inside a label, use this rather than "$fmt:money", which drops the rest of the
-  label. A pie with a hole has radius ["40%", "70%"].
+  label. A legend's formatter gets only the item's name: write "{name}: {@amount|money}"
+  there. A pie with a hole has radius ["40%", "70%"]. A pie needs one row per slice:
+  GROUP BY the name column alone, or a category is drawn as several slices.
 - "{{last.col}}", "{{first.col}}" and "{{params.name}}", optionally with |money,
   |compact or |percent, are filled from the last or first row, or a parameter; useful
   in the title and in graphic text for big numbers. Nothing else in {{ }} is allowed.

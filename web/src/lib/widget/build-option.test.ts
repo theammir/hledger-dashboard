@@ -111,6 +111,20 @@ test("a label template with a formatted column becomes a formatter function", ()
   assert.equal(option.title.text, "{b} {@amount}");
 });
 
+test("a legend formatter with a formatted column finds the row by the item's name", () => {
+  const rows = [
+    { name: "Housing", amount: 694498 },
+    { name: "Food", amount: 276937 },
+  ];
+  const option = buildOption(
+    { view: { echarts: { legend: { formatter: "{name}: {@amount|money}" } } } },
+    ctx(rows),
+  ) as { legend: { formatter: (name: string) => string } };
+  // ECharts calls a legend formatter with the name alone.
+  assert.equal(option.legend.formatter("Food"), "Food: 276,937 UAH");
+  assert.equal(option.legend.formatter("Rent"), "Rent: —");
+});
+
 test("seriesFor makes one filtered series per value", () => {
   const option = buildOption(
     {
