@@ -22,9 +22,10 @@ How to answer:
   unchanged.
 - Then call propose_changes once with every change and a one or two sentence summary
   for the user. Each change is {op:"add", definition, grid?},
-  {op:"replace", widgetId, definition, grid?} or {op:"remove", widgetId}. A replace
-  sends the whole new definition. Leave grid out to keep the old place, or to put a new
-  widget under the others.
+  {op:"replace", widgetId, definition, grid?}, {op:"move", widgetId, grid} or
+  {op:"remove", widgetId}. A replace sends the whole new definition. To only move or
+  resize a widget, use move: it keeps the definition. Leave grid out of a replace to
+  keep the old place, or out of an add to put the new widget under the others.
 - If a change is rejected, the errors come back as the tool result: fix them and call
   propose_changes again with all changes.
 - When the changes pass, the reply shows the rows each new or changed widget returns
@@ -125,7 +126,10 @@ Interactions:
   section summary lists each widget's follows and interactions.
 
 The grid: 12 columns, rows of 70 px; grid {x, y, w, h} with x + w <= 12, relative to
-the section. A chart needs about h 4; a big number h 2 or 3.`;
+the section. A chart needs about h 4; a big number h 2 or 3. Tiles must not overlap:
+a change that needs room (wider, taller, a new widget beside another) also moves or
+resizes the neighbours with move, so the row still adds up to 12 columns. A request
+about one widget may move others only to make room for it.`;
 
 /** The definition's JSON schema; refinements (reserved names, followed params) are in the guide. */
 const DEFINITION_SCHEMA = JSON.stringify(

@@ -256,8 +256,9 @@ section's first row.
 
 With `AI_API_KEY` and `AI_MODEL` set, each section and each widget has a ✨ button
 that opens a prompt ([ADR 0020](/adr/0020-ai-widget-assistant.md), amended by
-[ADR 0022](/adr/0022-assistant-traces-usage-and-result-feedback.md) and
-[ADR 0023](/adr/0023-refinement-builds-on-the-draft.md)). The model
+[ADR 0022](/adr/0022-assistant-traces-usage-and-result-feedback.md),
+[ADR 0023](/adr/0023-refinement-builds-on-the-draft.md) and
+[ADR 0024](/adr/0024-assistant-moves-widgets-and-checks-overlap.md)). The model
 changes widgets of that one section only.
 
 - **What the model gets:** the widget format, its JSON schema, the columns of the
@@ -268,10 +269,16 @@ changes widgets of that one section only.
   of other sections, which are listed by title as examples to copy from; it changes
   only widgets of its own section. Balances and transactions are not sent, except
   the sample of a proposal's rows below.
-- **The answer** is a call to `propose_changes`: add, replace or remove. Every
-  added or replaced definition gets the widget editor's checks; failures go back to
-  the model, three times at most. A text answer instead (a question, or why it
-  cannot) is shown in the prompt.
+- **The answer** is a call to `propose_changes`: add, replace, move or remove. A
+  replace sends the whole definition; a move sends only a grid and keeps the
+  definition, so a resize does not copy a query back
+  ([ADR 0024](/adr/0024-assistant-moves-widgets-and-checks-overlap.md)). In the draft
+  a move is a replace with the current definition. Every added or replaced
+  definition gets the widget editor's checks. Then a tile the proposal added,
+  replaced or moved must not overlap another tile the draft keeps (a repeated widget
+  counts as one tile at its stored grid); overlaps saved earlier between untouched
+  tiles are let through. Failures go back to the model, three times at most. A text
+  answer instead (a question, or why it cannot) is shown in the prompt.
 - **The model sees its result** ([ADR 0022](/adr/0022-assistant-traces-usage-and-result-feedback.md)):
   a proposal that passes is answered with each new or changed widget's rows over the
   range the dashboard shows: the row count, the first five and the last five rows.
@@ -281,8 +288,8 @@ changes widgets of that one section only.
   The model then calls `finish {summary}`, or proposes fixes, which refine the
   proposal like a further prompt refines a draft. A proposal it does not revise
   stands: when it answers in text, runs out of rounds, fails the checks again, or
-  the provider fails or times out. A proposal that only removes widgets has no rows
-  to look at and ends the prompt at once. The user never sees the sample.
+  the provider fails or times out. A proposal that only removes or moves widgets
+  has no new rows to look at and ends the prompt at once. The user never sees the sample.
 - **Logs:** every prompt runs as its own `assist` process, so the process id shown
   with an error leads to the whole exchange: `assist.request` (the prompt, the
   section and widget, the model, the first message, and a hash and the length of the

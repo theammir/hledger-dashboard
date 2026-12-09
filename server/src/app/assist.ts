@@ -13,6 +13,7 @@ import {
   type Draft,
   type DraftItem,
   mergeProposal,
+  overlaps,
   overlay,
   type Proposal,
   type StoredWidget,
@@ -82,14 +83,16 @@ const TOOLS: ToolSpec[] = [
           items: {
             type: "object",
             properties: {
-              op: { type: "string", enum: ["add", "replace", "remove"] },
-              widgetId: { type: "string", description: "For replace and remove." },
+              op: { type: "string", enum: ["add", "replace", "move", "remove"] },
+              widgetId: { type: "string", description: "For replace, move and remove." },
               definition: {
                 type: "object",
                 description: "The whole widget definition, for add and replace.",
               },
               grid: {
                 type: "object",
+                description:
+                  "Where the widget goes; required for move, which changes nothing else.",
                 properties: {
                   x: { type: "integer" },
                   y: { type: "integer" },
@@ -293,7 +296,7 @@ async function tryProposal(
   const problems = (
     await Promise.all(
       parsed.data.changes.map(async (change, i) =>
-        change.op === "remove"
+        change.op === "remove" || change.op === "move"
           ? []
           : (
               await definitionProblems(deps, change.definition)
@@ -306,9 +309,44 @@ async function tryProposal(
   ).flat();
   if (problems.length > 0) return { errors: problems };
   const merged = mergeProposal(stored, draft, parsed.data.changes);
-  return "errors" in merged
-    ? merged
-    : { proposal: parsed.data, draft: withoutNoOps(stored, merged.draft) };
+  if ("errors" in merged) return merged;
+  const next = withoutNoOps(stored, merged.draft);
+  const crowded = overlapErrors(stored, draft, next, parsed.data.changes);
+  return crowded.length > 0 ? { errors: crowded } : { proposal: parsed.data, draft: next };
+}
+
+/**
+ * ADR 0024: a tile this proposal adds, replaces or moves must not overlap another
+ * tile the draft keeps; the page would push one of them down. Errors point at the
+ * change that placed the tile.
+ */
+function overlapErrors(
+  stored: readonly StoredWidget[],
+  before: Draft,
+  after: Draft,
+  changes: Proposal["changes"],
+): FieldError[] {
+  const earlier = new Set(before.flatMap((c) => (c.op === "add" ? [c.id] : [])));
+  const newIds = after.flatMap((c) => (c.op === "add" && !earlier.has(c.id) ? [c.id] : []));
+  let added = 0;
+  const placed = new Map<string, number>();
+  changes.forEach((change, i) => {
+    if (change.op === "add") {
+      const id = newIds[added++];
+      if (id) placed.set(id, i);
+    } else if (change.op !== "remove") {
+      placed.set(change.widgetId, i);
+    }
+  });
+  const items = overlay(stored, after);
+  return overlaps(items, new Set(placed.keys())).map(({ id, other }) => {
+    const { x, y, w, h } = other.grid;
+    const title = (other.definition as { title?: string }).title ?? "";
+    return {
+      path: `changes.${placed.get(id)}.grid`,
+      message: `overlaps ${other.id} "${title}" at grid ${x},${y} ${w}x${h}; tiles must not overlap: move or resize one of them (op move)`,
+    };
+  });
 }
 
 /**
@@ -546,7 +584,7 @@ async function runTool(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
     }
     ctx.accepted = { summary: result.proposal.summary, draft: result.draft };
     const shown = changedWidgets(ctx.stored, draft, result.draft, result.proposal);
-    // Removals alone have no rows to look at: done without another round.
+    // Removals and moves alone have no new rows to look at: done without another round.
     if (shown.length === 0) return { finished: proposed(ctx) };
     return { text: await samplesText(ctx.deps, shown, ctx.range) };
   }

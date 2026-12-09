@@ -17,10 +17,14 @@ export type DraftChange =
   | { op: "remove"; widgetId: string; baseVersion: number };
 export type Draft = DraftChange[];
 
-/** One change the model proposes; ids name saved widgets or the draft's own `draft-N`. */
+/**
+ * One change the model proposes; ids name saved widgets or the draft's own `draft-N`.
+ * A move changes only the grid, so a resize does not resend the definition (ADR 0024).
+ */
 export type ProposedChange =
   | { op: "add"; definition: Json; grid?: Grid | undefined }
   | { op: "replace"; widgetId: string; definition: Json; grid?: Grid | undefined }
+  | { op: "move"; widgetId: string; grid: Grid }
   | { op: "remove"; widgetId: string };
 export interface Proposal {
   summary: string;
@@ -154,7 +158,9 @@ export function mergeProposal(
           ? next.filter((c) => c !== added)
           : next.map((c) =>
               c === added
-                ? { ...added, definition: change.definition, grid: change.grid ?? added.grid }
+                ? change.op === "move"
+                  ? { ...added, grid: change.grid }
+                  : { ...added, definition: change.definition, grid: change.grid ?? added.grid }
                 : c,
             );
       return;
@@ -170,19 +176,59 @@ export function mergeProposal(
     const earlier = next.find((c) => c.op !== "add" && c.widgetId === saved.id);
     const rest = next.filter((c) => c !== earlier);
     const baseVersion = earlier && earlier.op !== "add" ? earlier.baseVersion : saved.version;
-    next =
-      change.op === "remove"
-        ? [...rest, { op: "remove", widgetId: saved.id, baseVersion }]
-        : [
-            ...rest,
-            {
-              op: "replace",
-              widgetId: saved.id,
-              baseVersion,
-              definition: change.definition,
-              grid: change.grid ?? (earlier?.op === "replace" ? earlier.grid : saved.grid),
-            },
-          ];
+    if (change.op === "remove") {
+      next = [...rest, { op: "remove", widgetId: saved.id, baseVersion }];
+      return;
+    }
+    // A move keeps the definition the draft shows; moving a removed widget brings it back.
+    const current =
+      earlier?.op === "replace"
+        ? earlier
+        : { definition: saved.definition as Json, grid: saved.grid };
+    next = [
+      ...rest,
+      change.op === "move"
+        ? {
+            op: "replace",
+            widgetId: saved.id,
+            baseVersion,
+            definition: current.definition,
+            grid: change.grid,
+          }
+        : {
+            op: "replace",
+            widgetId: saved.id,
+            baseVersion,
+            definition: change.definition,
+            grid: change.grid ?? current.grid,
+          },
+    ];
   });
   return errors.length > 0 ? { errors } : { draft: next };
+}
+
+const overlap = (a: Grid, b: Grid) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/**
+ * Tiles the draft keeps that overlap one of the `touched` ids (ADR 0024). Only pairs
+ * with a touched tile count, so an overlap the user saved does not block a change
+ * elsewhere. A repeated widget counts as one tile at its stored grid.
+ */
+export function overlaps(
+  items: readonly DraftItem[],
+  touched: ReadonlySet<string>,
+): Array<{ id: string; other: DraftItem }> {
+  const kept = items.filter((i) => i.mark !== "removed");
+  return kept.flatMap((item, i) =>
+    kept
+      .slice(i + 1)
+      .filter(
+        (other) =>
+          (touched.has(item.id) || touched.has(other.id)) && overlap(item.grid, other.grid),
+      )
+      .map((other) =>
+        touched.has(item.id) ? { id: item.id, other } : { id: other.id, other: item },
+      ),
+  );
 }

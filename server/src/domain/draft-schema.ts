@@ -57,9 +57,17 @@ export const ProposalSchema: z.ZodType<Proposal> = z.object({
         z.object({
           op: z.literal("replace"),
           widgetId: WidgetId,
-          definition: Json,
+          // FEEDBACK(task2): the model resized with a replace that had no definition,
+          // three times. See tasks/task2/ai/32-feedback-resize-needs-whole-definition.md
+          definition: z.record(z.string(), z.unknown(), {
+            error: (issue) =>
+              issue.input === undefined
+                ? 'a replace sends the whole definition; to move or resize only, use {op: "move", widgetId, grid}'
+                : undefined,
+          }),
           grid: GridSchema.optional(),
         }),
+        z.object({ op: z.literal("move"), widgetId: WidgetId, grid: GridSchema }),
         z.object({ op: z.literal("remove"), widgetId: WidgetId }),
       ]),
     )

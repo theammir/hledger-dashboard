@@ -197,7 +197,10 @@ test("UC8: the model reads a widget, fixes a rejected query, and the draft comes
 });
 
 test("UC8: a follow-up prompt sees the draft as the section, and can replace a drafted widget", async () => {
-  const draft: Draft = [{ op: "add", id: "draft-1", definition: bigNumber, grid }];
+  // Below the fixture's tiles: a replace of it must not overlap them (ADR 0024).
+  const draft: Draft = [
+    { op: "add", id: "draft-1", definition: bigNumber, grid: { ...grid, y: 20 } },
+  ];
   const { inference, seen } = scripted([
     () =>
       tools(
@@ -687,4 +690,120 @@ test("a replace that leaves out parts of the old definition is pointed out to th
   const text = String(reply?.role === "tool" && reply.content);
   assert.match(text, /The old definition had follows, which this one leaves out/);
   assert.doesNotMatch(text, /had .*window/, "defaults filled in by the schema are not reported");
+});
+
+test("ADR 0024: a move changes only the grid of a saved or drafted widget", () => {
+  const saved = [stored("w1"), stored("w2")];
+  const draft: Draft = [
+    { op: "add", id: "draft-1", definition: { title: "new" }, grid },
+    { op: "replace", widgetId: "w2", baseVersion: 1, definition: { title: "w2 v2" }, grid },
+  ];
+  const wide = { x: 0, y: 9, w: 12, h: 4 };
+  const result = mergeProposal(saved, draft, [
+    { op: "move", widgetId: "w1", grid: wide },
+    { op: "move", widgetId: "draft-1", grid: wide },
+    { op: "move", widgetId: "w2", grid: wide },
+  ]);
+  assert.ok("draft" in result);
+  assert.deepEqual(
+    overlay(saved, result.draft).map((i) => [
+      i.id,
+      (i.definition as { title: string }).title,
+      i.grid.w,
+    ]),
+    [
+      ["w1", "w1", 12],
+      ["w2", "w2 v2", 12],
+      ["draft-1", "new", 12],
+    ],
+    "the definition stays as the draft showed it",
+  );
+});
+
+// FEEDBACK(task2): "shorten cash flow to fit" failed three times: a resize had to
+// resend the whole definition. See tasks/task2/ai/32-feedback-resize-needs-whole-definition.md
+test("UC8 (ADR 0024): a replace without a definition names move; overlap is rejected; a move makes room", async () => {
+  // Fresh state: other tests save widgets into this section, which could overlap.
+  const fresh = await createTestDeps();
+  const section = (await fresh.state.listSections()).find((s) => s.title === "Cash flow");
+  assert.ok(section);
+  const [flow, spending] = (await fresh.state.listWidgets()).filter(
+    (w) => w.sectionId === section.id,
+  );
+  assert.ok(flow && spending);
+  // Cash flow is 0,0 12x4 in the fixture: a widget beside it needs it narrower.
+  const beside = { x: 8, y: 0, w: 4, h: 4 };
+  const { inference, seen } = scripted([
+    () =>
+      tools(
+        call("propose_changes", {
+          summary: "x",
+          changes: [{ op: "replace", widgetId: flow.id, grid: { x: 0, y: 0, w: 8, h: 4 } }],
+        }),
+      ),
+    () =>
+      tools(
+        call("propose_changes", {
+          summary: "Added a count beside Cash flow",
+          changes: [{ op: "add", definition: bigNumber, grid: beside }],
+        }),
+      ),
+    () =>
+      tools(
+        call("propose_changes", {
+          summary: "Added a count beside Cash flow and narrowed it",
+          changes: [
+            { op: "move", widgetId: flow.id, grid: { x: 0, y: 0, w: 8, h: 4 } },
+            { op: "add", definition: bigNumber, grid: beside },
+          ],
+        }),
+      ),
+    () => tools(call("finish", { summary: "" })),
+  ]);
+  const result = await assist(
+    { ...fresh, inference },
+    { sectionId: section.id, prompt: "a count next to cash flow", draft: [] },
+  );
+  const reply = (round: number) => {
+    const last = seen[round]?.at(-1);
+    return String(last?.role === "tool" && last.content);
+  };
+  assert.match(
+    reply(1),
+    /changes\.0\.definition: a replace sends the whole definition; .*op: "move"/,
+  );
+  assert.match(
+    reply(2),
+    new RegExp(`changes\\.0\\.grid: overlaps ${flow.id} "Cash flow" at grid 0,0 12x4`),
+  );
+  assert.doesNotMatch(reply(3), /Cash flow/, "a move shows no rows: its query did not change");
+
+  assert.equal(result.outcome, "proposed");
+  const moved = result.draft.find((c) => c.op === "replace");
+  assert.equal(moved?.op === "replace" && moved.grid.w, 8);
+  assert.deepEqual(moved?.op === "replace" && moved.definition, flow.definition);
+  assert.deepEqual(
+    result.turn.changes.map((c) => [c.title, c.op]),
+    [
+      ["Cash flow", "changed"],
+      ["Transactions", "added"],
+    ],
+  );
+
+  // A move on its own ends the prompt at once, like a removal.
+  const only = scripted([
+    () =>
+      tools(
+        call("propose_changes", {
+          summary: "Shortened Spending",
+          changes: [{ op: "move", widgetId: spending.id, grid: { ...spending.grid, h: 3 } }],
+        }),
+      ),
+  ]);
+  const shortened = await assist(
+    { ...fresh, inference: only.inference },
+    { sectionId: section.id, prompt: "make spending shorter", draft: [] },
+  );
+  assert.equal(only.seen.length, 1);
+  assert.equal(shortened.outcome === "proposed" && shortened.summary, "Shortened Spending");
 });
