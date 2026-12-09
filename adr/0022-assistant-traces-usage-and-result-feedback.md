@@ -28,9 +28,10 @@ terminal is closed. The model is also paid per token, and nothing adds up what t
 assistant costs.
 
 Fixes that need no decision are already made: the check runs the query in full,
-view strings with unknown formatters or templates are rejected, the model can read
-widgets of other sections, the instructions explain balances and flows, and the
-draft bar lists every change by widget title.
+over the journal's last year rather than the current month, and runs a drill-down
+one level deep; view strings with unknown formatters or templates are rejected; the
+model can read widgets of other sections; the instructions explain balances, flows
+and drill-downs; and the draft bar lists every change by widget title.
 
 ## Decision Drivers
 

@@ -129,7 +129,7 @@ for (const [name, sql] of [
     const cache = await createDuckDbCache();
     await cache.replace(snapshot);
     await assert.rejects(cache.query(sql, {}), QueryFailedError);
-    await assert.rejects(cache.validate(sql, {}), QueryFailedError);
+    assert.ok("error" in (await cache.describe(sql, {})));
     assert.equal(await cache.revision(), "r1");
   });
 }
@@ -144,14 +144,14 @@ test("a runaway query is interrupted at the timeout", async () => {
   assert.ok(Date.now() - started < 3000);
 });
 
-test("validate runs the query, so errors raised while computing rows are caught", async () => {
+test("a check runs the query in full, so errors raised while computing rows are caught", async () => {
   const cache = await createDuckDbCache();
   await cache.replace(snapshot);
-  await cache.validate("SELECT * FROM posting WHERE date >= $from", { from: "2025-01-01" });
   // Binds fine and passes with LIMIT 0; fails only once a row is cast.
   const badCast = `SELECT CAST(d AS DATE) AS d
     FROM (SELECT generate_series(DATE '2025-01-01', DATE '2025-01-03', INTERVAL 1 DAY) AS d)`;
-  await assert.rejects(cache.validate(badCast, {}), QueryFailedError);
+  const failed = await cache.describe(badCast, {});
+  assert.match("error" in failed ? failed.error : "", /Conversion Error/);
   const described = await cache.describe("SELECT 1 AS one", {});
   assert.deepEqual(described, { columns: ["one"], rows: [{ one: 1 }] });
 });

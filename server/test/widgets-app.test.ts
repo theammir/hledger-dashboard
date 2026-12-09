@@ -218,3 +218,36 @@ test("UC3: only a currency can be the main currency", async () => {
   const next = await setMainCurrency(deps, { currency: "USD", version: settings.version });
   assert.equal(next.mainCurrency, "USD");
 });
+
+test("a drill-down must lead to new values: a level that repeats or blanks the clicked value is rejected", async () => {
+  const pie = {
+    echarts: { series: [{ type: "pie", encode: { itemName: "name", value: "amount" } }] },
+  };
+  const drill = (sql: string) =>
+    createWidget(deps, {
+      sectionId,
+      definition: {
+        title: "Drill",
+        query: { sql, params: { category: "" } },
+        view: pie,
+        interactions: { drilldown: { param: "category", from: "name" } },
+      },
+      grid,
+    });
+  const expenses = `FROM valued_postings($currency) WHERE list_contains(roles, 'expense') AND date BETWEEN $from AND $to`;
+  const messages = (e: ValidationError) => e.errors.map((x) => x.message).join("; ");
+  // The assistant's widget: the second level read the wrong part of the account name.
+  await assert.rejects(
+    drill(`SELECT CASE WHEN $category = '' THEN split_part(account, ':', 2) ELSE split_part(account, ':', 4) END AS name,
+             sum(value) AS amount ${expenses}
+             AND ($category = '' OR account LIKE concat('Expenses:', $category, ':%')) GROUP BY 1`),
+    (e: unknown) => e instanceof ValidationError && /empty "name"/.test(messages(e)),
+  );
+  // A level that offers the clicked value again.
+  await assert.rejects(
+    drill(
+      `SELECT split_part(account, ':', 2) AS name, sum(value) AS amount ${expenses} GROUP BY 1`,
+    ),
+    (e: unknown) => e instanceof ValidationError && /offers ".+" again/.test(messages(e)),
+  );
+});

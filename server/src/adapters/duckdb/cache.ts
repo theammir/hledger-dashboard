@@ -184,9 +184,6 @@ export async function createDuckDbCache(
     appender.closeSync();
   }
 
-  // run() prepares the statement first, which rejects anything but one SELECT.
-  const check = (sql: string, params: QueryParams) => run(sql, params, DEFAULT_TIMEOUT_MS);
-
   return {
     async revision() {
       const reader = await writer.runAndReadAll("SELECT sha FROM store.revision");
@@ -304,13 +301,9 @@ export async function createDuckDbCache(
 
     query: (sql, params, options) => run(sql, params, options?.timeoutMs ?? DEFAULT_TIMEOUT_MS),
 
-    async validate(sql, params) {
-      return (await check(sql, params)).columns;
-    },
-
     async describe(sql, params) {
       try {
-        return await check(sql, params);
+        return await run(sql, params, DEFAULT_TIMEOUT_MS);
       } catch (error) {
         return { error: failure(error).message };
       }

@@ -393,10 +393,14 @@ names, not each other.
 - **Reuse names:** `focus` for a range and `account` for an account prefix.
 
 **Checks when a widget is saved:** the schema; then the query runs once with sample
-parameters (not with `LIMIT 0`, which DuckDB answers without computing rows, so a
-bad cast would pass), and its column names must include every column the view reads:
+parameters: the journal's last year (so a journal that ends before today still gives
+rows), the main currency and the widget's own defaults. It runs in full, not with
+`LIMIT 0`, which DuckDB answers without computing rows, so a bad cast would pass. Its
+column names must include every column the view reads:
 in `interactions`, `seriesFor`, `repeat`, a series' `encode`, `{{last.col}}` and
-`{{first.col}}` templates, and ECharts' `{@col}`.
+`{{first.col}}` templates, and ECharts' `{@col}`. A drill-down runs once more with the
+first clickable row's value; that level must have rows, and none of them may offer
+the same value again or an empty one.
 Strings in the view are checked too: a `$fmt:` string must name a known formatter,
 `{{ }}` holds only the templates above (and `{{repeat}}`), and ECharts templates
 take no format (`{@amount|money}` is rejected).
@@ -413,6 +417,7 @@ widget sets is saved, with a warning, since the setter may be added later.
 | Widget SQL is one statement, a `SELECT` or `WITH … SELECT`, and runs on `w1` with sample parameters | `QueryFailed`             |
 | Columns the view reads (interactions, `seriesFor`, `repeat`, `encode`, templates) are in its result | `Validation`              |
 | View strings use only known formatters and templates                                                | `Validation`              |
+| A drill-down's next level has rows, and none repeats the clicked value or is empty                  | `Validation`              |
 | A widget's grid fits the 12-column grid                                                             | `Validation`              |
 | A write to `widget`, `section` or `setting` carries the current `version`                           | `Conflict`                |
 | A journal save carries the current revision in `If-Match`, and `hledger check` passes               | `Conflict` / `Validation` |

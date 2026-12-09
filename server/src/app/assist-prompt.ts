@@ -82,7 +82,14 @@ The view:
 
 Interactions:
 - interactions.drilldown {param, from, when?}: a click puts the row's "from" column into
-  the widget's own parameter; "when" names a boolean column that allows it.
+  the widget's own parameter; "when" names a boolean column that allows it. Each level
+  must return new values: a click on "Expenses:Food" opens "Expenses:Food:Groceries",
+  never "Expenses:Food" again. For accounts, keep the full path in the parameter:
+  params {prefix: "Expenses"}; filter account = $prefix OR starts_with(account, $prefix
+  || ':'); return the path one level below $prefix as "account" (drilled into), its last
+  part as "leaf" (shown), and has_children; drilldown {param: "prefix", from:
+  "account", when: "has_children"}. The check runs the query again for the first
+  clickable row and rejects a level that repeats the value or comes back empty.
 - interactions.select {set: {name: column or {from, to}}} sets a dashboard variable
   from the clicked row; follows {range, values} makes a widget use them. The cash-flow
   chart sets "focus" (a date range) from its bars.

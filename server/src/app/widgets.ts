@@ -1,5 +1,6 @@
 import { type FieldError, ValidationError } from "../domain/errors.ts";
 import {
+  addMonths,
   type Bucket,
   resolveWindow,
   type WindowChoice,
@@ -40,22 +41,88 @@ function parseDefinition(input: WidgetDefinitionInput): WidgetDefinition {
   return parsed.data;
 }
 
-/** Values for a dry run of the SQL: today's month and the main currency. */
+/**
+ * Parameters for checking a query: the last year of the journal, so the check sees
+ * rows even when the journal ends before today, and the widget's own defaults.
+ */
 export async function sampleParams(
-  deps: Pick<Deps, "state" | "clock">,
+  deps: Pick<Deps, "state" | "clock" | "cache">,
   definition: WidgetDefinition,
 ) {
-  const today = deps.clock.today();
+  const span = await deps.cache.span();
+  const to = span?.to ?? deps.clock.today();
+  const yearBefore = addMonths(to, -12);
+  const from = span && span.from > yearBefore ? span.from : yearBefore;
   return {
-    from: `${today.slice(0, 7)}-01`,
-    to: today,
+    from,
+    to,
     currency: (await deps.state.getSettings()).mainCurrency,
     ...(definition.bucket ? { bucket: definition.bucket } : {}),
     ...definition.query.params,
   };
 }
 
-/** Schema, then a dry run whose column names must cover every column the definition reads. */
+/**
+ * A drill-down that leads nowhere: clicking a row must open a level whose rows are
+ * different values. Found when the assistant's pie drilled from "Housing" into a
+ * single "Housing"-looking slice whose click went back to the top, so every level
+ * took two clicks back. Runs the query once more with the first clickable row.
+ */
+async function drillProblems(
+  deps: Pick<Deps, "cache">,
+  definition: WidgetDefinition,
+  rows: readonly Record<string, unknown>[],
+  params: Record<string, string | number>,
+): Promise<FieldError[]> {
+  const drilldown = definition.interactions?.drilldown;
+  if (!drilldown) return [];
+  const clickable = (row: Record<string, unknown>) =>
+    !drilldown.when || Boolean(row[drilldown.when]);
+  const path = "interactions.drilldown";
+  const empty = rows.find((row) => clickable(row) && (row[drilldown.from] ?? "") === "");
+  if (empty) {
+    return [
+      {
+        path,
+        message: `a clickable row has an empty "${drilldown.from}", so a click opens nothing`,
+      },
+    ];
+  }
+  const first = rows.find(clickable);
+  if (!first) return [];
+  const value = String(first[drilldown.from]);
+  const next = await deps.cache.describe(definition.query.sql, {
+    ...params,
+    [drilldown.param]: value,
+  });
+  if ("error" in next) {
+    return [
+      { path, message: `with $${drilldown.param} = "${value}" the query fails: ${next.error}` },
+    ];
+  }
+  const messages = [];
+  if (next.rows.length === 0) {
+    messages.push(`clicking "${value}" opens a level with no rows`);
+  }
+  const again = next.rows.find(
+    (row) => clickable(row) && String(row[drilldown.from] ?? "") === value,
+  );
+  if (again) {
+    messages.push(
+      `clicking "${value}" opens a level that offers "${value}" again; each level's "${drilldown.from}" must be the next, deeper value (e.g. the account path one level down)`,
+    );
+  }
+  const blank = next.rows.find((row) => clickable(row) && (row[drilldown.from] ?? "") === "");
+  if (blank) {
+    messages.push(`clicking "${value}" opens a level with an empty "${drilldown.from}"`);
+  }
+  return messages.map((message) => ({ path, message }));
+}
+
+/**
+ * Schema, view strings, then the query runs once: its columns must cover every column
+ * the definition reads, and a drill-down must lead somewhere.
+ */
 export async function checked(
   deps: Pick<Deps, "state" | "clock" | "cache">,
   input: WidgetDefinitionInput,
@@ -68,10 +135,8 @@ export async function checked(
       unfillable,
     );
   }
-  const columns = await deps.cache.validate(
-    definition.query.sql,
-    await sampleParams(deps, definition),
-  );
+  const params = await sampleParams(deps, definition);
+  const { columns, rows } = await deps.cache.query(definition.query.sql, params);
   const missing = referencedColumns(definition).filter((c) => !columns.includes(c));
   if (missing.length > 0) {
     throw new ValidationError(
@@ -79,6 +144,8 @@ export async function checked(
       missing.map((c) => ({ path: "query.sql", message: `no column "${c}" in the result` })),
     );
   }
+  const drill = await drillProblems(deps, definition, rows, params);
+  if (drill.length > 0) throw new ValidationError("The drill-down leads nowhere", drill);
   return definition;
 }
 
@@ -96,14 +163,14 @@ export async function definitionProblems(
   }
   const unfillable = viewProblems(parsed.data);
   if (unfillable.length > 0) return unfillable;
-  const described = await deps.cache.describe(
-    parsed.data.query.sql,
-    await sampleParams(deps, parsed.data),
-  );
+  const params = await sampleParams(deps, parsed.data);
+  const described = await deps.cache.describe(parsed.data.query.sql, params);
   if ("error" in described) return [{ path: "query.sql", message: described.error }];
-  return referencedColumns(parsed.data)
+  const missing = referencedColumns(parsed.data)
     .filter((c) => !described.columns.includes(c))
     .map((c) => ({ path: "query.sql", message: `no column "${c}" in the result` }));
+  if (missing.length > 0) return missing;
+  return drillProblems(deps, parsed.data, described.rows, params);
 }
 
 /**
