@@ -13,3 +13,14 @@ price sources set in the Prices tab, the sync runner with webhook and polling, t
 assistant and its model provider, and the current state tables. The LSP relay is
 not built yet and is drawn as planned. The submitted versions stay under the
 `task1-submitted` tag.
+
+The agent pointed out that the prose of `tasks/task1/spec.md` no longer matched the
+redrawn diagrams.
+
+## 🧑 Human (author), 00:43 UTC
+
+> update the spec as well, don't touch the defense.
+
+The agent updated the components, data and scenarios prose of the task 1 spec to the
+code as built. What task 1 delivered and its acceptance criteria are unchanged;
+`tasks/task1/DEFENSE.md` is untouched.
