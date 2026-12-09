@@ -2,7 +2,7 @@
 
 # 0011. Structured logs with a business process id carried in `AsyncLocalStorage`
 
-- Status: accepted
+- Status: accepted, amended by [adr/0022-assistant-traces-usage-and-result-feedback.md](/adr/0022-assistant-traces-usage-and-result-feedback.md)
 - Date: 2026-12-07
 - Assignment: task2
 

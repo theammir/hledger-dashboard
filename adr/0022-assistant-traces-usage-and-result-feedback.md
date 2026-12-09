@@ -2,7 +2,7 @@
 
 # 0022. The assistant's turns are logged and counted, and the model sees its results
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-09
 - Assignment: task2
 
@@ -150,5 +150,6 @@ What changes in ADR 0011: logs are also written to a file per day.
   are in `DATA_DIR`, which already holds the journal.
 - Negative: result samples are sent to the provider.
 - Negative: an extra round per prompt costs tokens and a few seconds.
-- Follow-up: on acceptance, ADR 0020 and ADR 0011 become `accepted, amended by
-  0022`; ADR 0016's dry run is described in `tasks/task2/domain.md`.
+- ADR 0020 and ADR 0011 become `accepted, amended by 0022`, and ADR 0016
+  `accepted, amended by 0021 and 0022`; the dry run is described in
+  `tasks/task2/domain.md`.

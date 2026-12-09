@@ -2,7 +2,7 @@
 
 # 0020. An AI assistant that drafts widget changes through an OpenAI-compatible API
 
-- Status: accepted
+- Status: accepted, amended by [adr/0022-assistant-traces-usage-and-result-feedback.md](/adr/0022-assistant-traces-usage-and-result-feedback.md)
 - Date: 2026-12-08
 - Assignment: task2
 
