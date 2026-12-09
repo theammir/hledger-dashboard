@@ -10,8 +10,18 @@ export type FormatName = (typeof FORMATS)[number];
 export const TEMPLATE =
   /\{\{(last|first|params)\.([A-Za-z0-9_]+)(?:\|(money|compact|percent))?\}\}/g;
 
-/** ECharts' own `{@column}` label template (not `{@[1]}`, a dimension index); it takes no format. */
+/**
+ * ECharts' own `{@column}` label template (not `{@[1]}`, a dimension index). The
+ * dashboard adds an optional `|format`, as in `"{b}: {@amount|money} ({d}%)"`;
+ * a string with a formatted column becomes a formatter function in the browser.
+ */
 const ECHARTS_COLUMN = /\{@([^}|[][^}|]*)(\|[^}]*)?\}/g;
+
+/** True when a string uses `{@column|format}`, so ECharts cannot fill it alone. */
+export function hasFormattedColumn(text: string): boolean {
+  for (const match of text.matchAll(ECHARTS_COLUMN)) if (match[2]) return true;
+  return false;
+}
 
 /** What is wrong with one string of a view, if anything; written for whoever wrote it. */
 export function stringProblem(text: string): string | null {
@@ -26,8 +36,9 @@ export function stringProblem(text: string): string | null {
     return `unknown template in "${text}"; templates are {{last.<column>}}, {{first.<column>}} or {{params.<name>}}, optionally with |money, |compact or |percent, and {{repeat}}`;
   }
   for (const match of text.matchAll(ECHARTS_COLUMN)) {
-    if (match[2]) {
-      return `"${match[0]}": ECharts templates take no format; write {@${match[1]}}, or use a whole "$fmt:…" string as the formatter`;
+    const format = match[2]?.slice(1);
+    if (format !== undefined && !(FORMATS as readonly string[]).includes(format)) {
+      return `"${match[0]}": unknown format "${format}"; use |money, |compact or |percent, or no format`;
     }
   }
   return null;

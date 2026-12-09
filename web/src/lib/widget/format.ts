@@ -15,7 +15,7 @@ const isMissing = (v: unknown) =>
  */
 // FEEDBACK(task2): a pie label set to "$fmt:money" showed "—" because the pie's
 // params have an empty dimensionNames. See tasks/task2/ai/24-feedback-pie-label-money.md
-function numberOf(v: unknown): unknown {
+export function encodedNumber(v: unknown): unknown {
   if (!v || typeof v !== "object" || !("encode" in v) || !("value" in v)) return v;
   const { value, encode, dimensionNames } = v as {
     value: unknown;
@@ -47,8 +47,8 @@ export function formatters(currency: string): Record<FormatName, (value: unknown
     percent: (v) => (isMissing(v) ? "—" : `${(Number(v) * 100).toFixed(1)}%`),
   };
   return {
-    money: (v) => formats.money(numberOf(v)),
-    compact: (v) => formats.compact(numberOf(v)),
-    percent: (v) => formats.percent(numberOf(v)),
+    money: (v) => formats.money(encodedNumber(v)),
+    compact: (v) => formats.compact(encodedNumber(v)),
+    percent: (v) => formats.percent(encodedNumber(v)),
   };
 }

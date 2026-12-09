@@ -52,7 +52,7 @@ test("the grid must fit 12 columns", () => {
   assert.equal(GridSchema.safeParse({ x: 0, y: 0, w: 0, h: 2 }).success, false);
 });
 
-test("view strings: unknown formatters and templates, and formats in ECharts templates, are problems", () => {
+test("view strings: unknown formatters, templates and label formats are problems", () => {
   const messages = (echarts: Record<string, unknown>) =>
     viewProblems(WidgetDefinitionSchema.parse({ ...minimal, view: { echarts } })).map(
       (p) => `${p.path}: ${p.message}`,
@@ -66,8 +66,12 @@ test("view strings: unknown formatters and templates, and formats in ECharts tem
     /unknown template/,
   );
   assert.match(
-    messages({ series: [{ type: "pie", label: { formatter: "{b}: {@amount|money}" } }] }).join(),
-    /take no format/,
+    messages({ series: [{ type: "pie", label: { formatter: "{b}: {@amount|usd}" } }] }).join(),
+    /unknown format "usd"/,
+  );
+  assert.deepEqual(
+    messages({ series: [{ type: "pie", label: { formatter: "{b}: {@amount|money} ({d}%)" } }] }),
+    [],
   );
   assert.deepEqual(
     messages({ series: [{ type: "pie", label: { formatter: "{b}: {@amount} ({d}%)" } }] }),

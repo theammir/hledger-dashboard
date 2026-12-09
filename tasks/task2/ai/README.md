@@ -30,3 +30,4 @@ before the spec was drafted; the exported chat turns are added at the end of the
 | [22-feedback-drilldown-twice.md](/tasks/task2/ai/22-feedback-drilldown-twice.md) | 52 | **Author's feedback:** the assistant's spending drill-down descended twice into each category; drill-downs are now checked one level deep |
 | [23-accept-0022.md](/tasks/task2/ai/23-accept-0022.md) | 53 | **Author accepts ADR 0022:** assistant turns logged by process id, logs in daily files, usage counted per prompt, the model sees a sample of its result |
 | [24-feedback-pie-label-money.md](/tasks/task2/ai/24-feedback-pie-label-money.md) | 54 | **Feedback:** a pie label formatted as money showed "—"; ECharts gives a pie's label no column names |
+| [25-label-money-and-focus.md](/tasks/task2/ai/25-label-money-and-focus.md) | 55 | **Feedback:** wants "Housing: 694,498 UAH" labels; the pie stopped following the cash-flow focus after an assistant replace |

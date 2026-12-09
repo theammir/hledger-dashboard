@@ -80,6 +80,37 @@ test("$fmt in a series label formats the encoded number of the row", () => {
   assert.equal(label?.({ value: row, encode: { value: [1] }, dimensionNames: [] }), "12,345 UAH");
 });
 
+test("a label template with a formatted column becomes a formatter function", () => {
+  const option = buildOption(
+    {
+      view: {
+        echarts: {
+          series: [{ type: "pie", label: { formatter: "{b}: {@amount|money} ({d}%)" } }],
+          title: { text: "{b} {@amount}" },
+        },
+      },
+    },
+    ctx([]),
+  ) as {
+    series: { label: { formatter: (p: unknown) => string } }[];
+    title: { text: unknown };
+  };
+  const label = option.series[0]?.label.formatter;
+  // What ECharts passes a pie label over a dataset of object rows.
+  const params = {
+    seriesName: "s",
+    name: "Housing",
+    value: { name: "Housing", amount: 694498.4 },
+    encode: { itemName: [0], value: [1] },
+    dimensionNames: [],
+    percent: 31.2,
+  };
+  assert.equal(label?.(params), "Housing: 694,498 UAH (31.2%)");
+  assert.equal(label?.({ ...params, value: { name: "Housing" } }), "Housing: — (31.2%)");
+  // Without a format, ECharts fills the template itself: the string stays.
+  assert.equal(option.title.text, "{b} {@amount}");
+});
+
 test("seriesFor makes one filtered series per value", () => {
   const option = buildOption(
     {

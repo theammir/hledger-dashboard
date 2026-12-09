@@ -1,10 +1,11 @@
 // Turns a widget definition plus query rows into an ECharts option (ADR 0013).
-// Adds the four things plain ECharts JSON cannot express: named formatters,
-// value templates, seriesFor, and data shapes for series that ignore `dataset`.
+// Adds what plain ECharts JSON cannot express: named formatters, value templates,
+// label templates with a formatted column, seriesFor, and data shapes for series
+// that ignore `dataset`.
 // A repeated widget (ADR 0018) builds one option per copy, from that copy's rows.
-import { TEMPLATE } from "@hledger-dashboard/server/templates";
+import { hasFormattedColumn, TEMPLATE } from "@hledger-dashboard/server/templates";
 import type { WidgetDefinition } from "@hledger-dashboard/server/widget";
-import { type FormatName, formatters } from "./format.ts";
+import { encodedNumber, type FormatName, formatters } from "./format.ts";
 
 type Row = Record<string, unknown>;
 type Json = Record<string, unknown>;
@@ -146,8 +147,57 @@ export function buildOption(
         throw new Error(`Unknown formatter ${leaf}; use $fmt:money, $fmt:compact or $fmt:percent`);
       return fn;
     }
+    if (hasFormattedColumn(leaf)) return labelFormatter(leaf, format);
     return fillTemplates(leaf, context);
   }) as Json;
   filled.backgroundColor = "transparent";
   return filled;
+}
+
+/** ECharts' callback params, as far as a label template reads them. */
+interface LabelParams {
+  seriesName?: string;
+  name?: string;
+  value?: unknown;
+  percent?: number;
+  dimensionNames?: string[];
+}
+
+const LABEL_TOKEN = /\{(a|b|c|d)\}|\{@([^}|[][^}|]*)(?:\|(money|compact|percent))?\}/g;
+
+/**
+ * A label template with a formatted column, `"{b}: {@amount|money} ({d}%)"`, as a
+ * formatter function: ECharts fills `{@amount}` itself but cannot format it. The
+ * function fills the same placeholders ECharts does: {a} the series, {b} the name,
+ * {c} the value, {d} a pie's percent, and {@column} with an optional format.
+ */
+// FEEDBACK(task2): the author wanted "Housing: 694,498 UAH" on the pie, which a
+// whole "$fmt:money" label cannot show. See tasks/task2/ai/25-label-money-and-focus.md
+export function labelFormatter(
+  template: string,
+  format: Record<FormatName, (value: unknown) => string>,
+): (params: LabelParams | LabelParams[]) => string {
+  return (input) => {
+    const params = (Array.isArray(input) ? input[0] : input) ?? {};
+    const row = params.value;
+    const cell = (column: string): unknown => {
+      if (Array.isArray(row)) {
+        const index = params.dimensionNames?.indexOf(column) ?? -1;
+        return index >= 0 ? row[index] : undefined;
+      }
+      return row && typeof row === "object" ? (row as Row)[column] : undefined;
+    };
+    const missing = (value: unknown) =>
+      value === null || value === undefined ? "—" : String(value);
+    return template.replace(
+      LABEL_TOKEN,
+      (_, letter?: string, column?: string, fmt?: FormatName) => {
+        if (column !== undefined) return fmt ? format[fmt](cell(column)) : missing(cell(column));
+        if (letter === "a") return params.seriesName ?? "";
+        if (letter === "b") return params.name ?? "";
+        if (letter === "d") return params.percent === undefined ? "" : String(params.percent);
+        return missing(encodedNumber(params));
+      },
+    );
+  };
 }

@@ -274,6 +274,9 @@ changes widgets of that one section only.
 - **The model sees its result** ([ADR 0022](/adr/0022-assistant-traces-usage-and-result-feedback.md)):
   a proposal that passes is answered with each new or changed widget's rows over the
   range the dashboard shows: the row count, the first five and the last five rows.
+  For a replace, it also names the parts of the old definition the new one leaves
+  out (`follows`, `interactions`, …), since a rewrite for one request tends to drop
+  them.
   The model then calls `finish {summary}`, or proposes fixes, which refine the
   proposal like a further prompt refines a draft. A proposal it does not revise
   stands: when it answers in text, runs out of rounds, fails the checks again, or
@@ -367,13 +370,14 @@ A widget is stored as a definition plus its section and its place on that sectio
 
 **Runtime additions** (the parts plain ECharts JSON cannot express):
 
-| Addition        | Syntax                                                                                                                 | Result                                                                                                                                                                  |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Named formatter | the string `"$fmt:money"`, `"$fmt:compact"` or `"$fmt:percent"` anywhere                                               | replaced by a function; use where ECharts expects a formatter function. In a series `label.formatter` it formats the row's encoded number (`value`, else `x`, else `y`) |
-| Value template  | `{{last.<column>}}`, `{{first.<column>}}`, `{{params.<name>}}`, with an optional `\|money`, `\|compact` or `\|percent` | replaced by the value from the last or first row, or a bound parameter; a missing value is `—`                                                                          |
-| `seriesFor`     | `{column, template}`                                                                                                   | one series per value, each reading a filtered dataset                                                                                                                   |
-| `repeat`        | `{column}`; `{{repeat}}` in the title or the option                                                                    | one tile per value, from that value's rows; `{{repeat}}` is the value                                                                                                   |
-| Shape adapters  | `sankey`/`graph` with `encode: {source, target, value}`; `sunburst`/`treemap` with `encode: {path, value}`             | rows turned into nodes and links, or into a tree split on `:` in `path`                                                                                                 |
+| Addition        | Syntax                                                                                                                 | Result                                                                                                                                                                                        |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Named formatter | the string `"$fmt:money"`, `"$fmt:compact"` or `"$fmt:percent"` anywhere                                               | replaced by a function; use where ECharts expects a formatter function. In a series `label.formatter` it formats the row's encoded number (`value`, else `x`, else `y`)                       |
+| Value template  | `{{last.<column>}}`, `{{first.<column>}}`, `{{params.<name>}}`, with an optional `\|money`, `\|compact` or `\|percent` | replaced by the value from the last or first row, or a bound parameter; a missing value is `—`                                                                                                |
+| Label format    | ECharts' `{@<column>}` with `\|money`, `\|compact` or `\|percent`, e.g. `"{b}: {@amount\|money} ({d}%)"`               | the string becomes a formatter function that fills `{a}`, `{b}`, `{c}`, `{d}` and `{@column}` as ECharts does, and formats the marked columns; without a format the string is left to ECharts |
+| `seriesFor`     | `{column, template}`                                                                                                   | one series per value, each reading a filtered dataset                                                                                                                                         |
+| `repeat`        | `{column}`; `{{repeat}}` in the title or the option                                                                    | one tile per value, from that value's rows; `{{repeat}}` is the value                                                                                                                         |
+| Shape adapters  | `sankey`/`graph` with `encode: {source, target, value}`; `sunburst`/`treemap` with `encode: {path, value}`             | rows turned into nodes and links, or into a tree split on `:` in `path`                                                                                                                       |
 
 Formats: `money` is whole units with the currency code (`1,234 UAH`); `compact` is
 `1.2M`; `percent` multiplies by 100 with one decimal (`43.7%`).
@@ -427,8 +431,8 @@ in `interactions`, `seriesFor`, `repeat`, a series' `encode`, `{{last.col}}` and
 first clickable row's value; that level must have rows, and none of them may offer
 the same value again or an empty one.
 Strings in the view are checked too: a `$fmt:` string must name a known formatter,
-`{{ }}` holds only the templates above (and `{{repeat}}`), and ECharts templates
-take no format (`{@amount|money}` is rejected).
+`{{ }}` holds only the templates above (and `{{repeat}}`), and a format in an
+ECharts template must be one of the three (`{@amount|usd}` is rejected).
 The schema also rejects a followed value that is not declared in `query.params`, and
 a widget that sets and follows the same variable. Following a variable that no
 widget sets is saved, with a warning, since the setter may be added later.
