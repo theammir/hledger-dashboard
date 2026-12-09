@@ -2,7 +2,7 @@
 
 # 0023. A refinement prompt builds on the draft and knows how it came about
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-09
 - Assignment: task2
 

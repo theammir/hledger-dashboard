@@ -36,3 +36,4 @@ before the spec was drafted; the exported chat turns are added at the end of the
 | [28-feedback-double-drilldown.md](/tasks/task2/ai/28-feedback-double-drilldown.md) | 58 | **Feedback:** the drill-down still descends twice; the chart registered its click handler twice |
 | [29-rollback-task1-diagrams.md](/tasks/task2/ai/29-rollback-task1-diagrams.md) | 59 | Author asks to roll back the task 1 diagrams, since task 2 has its own; diagrams and spec restored to `task1-submitted` |
 | [30-feedback-refine-loses-saved-version.md](/tasks/task2/ai/30-feedback-refine-loses-saved-version.md) | 60–61 | **Feedback:** "make bars horizontal" also turned Cash flow; asking to undo it failed because the model sees only the draft, not the saved widget. The author: a refinement must build on the change and know its context (ADR 0023) |
+| [31-accept-0023.md](/tasks/task2/ai/31-accept-0023.md) | 62 | Author accepts ADR 0023 as written |
