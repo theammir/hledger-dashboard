@@ -363,3 +363,36 @@ test("the adapter speaks Chat Completions with tools, and maps failures to Unava
     (e: unknown) => e instanceof UnavailableError && /401: No auth/.test(e.message),
   );
 });
+
+test("UC8: widgets of other sections are listed and readable, but cannot be changed", async () => {
+  const widgets = await deps.state.listWidgets();
+  const other = widgets.find((w) => w.sectionId !== cashflow.id);
+  assert.ok(other);
+  const { inference, seen } = scripted([
+    () => tools(call("get_widget", { id: other.id })),
+    () =>
+      tools(
+        call("propose_changes", {
+          summary: "Changed another section",
+          changes: [{ op: "remove", widgetId: other.id }],
+        }),
+      ),
+    () =>
+      tools(
+        call("propose_changes", {
+          summary: "Added a count",
+          changes: [{ op: "add", definition: bigNumber }],
+        }),
+      ),
+  ]);
+  const result = await assist(
+    { ...deps, inference },
+    { sectionId: cashflow.id, prompt: "copy that", draft: [] },
+  );
+  assert.equal(result.outcome, "proposed");
+  assert.match(String(seen[0]?.[1]?.content), new RegExp(`${other.id}: "`));
+  const read = seen[1]?.at(-1);
+  assert.match(String(read?.role === "tool" && read.content), /"definition"/);
+  const rejected = seen[2]?.at(-1);
+  assert.match(String(rejected?.role === "tool" && rejected.content), /in this section/);
+});

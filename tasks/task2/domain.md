@@ -260,8 +260,9 @@ changes widgets of that one section only.
   `w1` tables, the account roles, account names and commodities, the main currency
   and today's date; then one line per widget of the section (id, title, grid, chart
   types, the columns its query returns) and, for a prompt on a widget, that widget's
-  definition. It reads other definitions with the `get_widget` tool. Balances and
-  transactions are not sent.
+  definition. It reads other definitions with the `get_widget` tool, including widgets
+  of other sections, which are listed by title as examples to copy from; it changes
+  only widgets of its own section. Balances and transactions are not sent.
 - **The answer** is a call to `propose_changes`: add, replace or remove. Every
   added or replaced definition gets the widget editor's checks; failures go back to
   the model, three times at most. A text answer instead (a question, or why it
@@ -269,7 +270,8 @@ changes widgets of that one section only.
 - **The draft:** the accepted changes are not saved. The section shows them in
   place: new widgets marked "new", replaced ones "changed", removed ones dimmed.
   They work like saved ones; new and changed ones read their rows through
-  `POST /api/widgets/preview/data`. A bar lists each prompt's summary with Refine,
+  `POST /api/widgets/preview/data`. A bar lists each prompt's summary and each change
+  by widget title ("changed: Spending → Commodities"), with Refine,
   Save and Discard. The draft lives in the page; a reload drops it.
 - **Refining:** a further prompt, on the section or on any of its widgets, sends the
   draft along, and the model sees the section as the preview shows it. Earlier

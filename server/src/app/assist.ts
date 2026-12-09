@@ -46,7 +46,8 @@ export type AssistResult =
 const TOOLS: ToolSpec[] = [
   {
     name: "get_widget",
-    description: "The full definition and grid of one widget in this section.",
+    description:
+      "The full definition and grid of one widget: of this section, or of another section to copy from.",
     parameters: {
       type: "object",
       properties: { id: { type: "string" } },
@@ -120,16 +121,7 @@ async function tablesText(deps: Pick<Deps, "cache">): Promise<string> {
 
 /** One line per widget: enough to choose what to read with get_widget. */
 async function summaryLine(deps: AssistDeps, item: DraftItem): Promise<string> {
-  const def = item.definition as {
-    title?: string;
-    query?: { params?: Record<string, unknown> };
-    view?: { echarts?: { series?: unknown } };
-    follows?: unknown;
-    interactions?: unknown;
-  };
-  const series = [def.view?.echarts?.series ?? []]
-    .flat()
-    .map((s) => (s as { type?: string }).type ?? "?");
+  const def = item.definition as LooseDefinition;
   // Saved widgets and draft entries have passed the schema already.
   const parsed = WidgetDefinitionSchema.safeParse(item.definition);
   const described = parsed.success
@@ -141,7 +133,7 @@ async function summaryLine(deps: AssistDeps, item: DraftItem): Promise<string> {
   return [
     `- ${item.id}${item.mark === "added" ? " (new in this draft)" : ""}: "${def.title ?? ""}"`,
     `grid ${x},${y} ${w}x${h}`,
-    `charts: ${series.join(", ") || "graphic"}`,
+    `charts: ${chartTypes(def)}`,
     `columns: ${columns}`,
     ...(def.query?.params ? [`params: ${JSON.stringify(def.query.params)}`] : []),
     ...(def.follows ? [`follows: ${JSON.stringify(def.follows)}`] : []),
@@ -149,11 +141,26 @@ async function summaryLine(deps: AssistDeps, item: DraftItem): Promise<string> {
   ].join(" | ");
 }
 
+type LooseDefinition = {
+  title?: string;
+  query?: { params?: Record<string, unknown> };
+  view?: { echarts?: { series?: unknown } };
+  follows?: unknown;
+  interactions?: unknown;
+};
+
+const chartTypes = (def: LooseDefinition) =>
+  [def.view?.echarts?.series ?? []]
+    .flat()
+    .map((s) => (s as { type?: string }).type ?? "?")
+    .join(", ") || "graphic";
+
 async function firstMessages(
   deps: AssistDeps,
   request: AssistRequest,
   sectionTitle: string,
   items: DraftItem[],
+  elsewhere: readonly { widget: Widget; section: string }[],
 ): Promise<ChatMessage[]> {
   const settings = await deps.state.getSettings();
   const accounts = await deps.cache.query("SELECT name FROM account ORDER BY name", {});
@@ -176,6 +183,17 @@ async function firstMessages(
       content: [
         `Section "${sectionTitle}" has these widgets:`,
         lines.length > 0 ? lines.join("\n") : "(none yet)",
+        ...(elsewhere.length > 0
+          ? [
+              "Widgets of other sections, to read with get_widget and copy from (not to change):",
+              elsewhere
+                .map(
+                  ({ widget, section }) =>
+                    `- ${widget.id}: "${widget.definition.title}" in "${section}" | charts: ${chartTypes(widget.definition as LooseDefinition)}`,
+                )
+                .join("\n"),
+            ]
+          : []),
         ...(focus
           ? [
               `The request is about widget ${focus.id}:`,
@@ -231,12 +249,20 @@ async function loop(
   inference: Inference,
   request: AssistRequest,
 ): Promise<AssistResult> {
-  const section = (await deps.state.listSections()).find((s) => s.id === request.sectionId);
+  const sections = await deps.state.listSections();
+  const section = sections.find((s) => s.id === request.sectionId);
   await checkSection(deps, request.sectionId);
-  const stored = inSection(await deps.state.listWidgets(), request.sectionId);
+  const widgets = await deps.state.listWidgets();
+  const stored = inSection(widgets, request.sectionId);
   checkDraftTargets(stored, request.draft);
   const items = overlay(stored, request.draft).filter((i) => i.mark !== "removed");
-  const messages = await firstMessages(deps, request, section?.title ?? "", items);
+  const elsewhere = widgets
+    .filter((w) => w.sectionId !== request.sectionId)
+    .map((widget) => ({
+      widget,
+      section: sections.find((s) => s.id === widget.sectionId)?.title ?? "",
+    }));
+  const messages = await firstMessages(deps, request, section?.title ?? "", items, elsewhere);
   const signal = AbortSignal.timeout(LIMITS.ms);
   let failed = 0;
   let lastErrors: FieldError[] = [];
@@ -261,7 +287,8 @@ async function loop(
     }
     messages.push({ role: "assistant", content: reply.content, toolCalls: reply.toolCalls });
     for (const call of reply.toolCalls) {
-      const result = await runTool(deps, stored, items, request.draft, call);
+      const readable = [...items, ...elsewhere.map((e) => e.widget)];
+      const result = await runTool(deps, stored, readable, request.draft, call);
       if ("done" in result) {
         log.info({ event: "assist.proposed", rounds: round, changes: result.changes });
         return { outcome: "proposed", summary: result.summary, draft: result.draft };
@@ -289,18 +316,18 @@ type ToolResult =
 async function runTool(
   deps: AssistDeps,
   stored: readonly StoredWidget[],
-  items: readonly DraftItem[],
+  readable: readonly { id: string; definition: unknown; grid: unknown }[],
   draft: Draft,
   call: ToolCall,
 ): Promise<ToolResult> {
   if (call.invalid) return { text: `The arguments were ${call.invalid}. Send JSON.` };
   if (call.name === "get_widget") {
     const id = (call.arguments as { id?: unknown } | undefined)?.id;
-    const item = items.find((i) => i.id === id);
+    const item = readable.find((i) => i.id === id);
     return {
       text: item
         ? JSON.stringify({ id: item.id, definition: item.definition, grid: item.grid })
-        : `No widget "${String(id)}" in this section.`,
+        : `No widget "${String(id)}".`,
     };
   }
   if (call.name === "propose_changes") {

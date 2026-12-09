@@ -82,6 +82,24 @@
       }),
     ),
   );
+
+  // FEEDBACK(task2): the bar showed only the model's summaries, so a widget it replaced
+  // without being asked went unnoticed and was saved. Each change is listed by title.
+  // Author's correction; see tasks/task2/ai/20-feedback-assistant-in-use.md
+  function changeLines(sectionId: string, draft: Draft): string[] {
+    const saved = inSection(sectionId);
+    const titleOf = (id: string) => saved.find((w) => w.id === id)?.definition.title ?? id;
+    const newTitle = (definition: unknown) => (definition as { title?: string }).title ?? "";
+    return draft.map((c) =>
+      c.op === "add"
+        ? `new: ${newTitle(c.definition)}`
+        : c.op === "replace"
+          ? titleOf(c.widgetId) === newTitle(c.definition)
+            ? `changed: ${titleOf(c.widgetId)}`
+            : `changed: ${titleOf(c.widgetId)} → ${newTitle(c.definition)}`
+          : `removed: ${titleOf(c.widgetId)}`,
+    );
+  }
   // Each section lays out its own grid; positions are inside it.
   const placement = $derived(
     new Map(
@@ -271,6 +289,9 @@
             {#each entry?.summaries ?? [] as summary}
               <li>✨ {summary}</li>
             {/each}
+            {#each changeLines(section.id, entry?.draft ?? []) as line}
+              <li class="change">{line}</li>
+            {/each}
           </ul>
           <span class="note"
             >{entry?.draft.length} unsaved {entry?.draft.length === 1 ? "change" : "changes"}</span
@@ -378,5 +399,6 @@
   .draft { display: flex; gap: 8px; align-items: center; background: #1d2330; border: 1px solid #34405a; border-radius: 6px; padding: 6px 8px; margin-bottom: 10px; font-size: 13px; }
   .draft .summary { flex: 1; color: #cfe0ff; list-style: none; margin: 0; padding: 0; }
   .draft .note { color: #8a9bb8; font-size: 12px; }
+  .draft .change { color: #8a9bb8; font-size: 12px; padding-left: 1.4em; }
   .draft button { background: #2a2a2a; color: #ddd; border: 1px solid #444; border-radius: 4px; font-size: 12px; }
 </style>
