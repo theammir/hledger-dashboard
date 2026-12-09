@@ -3,6 +3,7 @@
 // export "./widget").
 import { z } from "zod";
 import { BUCKETS } from "./period.ts";
+import { stringColumns, stringProblem } from "./templates.ts";
 
 export const RESERVED_PARAMS = ["from", "to", "currency", "bucket"] as const;
 const LAST = /^([1-9]\d{0,2})([DWMY])$/;
@@ -37,6 +38,16 @@ const BucketSchema = z.enum(BUCKETS);
 const SetFromRow = z.union([Column, z.object({ from: Column, to: Column })]);
 const ParamValue = z.union([z.string(), z.number()]);
 const Json = z.record(z.string(), z.unknown());
+
+/** Every string leaf of a JSON value, with its path. */
+function strings(value: unknown, path: (string | number)[] = []): [string, (string | number)[]][] {
+  if (typeof value === "string") return [[value, path]];
+  if (Array.isArray(value)) return value.flatMap((v, i) => strings(v, [...path, i]));
+  if (value && typeof value === "object") {
+    return Object.entries(value).flatMap(([k, v]) => strings(v, [...path, k]));
+  }
+  return [];
+}
 
 export const WidgetDefinitionSchema = z
   .object({
@@ -119,7 +130,25 @@ export const WidgetDefinitionSchema = z
         message: `declare $${param} with a default in query.params`,
       });
     }
+    const texts = [
+      ...strings(def.title, ["title"]),
+      ...strings(def.view.echarts, ["view", "echarts"]),
+      ...strings(def.view.seriesFor?.template, ["view", "seriesFor", "template"]),
+    ];
+    for (const [text, path] of texts) {
+      const message = stringProblem(text);
+      if (message) ctx.addIssue({ code: "custom", path, message });
+    }
   });
+
+/** Column names a series' `encode` reads: `{x: "date", y: ["a", "b"]}`. */
+function encodeColumns(series: unknown): string[] {
+  const encode = (series as { encode?: unknown } | null)?.encode;
+  if (!encode || typeof encode !== "object") return [];
+  return Object.values(encode).flatMap((v) =>
+    typeof v === "string" ? [v] : Array.isArray(v) ? v.filter((c) => typeof c === "string") : [],
+  );
+}
 
 /** Columns the definition reads from query rows; each must be in the query's result. */
 export function referencedColumns(def: WidgetDefinition): string[] {
@@ -138,6 +167,17 @@ export function referencedColumns(def: WidgetDefinition): string[] {
   }
   if (def.view.seriesFor) columns.add(def.view.seriesFor.column);
   if (def.view.repeat) columns.add(def.view.repeat.column);
+  const series = [def.view.echarts.series ?? []].flat();
+  for (const s of [...series, def.view.seriesFor?.template]) {
+    for (const c of encodeColumns(s)) columns.add(c);
+  }
+  for (const [text] of [
+    ...strings(def.title),
+    ...strings(def.view.echarts),
+    ...strings(def.view.seriesFor?.template),
+  ]) {
+    for (const c of stringColumns(text)) columns.add(c);
+  }
   return [...columns];
 }
 

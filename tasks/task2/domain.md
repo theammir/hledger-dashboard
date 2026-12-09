@@ -390,30 +390,36 @@ names, not each other.
   others follow.
 - **Reuse names:** `focus` for a range and `account` for an account prefix.
 
-**Checks when a widget is saved:** the schema; then a dry run (`LIMIT 0`), whose
-column names must include every column named in `interactions`, `seriesFor` and
-`repeat`.
+**Checks when a widget is saved:** the schema; then the query runs once with sample
+parameters (not with `LIMIT 0`, which DuckDB answers without computing rows, so a
+bad cast would pass), and its column names must include every column the view reads:
+in `interactions`, `seriesFor`, `repeat`, a series' `encode`, `{{last.col}}` and
+`{{first.col}}` templates, and ECharts' `{@col}`.
+Strings in the view are checked too: a `$fmt:` string must name a known formatter,
+`{{ }}` holds only the templates above (and `{{repeat}}`), and ECharts templates
+take no format (`{@amount|money}` is rejected).
 The schema also rejects a followed value that is not declared in `query.params`, and
 a widget that sets and follows the same variable. Following a variable that no
 widget sets is saved, with a warning, since the setter may be added later.
 
 ## Validation
 
-| Rule                                                                                              | Error                     |
-| ------------------------------------------------------------------------------------------------- | ------------------------- |
-| Main currency is a known commodity with `kind = currency`                                         | `Validation`              |
-| A widget definition matches the widget format above                                               | `Validation`              |
-| Widget SQL is one statement, a `SELECT` or `WITH … SELECT`, and runs with `LIMIT 0` on `w1`       | `QueryFailed`             |
-| Columns named in a widget's `interactions`, `seriesFor` and `repeat` are in that dry run's result | `Validation`              |
-| A widget's grid fits the 12-column grid                                                           | `Validation`              |
-| A write to `widget`, `section` or `setting` carries the current `version`                         | `Conflict`                |
-| A journal save carries the current revision in `If-Match`, and `hledger check` passes             | `Conflict` / `Validation` |
-| A widget names a section that exists; a section is deleted only when it has no widgets            | `Validation` / `Conflict` |
-| A draft names only widgets of its section, and replaces or removes the version it was based on    | `Validation` / `Conflict` |
-| The assistant is configured (`AI_API_KEY`, `AI_MODEL`) and the provider answers                   | `Unavailable`             |
-| A price source names a pricehist source, a quote from the journal other than itself, a ticker     | `Validation`              |
-| The prices file is one the main journal reads                                                     | `Validation`              |
-| After the first `P` record, the prices file has only `P` records and blank lines                  | `Validation`              |
+| Rule                                                                                                | Error                     |
+| --------------------------------------------------------------------------------------------------- | ------------------------- |
+| Main currency is a known commodity with `kind = currency`                                           | `Validation`              |
+| A widget definition matches the widget format above                                                 | `Validation`              |
+| Widget SQL is one statement, a `SELECT` or `WITH … SELECT`, and runs on `w1` with sample parameters | `QueryFailed`             |
+| Columns the view reads (interactions, `seriesFor`, `repeat`, `encode`, templates) are in its result | `Validation`              |
+| View strings use only known formatters and templates                                                | `Validation`              |
+| A widget's grid fits the 12-column grid                                                             | `Validation`              |
+| A write to `widget`, `section` or `setting` carries the current `version`                           | `Conflict`                |
+| A journal save carries the current revision in `If-Match`, and `hledger check` passes               | `Conflict` / `Validation` |
+| A widget names a section that exists; a section is deleted only when it has no widgets              | `Validation` / `Conflict` |
+| A draft names only widgets of its section, and replaces or removes the version it was based on      | `Validation` / `Conflict` |
+| The assistant is configured (`AI_API_KEY`, `AI_MODEL`) and the provider answers                     | `Unavailable`             |
+| A price source names a pricehist source, a quote from the journal other than itself, a ticker       | `Validation`              |
+| The prices file is one the main journal reads                                                       | `Validation`              |
+| After the first `P` record, the prices file has only `P` records and blank lines                    | `Validation`              |
 
 ## Test journal
 

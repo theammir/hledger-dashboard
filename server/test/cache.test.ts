@@ -144,10 +144,16 @@ test("a runaway query is interrupted at the timeout", async () => {
   assert.ok(Date.now() - started < 3000);
 });
 
-test("validate runs the query with LIMIT 0", async () => {
+test("validate runs the query, so errors raised while computing rows are caught", async () => {
   const cache = await createDuckDbCache();
   await cache.replace(snapshot);
   await cache.validate("SELECT * FROM posting WHERE date >= $from", { from: "2025-01-01" });
+  // Binds fine and passes with LIMIT 0; fails only once a row is cast.
+  const badCast = `SELECT CAST(d AS DATE) AS d
+    FROM (SELECT generate_series(DATE '2025-01-01', DATE '2025-01-03', INTERVAL 1 DAY) AS d)`;
+  await assert.rejects(cache.validate(badCast, {}), QueryFailedError);
+  const described = await cache.describe("SELECT 1 AS one", {});
+  assert.deepEqual(described, { columns: ["one"], rows: [{ one: 1 }] });
 });
 
 test("a cache file keeps its data and key across a reopen", async () => {

@@ -2,6 +2,7 @@
 // Adds the four things plain ECharts JSON cannot express: named formatters,
 // value templates, seriesFor, and data shapes for series that ignore `dataset`.
 // A repeated widget (ADR 0018) builds one option per copy, from that copy's rows.
+import { TEMPLATE } from "@hledger-dashboard/server/templates";
 import type { WidgetDefinition } from "@hledger-dashboard/server/widget";
 import { type FormatName, formatters } from "./format.ts";
 
@@ -16,8 +17,6 @@ export interface RenderContext {
   /** The value of this copy of a repeated widget (ADR 0018); its rows are `rows`. */
   repeat?: string | undefined;
 }
-
-const TEMPLATE = /\{\{(last|first|params)\.([A-Za-z0-9_]+)(?:\|(money|compact|percent))?\}\}/g;
 
 /**
  * Fills value templates in a string: `{{last.<column>}}`, `{{first.<column>}}`,

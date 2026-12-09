@@ -184,15 +184,8 @@ export async function createDuckDbCache(
     appender.closeSync();
   }
 
-  async function validate(sql: string, params: QueryParams): Promise<string[]> {
-    await readOnly((connection) => prepareSelect(connection, sql));
-    const dry = await run(
-      `SELECT * FROM (${sql}) AS widget_query LIMIT 0`,
-      params,
-      DEFAULT_TIMEOUT_MS,
-    );
-    return dry.columns;
-  }
+  // run() prepares the statement first, which rejects anything but one SELECT.
+  const check = (sql: string, params: QueryParams) => run(sql, params, DEFAULT_TIMEOUT_MS);
 
   return {
     async revision() {
@@ -312,12 +305,12 @@ export async function createDuckDbCache(
     query: (sql, params, options) => run(sql, params, options?.timeoutMs ?? DEFAULT_TIMEOUT_MS),
 
     async validate(sql, params) {
-      return validate(sql, params);
+      return (await check(sql, params)).columns;
     },
 
     async describe(sql, params) {
       try {
-        return { columns: await validate(sql, params) };
+        return await check(sql, params);
       } catch (error) {
         return { error: failure(error).message };
       }

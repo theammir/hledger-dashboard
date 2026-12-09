@@ -5,6 +5,7 @@
   "exports": {
     "./app": "./src/app.ts",
     "./draft": "./src/domain/draft.ts",
+    "./templates": "./src/domain/templates.ts",
     "./widget": "./src/domain/widget.ts"
   },
   "scripts": {

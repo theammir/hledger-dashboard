@@ -1,4 +1,6 @@
-export type FormatName = "money" | "compact" | "percent";
+export type { FormatName } from "@hledger-dashboard/server/templates";
+
+import type { FormatName } from "@hledger-dashboard/server/templates";
 
 const isMissing = (v: unknown) =>
   v === null || v === undefined || v === "" || Number.isNaN(Number(v));

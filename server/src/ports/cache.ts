@@ -48,11 +48,17 @@ export interface Cache {
     params: QueryParams,
     options?: { timeoutMs?: number | undefined },
   ): Promise<QueryResult>;
-  /** Single SELECT that runs with LIMIT 0; returns its column names. Throws QueryFailedError. */
+  /**
+   * Runs a single SELECT with sample parameters and returns its column names.
+   * It runs in full, not with LIMIT 0: DuckDB skips executing a LIMIT 0 query, so
+   * errors that only appear while rows are computed (a bad cast) would pass.
+   * Throws QueryFailedError.
+   */
   validate(sql: string, params: QueryParams): Promise<string[]>;
   /**
-   * Like `validate`, but a query that does not run is reported, not thrown: for
-   * callers that pass the error on, such as the assistant telling the model.
+   * Like `validate`, but a query that does not run is reported, not thrown, and
+   * the rows come back too: for callers that pass the result on, such as the
+   * assistant telling the model.
    */
-  describe(sql: string, params: QueryParams): Promise<{ columns: string[] } | { error: string }>;
+  describe(sql: string, params: QueryParams): Promise<QueryResult | { error: string }>;
 }
