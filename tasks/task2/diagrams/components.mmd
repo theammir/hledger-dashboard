@@ -26,10 +26,10 @@ flowchart TB
     App["app/ modules<br/>create&lt;Module&gt;(deps) built once,<br/>use cases take one input<br/>checks.ts: the one check runner"]
     Domain["domain/<br/>Amount, Commodity, Account,<br/>WidgetDefinition, AppError,<br/>checks/: named checks by stage"]
     View["view/<br/>buildOption, formatters<br/>(used by web and the draw check)"]
-    Ports["ports/<br/>Ledger, Cache, StateStore, Repo,<br/>PriceSource, Clock, Events,<br/>Inference, Drawer"]
+    Ports["ports/<br/>Ledger, Cache, StateStore, Repo,<br/>PriceSource, Clock, Events,<br/>Inference, Drawer, OptionDocs"]
     subgraph Adapters["adapters/"]
       A_A["stage A: hledger, in-memory DuckDB,<br/>fixture repo, memory state,<br/>stub prices, accounts.json"]
-      A_B["stage B: hledger, cache.duckdb,<br/>state.duckdb, git, pricehist,<br/>OpenAI-compatible chat API,<br/>ECharts SSR draw"]
+      A_B["stage B: hledger, cache.duckdb,<br/>state.duckdb, git, pricehist,<br/>OpenAI-compatible chat API,<br/>ECharts SSR draw,<br/>ECharts reference snapshot"]
     end
     subgraph Platform["platform/"]
       Log["log (pino)<br/>mixin: processId from<br/>AsyncLocalStorage<br/>stdout + DATA_DIR/logs/day.jsonl"]

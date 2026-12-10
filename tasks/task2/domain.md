@@ -270,6 +270,16 @@ changes widgets of that one section only.
   of other sections, which are listed by title as examples to copy from; it changes
   only widgets of its own section. Balances and transactions are not sent, except
   the sample of a proposal's rows below.
+- **What it can read about ECharts**
+  ([ADR 0029](/adr/0029-assistant-reads-examples-and-echarts-docs.md)): the guide
+  lists the chart kinds of `server/src/presets/examples.ts`, one line each.
+  `get_example(kind)` returns that kind's example, a definition that passes every
+  check on any journal, with the top-level keys of the parts of ECharts' option
+  reference it uses (`series-heatmap`, `calendar`, …), one line per key.
+  `echarts_docs(path)` returns the full description of one key (`calendar.range`)
+  and the keys under it. The reference is a snapshot of the one the ECharts website
+  builds, in `server/vendor/echarts-docs/`, written by `pnpm echarts-docs` for the
+  installed ECharts version; a test fails when the two differ.
 - **The answer** is a call to `propose_changes`: add, replace, move or remove. A
   replace sends the whole definition; a move sends only a grid and keeps the
   definition, so a resize does not copy a query back
@@ -476,8 +486,9 @@ Before the query runs, the raw definition is checked for keys the schema does no
 know, which parsing would drop without a word (`series` placed next to
 `view.echarts` instead of inside it), and for a view with no series and no graphic.
 Strings in the view are checked too: a `$fmt:` string must name a known formatter,
-`{{ }}` holds only the templates above (and `{{repeat}}`), and a format in an
-ECharts template must be one of the three (`{@amount|usd}` is rejected).
+`{{ }}` holds only the templates above (and `{{repeat}}`), a format in an
+ECharts template must be one of the three (`{@amount|usd}` is rejected), and a query
+parameter (`"$from"`) is rejected: the view does not fill it, `{{params.from}}` does.
 The schema also rejects a followed value that is not declared in `query.params`, and
 a widget that sets and follows the same variable. Following a variable that no
 widget sets is saved, with a warning, since the setter may be added later.
@@ -485,7 +496,14 @@ Last, the widget is drawn on the server with ECharts' SVG renderer, at its tile'
 size, from the sample rows: the draw is rejected when ECharts throws or logs an
 error, or when a series or the whole chart draws no shapes (a warning that ECharts
 logs is passed on as a warning). The message is ECharts' own, so a chart type the
-guide never mentions is still checked.
+guide never mentions is still checked. When the draw throws, the widget is drawn
+again without one key of `view.echarts` at a time, two levels deep; the first key
+without which every series draws is named as the one to fix. Otherwise the message
+names the part whose ECharts code threw (read from the error's stack), with what the
+reference says about the keys the option sets there and the ones it marks as
+required. An `encode` key that the series' coordinate system does not have (`x` on
+a calendar, which has `time` and `value`) is rejected, naming the ones it has; the
+dimensions come from ECharts.
 
 ## Validation
 
