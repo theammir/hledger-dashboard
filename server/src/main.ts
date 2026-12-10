@@ -20,6 +20,7 @@ import { systemClock } from "./adapters/system-clock.ts";
 import { ingest } from "./app/ingest.ts";
 import { refreshPrices } from "./app/prices.ts";
 import { syncOnce } from "./app/sync.ts";
+import { createUseCases } from "./app/use-cases.ts";
 import { seedPresets } from "./app/widgets.ts";
 import { createApp } from "./app.ts";
 import { startPolling } from "./jobs/poll-timer.ts";
@@ -116,6 +117,6 @@ if (!secret) log.warn({ event: "webhook.off", reason: "SYNC_WEBHOOK_SECRET is no
 const webhook = secret ? { secret, branch } : null;
 
 const port = Number(process.env.PORT ?? 8787);
-serve({ fetch: createApp(deps, { webhook }).fetch, port }, (info) => {
+serve({ fetch: createApp(deps, createUseCases(deps), { webhook }).fetch, port }, (info) => {
   log.info({ event: "server.listening", port: info.port });
 });

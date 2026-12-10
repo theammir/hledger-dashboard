@@ -1,16 +1,15 @@
 import { Hono } from "hono";
 import { assistant } from "../../app/assist.ts";
-import { listSections } from "../../app/sections.ts";
-import { getSettings } from "../../app/settings.ts";
+import type { UseCases } from "../../app/use-cases.ts";
 import { listWidgets } from "../../app/widgets.ts";
 import type { Deps } from "../../ports/deps.ts";
 import type { HttpEnv } from "../env.ts";
 
-export function dashboardRoutes(deps: Deps) {
+export function dashboardRoutes(deps: Deps, app: UseCases) {
   return new Hono<HttpEnv>().get("/", async (c) =>
     c.json({
-      settings: await getSettings(deps),
-      sections: await listSections(deps),
+      settings: await app.settings.get(),
+      sections: await app.sections.list(),
       widgets: await listWidgets(deps),
       revision: await deps.cache.revision(),
       span: await deps.cache.span(),

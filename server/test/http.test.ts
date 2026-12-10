@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
-import { createApp } from "../src/app.ts";
 import type { Deps } from "../src/ports/deps.ts";
+import { createTestApp } from "./support/app.ts";
 import { createTestDeps } from "./support/deps.ts";
 import { captureLogs } from "./support/logs.ts";
 
 let deps: Deps;
-let app: ReturnType<typeof createApp>;
+let app: ReturnType<typeof createTestApp>;
 before(async () => {
   deps = await createTestDeps();
-  app = createApp(deps);
+  app = createTestApp(deps);
 });
 const json = (body: unknown, headers: Record<string, string> = {}) => ({
   headers: { "content-type": "application/json", ...headers },

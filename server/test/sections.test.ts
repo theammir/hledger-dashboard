@@ -1,13 +1,7 @@
 // Dashboard sections (ADR 0019): presets, moving, and widgets that name a section.
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
-import {
-  createSection,
-  deleteSection,
-  listSections,
-  movedPosition,
-  updateSection,
-} from "../src/app/sections.ts";
+import { createSections, movedPosition, type Sections } from "../src/app/sections.ts";
 import { createWidget } from "../src/app/widgets.ts";
 import { ConflictError, ValidationError } from "../src/domain/errors.ts";
 import type { Section } from "../src/domain/widget.ts";
@@ -16,12 +10,14 @@ import { PRESET_SECTIONS, PRESETS } from "../src/presets/widgets.ts";
 import { createTestDeps } from "./support/deps.ts";
 
 let deps: Deps;
+let app: Sections;
 before(async () => {
   deps = await createTestDeps();
+  app = createSections(deps);
 });
 
 test("a new dashboard gets the preset sections, the rates one collapsed", async () => {
-  const sections = await listSections(deps);
+  const sections = await app.list();
   assert.deepEqual(
     sections.slice(0, 3).map((s) => [s.title, s.collapsed]),
     PRESET_SECTIONS.map((s) => [s.title, s.collapsed]),
@@ -47,16 +43,16 @@ test("moving writes a position between the new neighbours", () => {
 });
 
 test("a section moves, renames, and is deleted only when empty", async () => {
-  const s = await createSection(deps, { title: " Extra ", collapsed: false });
+  const s = await app.create({ title: " Extra ", collapsed: false });
   assert.equal(s.title, "Extra");
-  await assert.rejects(createSection(deps, { title: "", collapsed: false }), ValidationError);
-  const up = await updateSection(deps, s.id, {
+  await assert.rejects(app.create({ title: "", collapsed: false }), ValidationError);
+  const up = await app.update(s.id, {
     title: "Extra",
     collapsed: true,
     move: "up",
     version: 1,
   });
-  const order = (await listSections(deps)).map((x) => x.id);
+  const order = (await app.list()).map((x) => x.id);
   assert.equal(order.indexOf(s.id), order.length - 2);
   assert.equal(up.collapsed, true);
 
@@ -69,9 +65,9 @@ test("a section moves, renames, and is deleted only when empty", async () => {
     },
     grid: { x: 0, y: 0, w: 4, h: 2 },
   });
-  await assert.rejects(deleteSection(deps, s.id, up.version), ConflictError);
+  await assert.rejects(app.remove(s.id, up.version), ConflictError);
   await deps.state.deleteWidget(w.id, w.version);
-  await deleteSection(deps, s.id, up.version);
+  await app.remove(s.id, up.version);
 });
 
 test("a widget must name a section that exists", async () => {

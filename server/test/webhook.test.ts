@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { before, beforeEach, test } from "node:test";
-import { createApp } from "../src/app.ts";
 import type { Deps } from "../src/ports/deps.ts";
 import type { SyncTriggerKind } from "../src/ports/state.ts";
+import { createTestApp } from "./support/app.ts";
 import { createTestDeps } from "./support/deps.ts";
 
 const SECRET = "s3cret";
@@ -33,7 +33,7 @@ const post = (
   body: string,
   webhook: { secret: string; branch: string } | null = { secret: SECRET, branch: "main" },
 ) =>
-  createApp(deps, { webhook }).request("/api/sync/webhook", {
+  createTestApp(deps, { webhook }).request("/api/sync/webhook", {
     method: "POST",
     headers: { "content-type": "application/json", ...headers },
     body,

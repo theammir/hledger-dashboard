@@ -34,7 +34,7 @@ import type { AssistRun } from "../ports/state.ts";
 import { shortIds } from "./assist-ids.ts";
 import { systemPrompt } from "./assist-prompt.ts";
 import { checkDraftSave, checkProposal, draftTargets, sampleParams } from "./checks.ts";
-import { checkSection } from "./sections.ts";
+import { createSections } from "./sections.ts";
 
 export const LIMITS = { rounds: 8, failedProposals: 3, ms: 90_000 };
 
@@ -316,7 +316,7 @@ function proposed(ctx: ToolContext, summary?: string): AssistResult {
 export async function opening(deps: AssistDeps, request: AssistRequest) {
   const sections = await deps.state.listSections();
   const section = sections.find((s) => s.id === request.sectionId);
-  await checkSection(deps, request.sectionId);
+  await createSections(deps).check(request.sectionId);
   const widgets = await deps.state.listWidgets();
   const stored = inSection(widgets, request.sectionId);
   checkDraftTargets(stored, request.draft);
@@ -696,7 +696,7 @@ export async function saveDraft(
   draft: Draft,
 ): Promise<{ added: string[]; replaced: string[]; removed: string[] }> {
   if (draft.length === 0) throw new ValidationError("The draft has no changes");
-  await checkSection(deps, sectionId);
+  await createSections(deps).check(sectionId);
   const stored = inSection(await deps.state.listWidgets(), sectionId);
   checkDraftTargets(stored, draft);
   for (const change of draft) {

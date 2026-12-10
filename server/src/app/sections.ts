@@ -5,7 +5,6 @@ import { NotFoundError, ValidationError } from "../domain/errors.ts";
 import { type Section, type SectionInput, SectionInputSchema } from "../domain/widget.ts";
 import type { Deps } from "../ports/deps.ts";
 
-type SectionDeps = Pick<Deps, "state">;
 export type Move = "up" | "down";
 
 function parse(input: unknown): SectionInput {
@@ -18,11 +17,6 @@ function parse(input: unknown): SectionInput {
   }
   return parsed.data;
 }
-
-export const listSections = (deps: SectionDeps) => deps.state.listSections();
-
-export const createSection = async (deps: SectionDeps, input: unknown) =>
-  deps.state.insertSection(parse(input));
 
 /**
  * The new position of a section moved one place up or down: between its new
@@ -39,28 +33,37 @@ export function movedPosition(sections: readonly Section[], id: string, move: Mo
   return beyond ? (next.position + beyond.position) / 2 : next.position + step;
 }
 
-export async function updateSection(
-  deps: SectionDeps,
-  id: string,
-  input: { title: unknown; collapsed: unknown; move?: Move | undefined; version: number },
-): Promise<Section> {
-  const fields = parse({ title: input.title, collapsed: input.collapsed });
-  const sections = await deps.state.listSections();
-  const current = sections.find((s) => s.id === id);
-  if (!current) throw new NotFoundError(`Section ${id} does not exist`);
-  const position = input.move ? movedPosition(sections, id, input.move) : current.position;
-  return deps.state.updateSection(id, { ...fields, position }, input.version);
-}
+export function createSections(deps: Pick<Deps, "state">) {
+  const { state } = deps;
 
-export const deleteSection = (deps: SectionDeps, id: string, version: number) =>
-  deps.state.deleteSection(id, version);
-
-/** A widget names a section that exists; otherwise it is a validation error, not a 404. */
-export async function checkSection(deps: SectionDeps, sectionId: string): Promise<void> {
-  const sections = await deps.state.listSections();
-  if (!sections.some((s) => s.id === sectionId)) {
-    throw new ValidationError("The section does not exist", [
-      { path: "sectionId", message: "pick a section on the dashboard" },
-    ]);
+  async function update(
+    id: string,
+    input: { title: unknown; collapsed: unknown; move?: Move | undefined; version: number },
+  ): Promise<Section> {
+    const fields = parse({ title: input.title, collapsed: input.collapsed });
+    const sections = await state.listSections();
+    const current = sections.find((s) => s.id === id);
+    if (!current) throw new NotFoundError(`Section ${id} does not exist`);
+    const position = input.move ? movedPosition(sections, id, input.move) : current.position;
+    return state.updateSection(id, { ...fields, position }, input.version);
   }
+
+  /** A widget names a section that exists; otherwise it is a validation error, not a 404. */
+  async function check(sectionId: string): Promise<void> {
+    const sections = await state.listSections();
+    if (!sections.some((s) => s.id === sectionId)) {
+      throw new ValidationError("The section does not exist", [
+        { path: "sectionId", message: "pick a section on the dashboard" },
+      ]);
+    }
+  }
+
+  return {
+    list: () => state.listSections(),
+    create: async (input: unknown) => state.insertSection(parse(input)),
+    update,
+    remove: (id: string, version: number) => state.deleteSection(id, version),
+    check,
+  };
 }
+export type Sections = ReturnType<typeof createSections>;

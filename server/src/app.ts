@@ -1,3 +1,4 @@
+import type { UseCases } from "./app/use-cases.ts";
 import { createBaseApp } from "./http/base.ts";
 import { assistRoutes } from "./http/routes/assist.ts";
 import { dashboardRoutes } from "./http/routes/dashboard.ts";
@@ -10,15 +11,19 @@ import { syncRoutes, type WebhookConfig } from "./http/routes/sync.ts";
 import { widgetRoutes } from "./http/routes/widgets.ts";
 import type { Deps } from "./ports/deps.ts";
 
-export function createApp(deps: Deps, options: { webhook?: WebhookConfig | null } = {}) {
+export function createApp(
+  deps: Deps,
+  app: UseCases,
+  options: { webhook?: WebhookConfig | null } = {},
+) {
   return createBaseApp()
     .get("/health", async (c) =>
       c.json({ ok: true as const, hledger: await deps.ledger.version() }),
     )
-    .route("/dashboard", dashboardRoutes(deps))
-    .route("/sections", sectionRoutes(deps))
+    .route("/dashboard", dashboardRoutes(deps, app))
+    .route("/sections", sectionRoutes(app.sections, deps))
     .route("/widgets", widgetRoutes(deps))
-    .route("/settings", settingsRoutes(deps))
+    .route("/settings", settingsRoutes(app.settings))
     .route("/journal", journalRoutes(deps))
     .route("/sync", syncRoutes(deps, options.webhook ?? null))
     .route("/prices", priceRoutes(deps))

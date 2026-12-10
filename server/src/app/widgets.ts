@@ -16,7 +16,7 @@ import { log } from "../platform/log.ts";
 import type { Deps } from "../ports/deps.ts";
 import { PRESET_SECTIONS, PRESETS } from "../presets/widgets.ts";
 import { checkEditorSave } from "./checks.ts";
-import { checkSection } from "./sections.ts";
+import { createSections } from "./sections.ts";
 
 export interface WidgetDataRequest {
   from: string;
@@ -50,7 +50,7 @@ export async function createWidget(
     origin?: WidgetOrigin | undefined;
   },
 ): Promise<Widget & { warnings: string[] }> {
-  await checkSection(deps, input.sectionId);
+  await createSections(deps).check(input.sectionId);
   const { definition, warnings: notes } = await checkEditorSave(deps, { id: null, ...input });
   const widget = await deps.state.insertWidget({
     sectionId: input.sectionId,
@@ -67,7 +67,7 @@ export async function updateWidget(
   input: { sectionId: string; definition: unknown; grid: Grid; version: number },
 ): Promise<Widget & { warnings: string[] }> {
   await deps.state.getWidget(id);
-  await checkSection(deps, input.sectionId);
+  await createSections(deps).check(input.sectionId);
   const { definition, warnings: notes } = await checkEditorSave(deps, { id, ...input });
   const widget = await deps.state.updateWidget(
     id,

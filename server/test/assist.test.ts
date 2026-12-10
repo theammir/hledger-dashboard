@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { createOpenAiCompatibleInference } from "../src/adapters/openai/inference.ts";
 import { assist, LIMITS, saveDraft } from "../src/app/assist.ts";
-import { createApp } from "../src/app.ts";
+
 import {
   type Draft,
   mergeProposal,
@@ -16,6 +16,7 @@ import { ConflictError, UnavailableError, ValidationError } from "../src/domain/
 import type { Widget } from "../src/domain/widget.ts";
 import type { Deps } from "../src/ports/deps.ts";
 import type { ChatMessage, Completion, Inference, ToolCall } from "../src/ports/inference.ts";
+import { createTestApp } from "./support/app.ts";
 import { createTestDeps } from "./support/deps.ts";
 import { captureLogs } from "./support/logs.ts";
 
@@ -387,7 +388,7 @@ test("UC8: saving a draft writes every change, and a stale one writes nothing", 
 });
 
 test("UC8 routes: the assistant flag, preview rows, a saved draft, and a 503 when off", async () => {
-  const app = createApp(deps);
+  const app = createTestApp(deps);
   const post = (path: string, body: unknown) =>
     app.request(path, {
       method: "POST",
@@ -415,7 +416,7 @@ test("UC8 routes: the assistant flag, preview rows, a saved draft, and a 503 whe
   });
   assert.equal(badTurn.status, 400, "turns are checked like the draft");
 
-  const on = createApp({
+  const on = createTestApp({
     ...deps,
     inference: scripted([() => ({ content: "ok", toolCalls: [] })]).inference,
   });

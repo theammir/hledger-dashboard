@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
-import { setMainCurrency } from "../src/app/settings.ts";
+import { createSettings } from "../src/app/settings.ts";
 import { createWidget, runWidgetQuery, updateWidget } from "../src/app/widgets.ts";
 import { ConflictError, ValidationError } from "../src/domain/errors.ts";
 import type { Deps } from "../src/ports/deps.ts";
@@ -231,10 +231,13 @@ test("following a variable no widget sets is saved with a warning", async () => 
 test("UC3: only a currency can be the main currency", async () => {
   const settings = await deps.state.getSettings();
   await assert.rejects(
-    setMainCurrency(deps, { currency: "VOO", version: settings.version }),
+    createSettings(deps).setMainCurrency({ currency: "VOO", version: settings.version }),
     ValidationError,
   );
-  const next = await setMainCurrency(deps, { currency: "USD", version: settings.version });
+  const next = await createSettings(deps).setMainCurrency({
+    currency: "USD",
+    version: settings.version,
+  });
   assert.equal(next.mainCurrency, "USD");
 });
 
