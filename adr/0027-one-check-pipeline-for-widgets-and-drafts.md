@@ -1,4 +1,5 @@
-> 🤖 Drafted by AI from [tasks/task2/ai/38-feedback-catches-and-assistant-checks.md](/tasks/task2/ai/38-feedback-catches-and-assistant-checks.md); reviewed by the author.
+> 🤖 Drafted by AI from [tasks/task2/ai/38-feedback-catches-and-assistant-checks.md](/tasks/task2/ai/38-feedback-catches-and-assistant-checks.md);
+> the eval's description edited from [tasks/task2/ai/40-feedback-eval-findings.md](/tasks/task2/ai/40-feedback-eval-findings.md); reviewed by the author.
 
 # 0027. One check pipeline for widgets and drafts, with a server-side draw
 
@@ -183,24 +184,26 @@ requests is run through it on purpose:
 - `server/evals/requests.json` lists requests, each naming the ECharts feature it
   exercises: heatmap, calendar, sankey, treemap, two y axes, `markLine`,
   `dataZoom`, `visualMap`, a drill-down, a repeated widget, and the presets' kinds.
-- `pnpm eval` (`server/evals/run.ts`) starts on a scratch `DATA_DIR` with the test
-  journal, so runs compare with each other and no personal data goes to a provider.
-  For each request it builds the same instructions and section summary the assistant
-  sends, asks the model for a proposal in the shape of `propose_changes`, runs it
-  through the pipeline under the `proposal` condition, and sends the rejection back,
-  up to the assistant's limit of failed proposals.
-- The model is reached in one of two ways:
+- `pnpm eval` (`server/evals/run.ts`) runs each request through the assistant's own
+  loop (`server/src/app/assist.ts`), with all its tools, against the test journal
+  and the presets in memory. Runs compare with each other, no personal data goes to
+  a provider, and nothing is saved: a prompt only drafts. The assistant's own limit
+  of failed proposals applies, and the results are read from the run's `assist_run`
+  record.
+- The model is reached in one of two ways, both as an `Inference` adapter under
+  that loop:
   - `--via seat` (the default for now): Claude Haiku from the author's Anthropic seat,
     through `jcode run`, the way the trace review in `.agents/skills/ai-trace/` uses
     it. It runs outside the repository, so it sees only what the real model sees, not
-    the source. Each round is one call with the turns so far, which leaves out the
-    `get_widget` tool; the section summary stands in for it.
-  - `--via assistant`: each request goes to the running server's `/api/assist`, with
-    the model configured there, and the results are read from `assist_run`. This is
-    for comparing the candidate models the dashboard will use.
+    the source. `jcode run` cannot take our tools, so each round sends the turns so
+    far as text, and the model answers with a line `CALL <tool>` and the tool's
+    arguments as JSON (`server/evals/seat-inference.ts`).
+  - `--via assistant`: the model in `AI_MODEL`, `AI_API_KEY` and `AI_BASE_URL`,
+    through the same adapter the dashboard uses. This is for comparing the
+    candidate models the dashboard will use, on the same requests and journal.
 - The script prints, and writes as JSON lines to `DATA_DIR/evals/`, per request: the
-  model, the outcome, the check ids of every rejection, the rounds, and the cost when
-  the route reports one.
+  model, the outcome, whether the draft uses the feature asked for, the check ids of
+  every rejection, the rounds, and the cost when the route reports one.
 - It is run by hand, never in hooks or CI: it calls a model and takes minutes.
 
 A failure the run finds is handled like one the author reports: a line in the guide,
@@ -225,10 +228,12 @@ an example, or a named check, with the request kept in the set as its test.
   guard there.
 - Negative / trade-off: a rejection in an early stage still hides later stages for
   that widget.
-- Negative / trade-off: a run through the seat is Haiku in a one-call-per-round
-  loop without `get_widget`, not the dashboard's model in the assistant's own loop;
-  it shows gaps in the format and the guide, not how a candidate model will do.
-  `--via assistant` is for that.
+- Negative / trade-off: a run through the seat is Haiku, not the dashboard's model,
+  and its tool calls come back as text: a malformed call may be the text format's
+  fault, not the model's. It shows gaps in the guide and the checks, not how a
+  candidate model will do; `--via assistant` is for that.
+- Negative / trade-off: the eval runs on the test journal only, so it does not show
+  failures that depend on the shape of the author's own journal.
 - Follow-up: a table-driven test lists each check id with one input that trips it,
   starting with the cases from traces 20 to 36.
 - Follow-up: the existing axis checks (`axisProblems`, `axisTypeProblems`) stay as
