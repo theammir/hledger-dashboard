@@ -1,29 +1,32 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { before, test } from "node:test";
-import { runWidgetQuery } from "../src/app/widgets.ts";
+import { createUseCases } from "../src/app/use-cases.ts";
+import type { Widgets } from "../src/app/widgets.ts";
 import type { Deps } from "../src/ports/deps.ts";
 import { PRESETS } from "../src/presets/widgets.ts";
 import { createTestDeps } from "./support/deps.ts";
 
 let deps: Deps;
+let widgets: Widgets;
 const ids = new Map<string, string>();
 before(async () => {
   deps = await createTestDeps();
-  const widgets = await deps.state.listWidgets();
-  for (const [i, preset] of PRESETS.entries()) ids.set(preset.key, widgets[i]?.id ?? "");
+  widgets = createUseCases(deps).widgets;
+  const saved = await deps.state.listWidgets();
+  for (const [i, preset] of PRESETS.entries()) ids.set(preset.key, saved[i]?.id ?? "");
 });
 const year2025 = { from: "2025-01-01", to: "2025-12-31" };
 
 test("AC1: every preset returns rows on the fixture journal", async () => {
   for (const preset of PRESETS) {
-    const { rows } = await runWidgetQuery(deps, ids.get(preset.key) ?? "", year2025);
+    const { rows } = await widgets.run(ids.get(preset.key) ?? "", year2025);
     assert.ok(rows.length > 0, preset.key);
   }
 });
 
 test("exchange rates: one copy per commodity but the main currency, with actual rates", async () => {
-  const { rows } = await runWidgetQuery(deps, ids.get("rates") ?? "", year2025);
+  const { rows } = await widgets.run(ids.get("rates") ?? "", year2025);
   const commodities = new Set(rows.map((r) => r.commodity));
   assert.deepEqual([...commodities].sort(), ["EUR", "USD", "VOO"]);
   const usd = rows.filter((r) => r.commodity === "USD").at(-1) as { date: string; rate: number };
@@ -33,7 +36,7 @@ test("exchange rates: one copy per commodity but the main currency, with actual 
 });
 
 test("net worth and invested at year end match hledger -X", async () => {
-  const { rows } = await runWidgetQuery(deps, ids.get("netWorth") ?? "", year2025);
+  const { rows } = await widgets.run(ids.get("netWorth") ?? "", year2025);
   const last = rows.at(-1) as { date: string; net_worth: number; invested: number; owed: number };
   assert.equal(last.date, "2025-12-31");
   const total = (query: string) => {
@@ -63,8 +66,8 @@ test("net worth and invested at year end match hledger -X", async () => {
 });
 
 test("the savings rate is a running rate whose last point is the rate of the whole range", async () => {
-  const cash = await runWidgetQuery(deps, ids.get("cashflow") ?? "", year2025);
-  const savings = await runWidgetQuery(deps, ids.get("savingsRate") ?? "", {
+  const cash = await widgets.run(ids.get("cashflow") ?? "", year2025);
+  const savings = await widgets.run(ids.get("savingsRate") ?? "", {
     ...year2025,
     window: "inherit",
   });
@@ -84,7 +87,7 @@ test("the savings rate is a running rate whose last point is the rate of the who
 
 test("buckets start at the range start, not at the calendar boundary before it", async () => {
   const range = { from: "2025-03-12", to: "2025-05-20" };
-  const cash = await runWidgetQuery(deps, ids.get("cashflow") ?? "", range);
+  const cash = await widgets.run(ids.get("cashflow") ?? "", range);
   assert.deepEqual(
     cash.rows.map((r) => [r.start, r.end]),
     [
@@ -93,7 +96,7 @@ test("buckets start at the range start, not at the calendar boundary before it",
       ["2025-05-01", "2025-05-20"],
     ],
   );
-  const quarters = await runWidgetQuery(deps, ids.get("cashflow") ?? "", {
+  const quarters = await widgets.run(ids.get("cashflow") ?? "", {
     ...range,
     bucket: "quarter",
   });
@@ -104,8 +107,8 @@ test("buckets start at the range start, not at the calendar boundary before it",
 });
 
 test("net worth per month equals the daily series at month ends", async () => {
-  const daily = await runWidgetQuery(deps, ids.get("netWorth") ?? "", year2025);
-  const monthly = await runWidgetQuery(deps, ids.get("netWorth") ?? "", {
+  const daily = await widgets.run(ids.get("netWorth") ?? "", year2025);
+  const monthly = await widgets.run(ids.get("netWorth") ?? "", {
     ...year2025,
     bucket: "month",
   });
@@ -121,16 +124,16 @@ test("net worth per month equals the daily series at month ends", async () => {
 
 test("a range without transactions gives null ratios, not errors", async () => {
   const empty = { from: "2030-01-01", to: "2030-03-31" };
-  const stats = await runWidgetQuery(deps, ids.get("stats") ?? "", empty);
+  const stats = await widgets.run(ids.get("stats") ?? "", empty);
   assert.deepEqual(stats.rows, [{ txns: 0, unresolved: 0, first: null, last: null }]);
-  const cash = await runWidgetQuery(deps, ids.get("cashflow") ?? "", empty);
+  const cash = await widgets.run(ids.get("cashflow") ?? "", empty);
   assert.equal(cash.rows[0]?.expense_rate, null);
 });
 
 test("drill-down narrows the spending breakdown", async () => {
-  const top = await runWidgetQuery(deps, ids.get("spending") ?? "", year2025);
+  const top = await widgets.run(ids.get("spending") ?? "", year2025);
   assert.ok(top.rows.some((r) => r.account === "Expenses:Food" && r.has_children === true));
-  const food = await runWidgetQuery(deps, ids.get("spending") ?? "", {
+  const food = await widgets.run(ids.get("spending") ?? "", {
     ...year2025,
     params: { prefix: "Expenses:Food" },
   });

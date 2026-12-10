@@ -1,16 +1,9 @@
 import { sValidator } from "@hono/standard-validator";
 import { Hono } from "hono";
 import { z } from "zod";
-import {
-  createWidget,
-  deleteWidget,
-  runPreviewQuery,
-  runWidgetQuery,
-  updateWidget,
-} from "../../app/widgets.ts";
+import type { Widgets } from "../../app/widgets.ts";
 import { BUCKETS, isIsoDate } from "../../domain/period.ts";
 import { GridSchema, WindowChoiceSchema } from "../../domain/widget.ts";
-import type { Deps } from "../../ports/deps.ts";
 import type { HttpEnv } from "../env.ts";
 import { onInvalid } from "../validate.ts";
 
@@ -29,7 +22,7 @@ const DataBody = z.object({
   params: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
 });
 
-export function widgetRoutes(deps: Deps) {
+export function widgetRoutes(widgets: Widgets) {
   return (
     new Hono<HttpEnv>()
       // A definition that is not saved yet: the assistant's preview (ADR 0020).
@@ -43,12 +36,12 @@ export function widgetRoutes(deps: Deps) {
         ),
         async (c) => {
           const { definition, ...request } = c.req.valid("json");
-          return c.json(await runPreviewQuery(deps, definition, request));
+          return c.json(await widgets.preview(definition, request));
         },
       )
       .post("/", sValidator("json", Body, onInvalid), async (c) => {
         const { sectionId, definition, grid } = c.req.valid("json");
-        return c.json(await createWidget(deps, { sectionId, definition: definition, grid }), 201);
+        return c.json(await widgets.create({ sectionId, definition, grid }), 201);
       })
       .put(
         "/:id",
@@ -56,9 +49,9 @@ export function widgetRoutes(deps: Deps) {
         async (c) => {
           const { sectionId, definition, grid, version } = c.req.valid("json");
           return c.json(
-            await updateWidget(deps, c.req.param("id"), {
+            await widgets.update(c.req.param("id"), {
               sectionId,
-              definition: definition,
+              definition,
               grid,
               version,
             }),
@@ -69,12 +62,12 @@ export function widgetRoutes(deps: Deps) {
         "/:id",
         sValidator("query", z.object({ version: z.coerce.number().int().min(1) }), onInvalid),
         async (c) => {
-          await deleteWidget(deps, c.req.param("id"), c.req.valid("query").version);
+          await widgets.remove(c.req.param("id"), c.req.valid("query").version);
           return c.body(null, 204);
         },
       )
       .post("/:id/data", sValidator("json", DataBody, onInvalid), async (c) =>
-        c.json(await runWidgetQuery(deps, c.req.param("id"), c.req.valid("json"))),
+        c.json(await widgets.run(c.req.param("id"), c.req.valid("json"))),
       )
   );
 }

@@ -15,8 +15,8 @@ import {
 import { log } from "../platform/log.ts";
 import type { Deps } from "../ports/deps.ts";
 import { PRESET_SECTIONS, PRESETS } from "../presets/widgets.ts";
-import { checkEditorSave } from "./checks.ts";
-import { createSections } from "./sections.ts";
+import type { Checks } from "./checks.ts";
+import type { Sections } from "./sections.ts";
 
 export interface WidgetDataRequest {
   from: string;
@@ -38,130 +38,128 @@ function parseDefinition(input: unknown): WidgetDefinition {
   return parsed.data;
 }
 
-export const listWidgets = (deps: Pick<Deps, "state">) => deps.state.listWidgets();
+/** UC1, UC2 and UC4: the dashboard's widgets, built once over their ports (ADR 0028). */
+export function createWidgets(
+  deps: Pick<Deps, "state" | "cache"> & { checks: Checks; sections: Sections },
+) {
+  const { state, cache, checks, sections } = deps;
 
-/** UC4. The definition arrives as sent; the check pipeline (ADR 0027) parses it. */
-export async function createWidget(
-  deps: Pick<Deps, "state" | "clock" | "cache" | "draw">,
-  input: {
+  /** UC4. The definition arrives as sent; the check pipeline (ADR 0027) parses it. */
+  async function create(input: {
     sectionId: string;
     definition: unknown;
     grid: Grid;
     origin?: WidgetOrigin | undefined;
-  },
-): Promise<Widget & { warnings: string[] }> {
-  await createSections(deps).check(input.sectionId);
-  const { definition, warnings: notes } = await checkEditorSave(deps, { id: null, ...input });
-  const widget = await deps.state.insertWidget({
-    sectionId: input.sectionId,
-    definition,
-    grid: input.grid,
-    origin: input.origin ?? "user",
-  });
-  return { ...widget, warnings: notes };
-}
-
-export async function updateWidget(
-  deps: Pick<Deps, "state" | "clock" | "cache" | "draw">,
-  id: string,
-  input: { sectionId: string; definition: unknown; grid: Grid; version: number },
-): Promise<Widget & { warnings: string[] }> {
-  await deps.state.getWidget(id);
-  await createSections(deps).check(input.sectionId);
-  const { definition, warnings: notes } = await checkEditorSave(deps, { id, ...input });
-  const widget = await deps.state.updateWidget(
-    id,
-    { sectionId: input.sectionId, definition, grid: input.grid },
-    input.version,
-  );
-  return { ...widget, warnings: notes };
-}
-
-export const deleteWidget = (deps: Pick<Deps, "state">, id: string, version: number) =>
-  deps.state.deleteWidget(id, version);
-
-/** An empty dashboard gets the preset sections and widgets (ADR 0019). */
-export async function seedPresets(deps: Pick<Deps, "state" | "clock" | "cache">): Promise<number> {
-  const [widgets, sections] = await Promise.all([
-    deps.state.listWidgets(),
-    deps.state.listSections(),
-  ]);
-  if (widgets.length > 0 || sections.length > 0) return 0;
-  const ids = new Map<string, string>();
-  for (const { key, title, collapsed } of PRESET_SECTIONS) {
-    ids.set(key, (await deps.state.insertSection({ title, collapsed })).id);
-  }
-  for (const preset of PRESETS) {
-    await deps.state.insertWidget({
-      sectionId: ids.get(preset.section) ?? "",
-      definition: parseDefinition(preset.definition),
-      grid: preset.grid,
-      origin: "preset",
+  }): Promise<Widget & { warnings: string[] }> {
+    await sections.check(input.sectionId);
+    const { definition, warnings } = await checks.editorSave({ id: null, ...input });
+    const widget = await state.insertWidget({
+      sectionId: input.sectionId,
+      definition,
+      grid: input.grid,
+      origin: input.origin ?? "user",
     });
+    return { ...widget, warnings };
   }
-  return PRESETS.length;
-}
 
-/**
- * UC1/UC2: binds the range, the widget's window, its bucket and its own parameters.
- * Dashboard variables are resolved by the client (ADR 0016): a followed range
- * arrives as from/to, followed values as params.
- */
-export async function runWidgetQuery(
-  deps: Pick<Deps, "state" | "cache">,
-  id: string,
-  request: WidgetDataRequest,
-) {
-  const widget = await deps.state.getWidget(id);
-  return runDefinitionQuery(deps, widget.definition, request, id);
-}
+  async function update(
+    id: string,
+    input: { sectionId: string; definition: unknown; grid: Grid; version: number },
+  ): Promise<Widget & { warnings: string[] }> {
+    await state.getWidget(id);
+    await sections.check(input.sectionId);
+    const { definition, warnings } = await checks.editorSave({ id, ...input });
+    const widget = await state.updateWidget(
+      id,
+      { sectionId: input.sectionId, definition, grid: input.grid },
+      input.version,
+    );
+    return { ...widget, warnings };
+  }
 
-/**
- * UC8: the rows of a widget the assistant's draft adds or changes, so the preview
- * works like a saved tile (ADR 0020). Only the schema is checked; a query that
- * fails is reported to the tile, as for a saved widget.
- */
-export async function runPreviewQuery(
-  deps: Pick<Deps, "state" | "cache">,
-  input: unknown,
-  request: WidgetDataRequest,
-) {
-  return runDefinitionQuery(deps, parseDefinition(input), request, "preview");
-}
-
-async function runDefinitionQuery(
-  deps: Pick<Deps, "state" | "cache">,
-  definition: WidgetDefinition,
-  request: WidgetDataRequest,
-  label: string,
-) {
-  const declared = definition.query.params ?? {};
-  for (const name of Object.keys(request.params ?? {})) {
-    if (!(name in declared)) {
-      throw new ValidationError(`Widget "${definition.title}" has no parameter $${name}`);
+  /** An empty dashboard gets the preset sections and widgets (ADR 0019). */
+  async function seedPresets(): Promise<number> {
+    const [widgets, existing] = await Promise.all([state.listWidgets(), state.listSections()]);
+    if (widgets.length > 0 || existing.length > 0) return 0;
+    const ids = new Map<string, string>();
+    for (const { key, title, collapsed } of PRESET_SECTIONS) {
+      ids.set(key, (await state.insertSection({ title, collapsed })).id);
     }
+    for (const preset of PRESETS) {
+      await state.insertWidget({
+        sectionId: ids.get(preset.section) ?? "",
+        definition: parseDefinition(preset.definition),
+        grid: preset.grid,
+        origin: "preset",
+      });
+    }
+    return PRESETS.length;
   }
-  const { bucket, bucketChoices } = definition;
-  if (request.bucket !== undefined && !(bucketChoices ?? []).includes(request.bucket)) {
-    throw new ValidationError(`Widget "${definition.title}" offers no bucket "${request.bucket}"`);
+
+  async function runDefinition(
+    definition: WidgetDefinition,
+    request: WidgetDataRequest,
+    label: string,
+  ) {
+    const declared = definition.query.params ?? {};
+    for (const name of Object.keys(request.params ?? {})) {
+      if (!(name in declared)) {
+        throw new ValidationError(`Widget "${definition.title}" has no parameter $${name}`);
+      }
+    }
+    const { bucket, bucketChoices } = definition;
+    if (request.bucket !== undefined && !(bucketChoices ?? []).includes(request.bucket)) {
+      throw new ValidationError(
+        `Widget "${definition.title}" offers no bucket "${request.bucket}"`,
+      );
+    }
+    const window = request.window ? windowFromChoice(request.window) : definition.window;
+    const range = resolveWindow({ from: request.from, to: request.to }, window);
+    const params = {
+      ...declared,
+      ...request.params,
+      from: range.from,
+      to: range.to,
+      ...(bucket ? { bucket: request.bucket ?? bucket } : {}),
+      currency: (await state.getSettings()).mainCurrency,
+    };
+    const started = performance.now();
+    const result = await cache.query(definition.query.sql, params);
+    log.info({
+      event: "widget.query",
+      widget: label,
+      rows: result.rows.length,
+      ms: Math.round(performance.now() - started),
+    });
+    return { ...result, params, revision: await cache.revision() };
   }
-  const window = request.window ? windowFromChoice(request.window) : definition.window;
-  const range = resolveWindow({ from: request.from, to: request.to }, window);
-  const params = {
-    ...declared,
-    ...request.params,
-    from: range.from,
-    to: range.to,
-    ...(bucket ? { bucket: request.bucket ?? bucket } : {}),
-    currency: (await deps.state.getSettings()).mainCurrency,
+
+  /**
+   * UC1/UC2: binds the range, the widget's window, its bucket and its own parameters.
+   * Dashboard variables are resolved by the client (ADR 0016): a followed range
+   * arrives as from/to, followed values as params.
+   */
+  async function run(id: string, request: WidgetDataRequest) {
+    const widget = await state.getWidget(id);
+    return runDefinition(widget.definition, request, id);
+  }
+
+  /**
+   * UC8: the rows of a widget the assistant's draft adds or changes, so the preview
+   * works like a saved tile (ADR 0020). Only the schema is checked; a query that
+   * fails is reported to the tile, as for a saved widget.
+   */
+  const preview = (input: unknown, request: WidgetDataRequest) =>
+    runDefinition(parseDefinition(input), request, "preview");
+
+  return {
+    list: () => state.listWidgets(),
+    create,
+    update,
+    remove: (id: string, version: number) => state.deleteWidget(id, version),
+    seedPresets,
+    run,
+    preview,
   };
-  const started = performance.now();
-  const result = await deps.cache.query(definition.query.sql, params);
-  log.info({
-    event: "widget.query",
-    widget: label,
-    rows: result.rows.length,
-    ms: Math.round(performance.now() - started),
-  });
-  return { ...result, params, revision: await deps.cache.revision() };
 }
+export type Widgets = ReturnType<typeof createWidgets>;

@@ -15,7 +15,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createOpenAiCompatibleInference } from "../src/adapters/openai/inference.ts";
-import { type AssistResult, assist } from "../src/app/assist.ts";
+import type { AssistResult } from "../src/app/assist.ts";
+import { createUseCases } from "../src/app/use-cases.ts";
 import { AppError } from "../src/domain/errors.ts";
 import { setLogSink } from "../src/platform/log.ts";
 import type { Inference } from "../src/ports/inference.ts";
@@ -81,6 +82,8 @@ const out = join(
 setLogSink({ write: (line) => appendFileSync(out.replace(/\.jsonl$/, ".log"), line) });
 
 const deps = { ...(await createTestDeps()), inference: model };
+const { assistant } = createUseCases(deps);
+if (!assistant) throw new Error("no assistant: the model was not set");
 const sections = await deps.state.listSections();
 const widgets = await deps.state.listWidgets();
 
@@ -101,7 +104,7 @@ for (let pass = 1; pass <= Number(values.repeat); pass++) {
     let result: AssistResult | null = null;
     let error: string | null = null;
     try {
-      result = await assist(deps, {
+      result = await assistant.ask({
         sectionId: section.id,
         widgetId: widget?.id,
         prompt: request.prompt,

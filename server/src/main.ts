@@ -21,7 +21,6 @@ import { ingest } from "./app/ingest.ts";
 import { refreshPrices } from "./app/prices.ts";
 import { syncOnce } from "./app/sync.ts";
 import { createUseCases } from "./app/use-cases.ts";
-import { seedPresets } from "./app/widgets.ts";
 import { createApp } from "./app.ts";
 import { startPolling } from "./jobs/poll-timer.ts";
 import { startPriceTimer } from "./jobs/price-timer.ts";
@@ -94,6 +93,7 @@ const deps: Deps = {
   sync: { trigger: () => ({ running: false }) },
   inference,
 };
+const app = createUseCases(deps);
 deps.sync = createSyncRunner({
   clock,
   run: () => syncOnce(deps),
@@ -102,7 +102,7 @@ deps.sync = createSyncRunner({
 
 await runProcess("startup", async () => {
   await ingest(deps);
-  await seedPresets(deps);
+  await app.widgets.seedPresets();
 });
 startPriceTimer({ refresh: () => refreshPrices(deps), intervalMs: 24 * 60 * 60 * 1000 });
 // Catch up with pushes made while the server was down, then keep polling.
@@ -117,6 +117,6 @@ if (!secret) log.warn({ event: "webhook.off", reason: "SYNC_WEBHOOK_SECRET is no
 const webhook = secret ? { secret, branch } : null;
 
 const port = Number(process.env.PORT ?? 8787);
-serve({ fetch: createApp(deps, createUseCases(deps), { webhook }).fetch, port }, (info) => {
+serve({ fetch: createApp(deps, app, { webhook }).fetch, port }, (info) => {
   log.info({ event: "server.listening", port: info.port });
 });

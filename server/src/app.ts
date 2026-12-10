@@ -20,14 +20,14 @@ export function createApp(
     .get("/health", async (c) =>
       c.json({ ok: true as const, hledger: await deps.ledger.version() }),
     )
-    .route("/dashboard", dashboardRoutes(deps, app))
-    .route("/sections", sectionRoutes(app.sections, deps))
-    .route("/widgets", widgetRoutes(deps))
+    .route("/dashboard", dashboardRoutes(app.dashboard))
+    .route("/sections", sectionRoutes(app.sections, app.drafts))
+    .route("/widgets", widgetRoutes(app.widgets))
     .route("/settings", settingsRoutes(app.settings))
     .route("/journal", journalRoutes(deps))
     .route("/sync", syncRoutes(deps, options.webhook ?? null))
     .route("/prices", priceRoutes(deps))
-    .route("/assist", assistRoutes(deps))
+    .route("/assist", assistRoutes(app.assistant))
     .route("/events", eventRoutes(deps));
 }
 

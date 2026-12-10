@@ -8,7 +8,7 @@ import { createMemoryState } from "../../src/adapters/memory/state.ts";
 import { createStubPrices } from "../../src/adapters/stub/prices.ts";
 import { ingest } from "../../src/app/ingest.ts";
 import { syncOnce } from "../../src/app/sync.ts";
-import { seedPresets } from "../../src/app/widgets.ts";
+import { createUseCases } from "../../src/app/use-cases.ts";
 import { createSyncRunner } from "../../src/jobs/sync-runner.ts";
 import type { Deps } from "../../src/ports/deps.ts";
 import { fixedClock } from "./clock.ts";
@@ -39,6 +39,6 @@ export async function createTestDeps(): Promise<Deps> {
     record: (run) => deps.state.recordSyncRun(run),
   });
   await ingest(deps);
-  await seedPresets(deps);
+  await createUseCases(deps).widgets.seedPresets();
   return deps;
 }

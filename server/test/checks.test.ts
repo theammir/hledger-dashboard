@@ -3,7 +3,7 @@
 // a case here fails the last test, so every check keeps an example.
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
-import { checkEditorSave, checkProposal, checkWidget } from "../src/app/checks.ts";
+import { type Checks, createChecks } from "../src/app/checks.ts";
 import { DRAFT_CHECKS } from "../src/domain/checks/draft.ts";
 import { DRAW_CHECKS } from "../src/domain/checks/draw.ts";
 import {
@@ -17,11 +17,13 @@ import type { Deps } from "../src/ports/deps.ts";
 import { createTestDeps } from "./support/deps.ts";
 
 let deps: Deps;
+let checks: Checks;
 let dashboard: Widget[];
 let sectionId: string;
 let spending: Widget;
 before(async () => {
   deps = await createTestDeps();
+  checks = createChecks(deps);
   dashboard = await deps.state.listWidgets();
   spending = dashboard.find((w) => w.definition.title === "Spending") as Widget;
   sectionId = spending.sectionId;
@@ -138,8 +140,7 @@ const CASES: Record<string, () => unknown[]> = {
 };
 
 const propose = (changes: unknown[]) =>
-  checkProposal(
-    deps,
+  checks.proposal(
     { sectionId, stored: dashboard.filter((w) => w.sectionId === sectionId), dashboard, draft: [] },
     { summary: "probe", changes },
   );
@@ -169,7 +170,11 @@ test("every check in the registry has a case above", () => {
 
 test("every preset passes every check, as the editor runs them", async () => {
   for (const w of dashboard) {
-    const report = await checkWidget(deps, "editor", w.definition, w.grid);
+    const report = await checks.widget(w.definition, {
+      condition: "editor",
+      base: await checks.sampleBase(),
+      grid: w.grid,
+    });
     assert.deepEqual(
       report.findings.filter((f) => f.severity === "reject"),
       [],
@@ -193,7 +198,7 @@ test("all problems of a stage come in one reply, for every widget of a proposal"
 
 test("the editor is not told about overlap or dropped keys, but hears about unset variables", async () => {
   const { follows: _, ...rest } = spending.definition;
-  const saved = await checkEditorSave(deps, {
+  const saved = await checks.editorSave({
     id: spending.id,
     sectionId,
     definition: {
