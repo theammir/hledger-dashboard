@@ -25,26 +25,70 @@ function relativeImports(file: string): string[] {
   return specs.map((m) => relative(SRC, resolve(dirname(file), m[1] ?? "")));
 }
 
-const RULES: Record<string, string[]> = {
-  domain: ["adapters/", "http/", "jobs/", "app/", "ports/"],
-  ports: ["adapters/", "http/", "jobs/", "app/"],
-  app: ["adapters/", "http/", "jobs/"],
+// ADR 0010: the layers each layer of server/src may import, besides itself. A layer
+// not listed here fails the test below, so a new folder has to be given its rule.
+// platform/ is the bottom layer: every layer may import it, and it imports none.
+// main.ts and app.ts sit above all layers and wire them, so they are not checked.
+// FEEDBACK(task2): only domain/, ports/ and app/ were checked; http/, jobs/,
+// adapters/ and platform/ could import anything. See tasks/task2/ai/38-feedback-catches-and-assistant-checks.md
+const ALLOWED: Record<string, string[]> = {
+  platform: [],
+  domain: ["platform"],
+  ports: ["domain", "platform"],
+  // The preset widgets seeded into a new dashboard: definitions only.
+  presets: ["domain", "platform"],
   // Shared with the browser (ADR 0027): builds ECharts options, nothing else.
-  view: ["adapters/", "http/", "jobs/", "app/", "ports/"],
+  view: ["domain", "platform"],
+  app: ["domain", "ports", "presets", "view", "platform"],
+  adapters: ["domain", "ports", "platform"],
+  jobs: ["domain", "ports", "platform"],
+  http: ["app", "domain", "ports", "platform"],
 };
 
-test("domain/, ports/, app/ and view/ respect the layer rule", () => {
+function layerViolations(files: ReadonlyMap<string, readonly string[]>): string[] {
   const violations: string[] = [];
-  for (const [layer, forbidden] of Object.entries(RULES)) {
-    for (const file of tsFiles(join(SRC, layer))) {
-      for (const target of relativeImports(file)) {
-        if (forbidden.some((prefix) => target.startsWith(prefix))) {
-          violations.push(`${relative(SRC, file)} imports ${target}`);
-        }
+  for (const [file, targets] of files) {
+    const layer = file.split("/")[0] ?? "";
+    if (!file.includes("/")) continue;
+    const allowed = ALLOWED[layer];
+    if (!allowed) {
+      violations.push(`${file} is in ${layer}/, which has no layer rule`);
+      continue;
+    }
+    for (const target of targets) {
+      const to = target.split("/")[0] ?? "";
+      if (target.includes("/") && to !== layer && !allowed.includes(to)) {
+        violations.push(`${file} imports ${target}`);
       }
     }
   }
-  assert.deepEqual(violations, []);
+  return violations;
+}
+
+test("every layer imports only the layers its rule allows (ADR 0010)", () => {
+  const files = new Map(
+    tsFiles(SRC).map((file) => [relative(SRC, file), relativeImports(file)] as const),
+  );
+  assert.deepEqual(layerViolations(files), []);
+});
+
+test("the layer check finds a forbidden import and an unknown layer", () => {
+  const files = new Map([
+    ["http/routes/x.ts", ["adapters/duckdb/cache.ts", "app/widgets.ts"]],
+    ["jobs/x.ts", ["app/sync.ts"]],
+    ["adapters/x.ts", ["http/base.ts"]],
+    ["platform/x.ts", ["domain/errors.ts"]],
+    ["domain/x.ts", ["domain/errors.ts", "platform/log.ts"]],
+    ["extra/x.ts", []],
+    ["main.ts", ["adapters/duckdb/cache.ts"]],
+  ]);
+  assert.deepEqual(layerViolations(files), [
+    "http/routes/x.ts imports adapters/duckdb/cache.ts",
+    "jobs/x.ts imports app/sync.ts",
+    "adapters/x.ts imports http/base.ts",
+    "platform/x.ts imports domain/errors.ts",
+    "extra/x.ts is in extra/, which has no layer rule",
+  ]);
 });
 
 // ADR 0015: SQL lives in the DuckDB adapters. presets/ is exempt: its SQL is the

@@ -62,10 +62,15 @@ column-level schema.
   - `adapters/`: hledger, DuckDB, git, pricehist, plus in-memory versions.
   - `jobs/`: the sync runner and the price timer.
   - `platform/`: the process context and the logger, importable from every layer.
+  - `presets/`: the preset widget definitions seeded into a new dashboard.
+  - `view/`: builds a widget's ECharts option; the browser imports it, and the server
+    draws with it to check a widget ([ADR 0027](/adr/0027-one-check-pipeline-for-widgets-and-drafts.md)).
   - `main.ts`: the only place that wires the adapters. Its startup ingest runs as
     its own process (`kind: startup`), next to the three entry points of
     [ADR 0011](/adr/0011-logging-and-process-tracing.md).
-  - `domain/` and `app/` never import from `adapters/` or `http/`.
+  - Each layer imports only these: `http/` → `app/`; `app/` → `ports/`, `presets/`,
+    `view/`; `adapters/` and `jobs/` → `ports/`; all of these, `presets/` and `view/`
+    → `domain/`; every layer → `platform/`, which imports none.
 - **The Repo adapter** runs all git operations one at a time
   ([ADR 0007](/adr/0007-git-sync-single-writer.md)).
 - **`web/`:**
