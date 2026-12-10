@@ -16,6 +16,13 @@
       "expect": "\"calendar\""
     },
     {
+      "id": "calendar-journal",
+      "feature": "calendar",
+      "section": "Overview",
+      "prompt": "add a calendar to the right of the Journal widget with highlighted dates scaled by the number of transactions",
+      "expect": "\"calendar\""
+    },
+    {
       "id": "sankey",
       "feature": "sankey",
       "section": "Cash flow",
