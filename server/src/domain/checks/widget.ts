@@ -6,6 +6,7 @@ import type { FieldError } from "../errors.ts";
 import { stringProblem } from "../templates.ts";
 import {
   onGrid,
+  RESERVED_PARAMS,
   referencedColumns,
   strings,
   viewSeries,
@@ -132,6 +133,36 @@ const axesMissing: Check<DefinitionSubject> = {
         path,
         message: `a ${String(series.type)} series needs ${missing.join(" and ")} in view.echarts; for horizontal bars: xAxis {type: "value"}, yAxis {type: "category"}`,
       }));
+  },
+};
+
+/**
+ * A query parameter (`$from`) means nothing in the view: buildOption fills only
+ * `{{params.<name>}}`, so ECharts gets the text "$from" and draws nothing or throws
+ * with a message that does not name it. Holds for any chart kind (ADR 0029).
+ */
+// FEEDBACK(task2): the dashboard's model wrote calendar.range: ["$from", "$to"] and
+// got only ECharts' error back. See tasks/task2/ai/41-feedback-guide-every-widget-kind.md
+const queryParameter: Check<DefinitionSubject> = {
+  id: "definition.query-parameter",
+  severity: ALWAYS,
+  run({ definition: def }) {
+    const names = [...RESERVED_PARAMS, ...Object.keys(def.query.params ?? {})];
+    const texts = [
+      ...strings(def.title, ["title"]),
+      ...strings(def.view.echarts, ["view", "echarts"]),
+    ];
+    return texts.flatMap(([text, path]) => {
+      const name = names.find((n) => new RegExp(`\\$${n}\\b`).test(text));
+      return name
+        ? [
+            {
+              path: path.join("."),
+              message: `"$${name}" is a query parameter, which the view does not fill; write "{{params.${name}}}"`,
+            },
+          ]
+        : [];
+    });
   },
 };
 
@@ -354,6 +385,7 @@ const drillLeadsNowhere: Check<DrillSubject> = {
 export const INPUT_CHECKS: readonly Check<InputSubject>[] = [unknownKey, nothingToDraw];
 export const DEFINITION_CHECKS: readonly Check<DefinitionSubject>[] = [
   viewString,
+  queryParameter,
   axesMissing,
   calendarRange,
 ];

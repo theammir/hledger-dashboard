@@ -65,6 +65,7 @@ const CASES: Record<string, () => unknown[]> = {
     add(widget({ ...bars, tooltip: { valueFormatter: "$fmt:usd" } })),
   ],
   "definition.axes-missing": () => [add(widget({ series: bars.series }))],
+  "definition.query-parameter": () => [add(widget(calendar({ range: ["$from", "$to"] }), days))],
   "definition.calendar-range": () => [add(widget(calendar({}), days))],
   "rows.query-failed": () => [add(widget(bars, "SELECT nope"))],
   "rows.missing-column": () => [
