@@ -31,6 +31,7 @@ import { shortIds } from "./assist-ids.ts";
 import { systemPrompt } from "./assist-prompt.ts";
 import { type Checks, type SampleBase, sampleParams } from "./checks.ts";
 import { checkDraftTargets, inSection } from "./drafts.ts";
+import type { Reference } from "./reference.ts";
 import type { Sections } from "./sections.ts";
 
 export const LIMITS = { rounds: 8, failedProposals: 3, ms: 90_000 };
@@ -62,6 +63,26 @@ const TOOLS: ToolSpec[] = [
       type: "object",
       properties: { id: { type: "string" } },
       required: ["id"],
+    },
+  },
+  {
+    name: "get_example",
+    description:
+      "A tested widget definition for one chart kind from the guide's list, and the top-level keys of ECharts' reference for the parts it uses. Read it before writing a kind no widget here shows.",
+    parameters: {
+      type: "object",
+      properties: { kind: { type: "string" } },
+      required: ["kind"],
+    },
+  },
+  {
+    name: "echarts_docs",
+    description:
+      'ECharts\' reference for one option path, e.g. "calendar.range", "series-heatmap.encode" or "visualMap-continuous": its full description, type, default and the keys under it.',
+    parameters: {
+      type: "object",
+      properties: { path: { type: "string" } },
+      required: ["path"],
     },
   },
   {
@@ -246,9 +267,10 @@ export function createAssistant(
     accounts: AccountsConfig;
     checks: Checks;
     sections: Sections;
+    reference: Reference;
   },
 ) {
-  const { state, clock, cache, inference, accounts, checks, sections } = deps;
+  const { state, clock, cache, inference, accounts, checks, sections, reference } = deps;
 
   // FEEDBACK(task2): the schema and account lists were SQL strings here, run through
   // cache.query, against ADR 0015. See tasks/task2/ai/38-feedback-catches-and-assistant-checks.md
@@ -453,6 +475,14 @@ export function createAssistant(
             : `${unknownWidget(String(id), readables)}.`,
         };
       }
+      if (call.name === "get_example") {
+        const kind = (call.arguments as { kind?: unknown } | undefined)?.kind;
+        return { text: reference.example(String(kind)) };
+      }
+      if (call.name === "echarts_docs") {
+        const path = (call.arguments as { path?: unknown } | undefined)?.path;
+        return { text: reference.lookup(String(path)) };
+      }
       if (call.name === "propose_changes") {
         const draft = accepted?.draft ?? request.draft;
         const report = await checks.proposal(
@@ -484,7 +514,7 @@ export function createAssistant(
         return { finished: proposed(typeof summary === "string" ? summary : "") };
       }
       return {
-        text: `There is no tool "${call.name}". Use get_widget, propose_changes or finish.`,
+        text: `There is no tool "${call.name}". Use ${TOOLS.map((t) => t.name).join(", ")}.`,
       };
     }
 

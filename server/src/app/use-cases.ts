@@ -12,6 +12,7 @@ import { createHealth } from "./health.ts";
 import { createIngest } from "./ingest.ts";
 import { createJournal } from "./journal.ts";
 import { createPrices } from "./prices.ts";
+import { createReference } from "./reference.ts";
 import { createSections } from "./sections.ts";
 import { createSettings } from "./settings.ts";
 import { createSync } from "./sync.ts";
@@ -32,8 +33,16 @@ export function createUseCases(deps: Deps, config: { accounts: AccountsConfig })
   const widgets = createWidgets({ ...deps, checks, sections });
   const drafts = createDrafts({ ...deps, checks, sections });
   // The assistant is off without a model (ADR 0020); its code never sees a null one.
+  const reference = createReference(deps);
   const assistant = deps.inference
-    ? createAssistant({ ...deps, inference: deps.inference, accounts, checks, sections })
+    ? createAssistant({
+        ...deps,
+        inference: deps.inference,
+        accounts,
+        checks,
+        sections,
+        reference,
+      })
     : null;
   const dashboard = createDashboard({ ...deps, settings, sections, widgets, assistant });
   return {
