@@ -2,7 +2,7 @@
 
 # 0012. Typed application errors and one global error handler
 
-- Status: accepted
+- Status: accepted, amended by [adr/0026-deliberate-local-catches.md](/adr/0026-deliberate-local-catches.md)
 - Date: 2026-12-07
 - Assignment: task2
 

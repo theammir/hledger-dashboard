@@ -2,7 +2,7 @@
 
 # 0022. The assistant's turns are logged and counted, and the model sees its results
 
-- Status: accepted
+- Status: accepted, amended by [adr/0027-one-check-pipeline-for-widgets-and-drafts.md](/adr/0027-one-check-pipeline-for-widgets-and-drafts.md)
 - Date: 2026-12-09
 - Assignment: task2
 
