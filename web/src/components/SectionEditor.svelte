@@ -29,6 +29,8 @@
 
   async function save() {
     const { api } = startAction();
+    // Caught: recovers — the problem is shown in the dialog, which stays open with the
+    // user's input.
     try {
       if (section) {
         await unwrap(
@@ -49,6 +51,7 @@
   async function remove() {
     if (!section || !confirm(`Delete the section "${section.title}"?`)) return;
     const { api } = startAction();
+    // Caught: recovers — the problem is shown in the dialog, which stays open.
     try {
       await unwrap(
         api.api.sections[":id"].$delete({

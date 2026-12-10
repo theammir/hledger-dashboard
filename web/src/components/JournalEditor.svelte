@@ -1,6 +1,5 @@
 <script lang="ts">
   import { ApiError, startAction, unwrap } from "../lib/api.ts";
-  import { showError } from "../lib/toast.svelte.ts";
 
   let files = $state<string[]>([]);
   let path = $state("");
@@ -10,23 +9,21 @@
 
   async function open(next: string) {
     const { api } = startAction();
-    try {
-      const file = await unwrap(
-        api.api.journal.files[":path{.+}"].$get({
-          param: { path: encodeURIComponent(next) },
-        }),
-      );
-      path = file.path;
-      content = file.content;
-      revision = file.revision;
-      message = null;
-    } catch (e) {
-      showError(e);
-    }
+    const file = await unwrap(
+      api.api.journal.files[":path{.+}"].$get({
+        param: { path: encodeURIComponent(next) },
+      }),
+    );
+    path = file.path;
+    content = file.content;
+    revision = file.revision;
+    message = null;
   }
 
   async function save() {
     const { api, processId } = startAction();
+    // Caught: recovers — a conflict or a journal error is shown beside the editor, with
+    // the file and line; anything else is rethrown.
     try {
       const result = await unwrap(
         api.api.journal.files[":path{.+}"].$put({
@@ -52,20 +49,17 @@
           text: `${e.problem.detail}${where} (process ${e.problem.processId})`,
         };
       } else {
-        showError(e);
+        throw e;
       }
     }
   }
 
   $effect(() => {
     const { api } = startAction();
-    unwrap(api.api.journal.files.$get())
-      .then((list) => {
-        files = list.files;
-        if (list.files[0])
-          open(list.files.includes("2025.journal") ? "2025.journal" : list.files[0]);
-      })
-      .catch(showError);
+    unwrap(api.api.journal.files.$get()).then((list) => {
+      files = list.files;
+      if (list.files[0]) open(list.files.includes("2025.journal") ? "2025.journal" : list.files[0]);
+    });
   });
 </script>
 

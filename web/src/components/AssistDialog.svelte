@@ -42,6 +42,8 @@
     busy = true;
     problems = [];
     const { api } = startAction();
+    // Caught: recovers — the problem is shown in the dialog, which keeps the prompt to
+    // send again.
     try {
       // The request accepts at most 30 turns; the oldest go first.
       const earlier = [...turns, ...asked].slice(-30);

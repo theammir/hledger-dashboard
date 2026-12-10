@@ -1,10 +1,11 @@
-// Enforces the layer rule of ADR 0010 and the "no try/catch outside adapters
-// and jobs" rule of ADR 0012, so a violation fails `pnpm verify`.
+// Enforces the layer rule of ADR 0010 and the rule of ADR 0026 that every caught
+// error is caught on purpose, so a violation fails `pnpm verify`.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 
@@ -43,10 +44,97 @@ test("domain/, ports/ and app/ respect the layer rule", () => {
   assert.deepEqual(violations, []);
 });
 
-test("try/catch appears only in adapters/ and jobs/", () => {
-  const offenders = tsFiles(SRC)
-    .map((file) => relative(SRC, file))
-    .filter((file) => !file.startsWith("adapters/") && !file.startsWith("jobs/"))
-    .filter((file) => /\btry\s*\{/.test(readFileSync(join(SRC, file), "utf8")));
-  assert.deepEqual(offenders, []);
+// ADR 0026 (amends ADR 0012): an error may be caught in any layer, but on purpose.
+// Every catch (a `catch` clause, `.catch(…)`, or `.then(…)` with a rejection
+// callback) needs a comment starting `// Caught:` directly above it: above the
+// `try` for a catch clause, above the line with `.catch(`/`.then(` otherwise.
+// The comment may run over several lines; the marker can be on any of them.
+const WEB = fileURLToPath(new URL("../../web/src/", import.meta.url));
+
+function sourceFiles(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return sourceFiles(path);
+    return /\.(ts|svelte)$/.test(name) && !/\.test\.ts$/.test(name) ? [path] : [];
+  });
+}
+
+/** The script of a .svelte file, with markup lines blanked so line numbers stay. */
+function scriptOf(path: string): string {
+  const text = readFileSync(path, "utf8");
+  if (!path.endsWith(".svelte")) return text;
+  let inside = false;
+  return text
+    .split("\n")
+    .map((line) => {
+      if (/^\s*<script\b/.test(line)) {
+        inside = true;
+        return "";
+      }
+      if (/^\s*<\/script>/.test(line)) {
+        inside = false;
+        return "";
+      }
+      return inside ? line : "";
+    })
+    .join("\n");
+}
+
+/** 0-based lines that catch an error, found with the TypeScript parser. */
+function catchLines(source: ts.SourceFile): number[] {
+  const lines: number[] = [];
+  const lineOf = (node: ts.Node) =>
+    source.getLineAndCharacterOfPosition(node.getStart(source)).line;
+  const visit = (node: ts.Node) => {
+    if (ts.isTryStatement(node) && node.catchClause) lines.push(lineOf(node));
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const name = node.expression.name.text;
+      if (name === "catch" || (name === "then" && node.arguments.length >= 2)) {
+        lines.push(lineOf(node.expression.name));
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return lines;
+}
+
+function marked(lines: readonly string[], at: number): boolean {
+  for (let i = at - 1; i >= 0; i--) {
+    const line = lines[i]?.trim() ?? "";
+    if (!line.startsWith("//")) return false;
+    if (line.startsWith("// Caught:")) return true;
+  }
+  return false;
+}
+
+test("every catch in server/src and web/src says why (ADR 0026)", () => {
+  const unmarked = [...sourceFiles(SRC), ...sourceFiles(WEB)].flatMap((path) => {
+    const text = scriptOf(path);
+    const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const lines = text.split("\n");
+    return catchLines(source)
+      .filter((line) => !marked(lines, line))
+      .map((line) => `${relative(join(SRC, "../.."), path)}:${line + 1}`);
+  });
+  assert.deepEqual(unmarked, []);
+});
+
+test("the catch check finds all three forms", () => {
+  const text = [
+    "try { a(); } catch { b(); }",
+    "p.catch(() => 1);",
+    "p.then(ok, (e) => e);",
+    "p.then(ok);",
+    "try { a(); } finally { b(); }",
+    "// Caught: test",
+    "q.catch(() => 1);",
+  ].join("\n");
+  const source = ts.createSourceFile("x.ts", text, ts.ScriptTarget.Latest, true);
+  const lines = text.split("\n");
+  assert.deepEqual(
+    catchLines(source).filter((line) => !marked(lines, line)),
+    [0, 1, 2],
+  );
 });

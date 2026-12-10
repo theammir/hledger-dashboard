@@ -1,6 +1,5 @@
 <script lang="ts">
   import { ApiError, startAction, unwrap } from "../lib/api.ts";
-  import { showError } from "../lib/toast.svelte.ts";
 
   const MANUAL = "manual";
 
@@ -36,19 +35,15 @@
   }
 
   async function load() {
-    try {
-      const { api } = startAction();
-      const [next, journalFiles] = await Promise.all([
-        fetchOverview(),
-        unwrap(api.api.journal.files.$get()),
-      ]);
-      overview = next;
-      files = journalFiles.files;
-      pricesFile = next.pricesFile;
-      drafts = Object.fromEntries(next.commodities.map((row) => [row.commodity, draftOf(row)]));
-    } catch (e) {
-      showError(e);
-    }
+    const { api } = startAction();
+    const [next, journalFiles] = await Promise.all([
+      fetchOverview(),
+      unwrap(api.api.journal.files.$get()),
+    ]);
+    overview = next;
+    files = journalFiles.files;
+    pricesFile = next.pricesFile;
+    drafts = Object.fromEntries(next.commodities.map((row) => [row.commodity, draftOf(row)]));
   }
 
   function body(commodity: string) {
@@ -68,6 +63,8 @@
 
   async function test(commodity: string) {
     const { api } = startAction();
+    // Caught: recovers — the server's answer is shown in the commodity's row; anything
+    // else is rethrown.
     try {
       tested[commodity] = await unwrap(
         api.api.prices.sources[":commodity"].test.$post({
@@ -77,7 +74,7 @@
       );
     } catch (e) {
       if (e instanceof ApiError) tested[commodity] = { error: problemText(e) };
-      else showError(e);
+      else throw e;
     }
   }
 
@@ -85,6 +82,8 @@
     if (saving[row.commodity]) return;
     saving[row.commodity] = true;
     const { api, processId } = startAction();
+    // Caught: recovers — a rejected source is shown in its row; a conflict and anything
+    // else are rethrown.
     try {
       const result = await unwrap(
         api.api.prices.sources[":commodity"].$put({
@@ -100,7 +99,7 @@
       if (e instanceof ApiError && e.problem.status !== 409) {
         tested[row.commodity] = { error: problemText(e) };
       } else {
-        showError(e);
+        throw e;
       }
     } finally {
       delete saving[row.commodity];
@@ -110,44 +109,32 @@
   async function remove(row: Row) {
     if (!row.config) return;
     const { api } = startAction();
-    try {
-      await unwrap(
-        api.api.prices.sources[":commodity"].$delete({
-          param: { commodity: encodeURIComponent(row.commodity) },
-          query: { version: String(row.config.version) },
-        }),
-      );
-      await load();
-    } catch (e) {
-      showError(e);
-    }
+    await unwrap(
+      api.api.prices.sources[":commodity"].$delete({
+        param: { commodity: encodeURIComponent(row.commodity) },
+        query: { version: String(row.config.version) },
+      }),
+    );
+    await load();
   }
 
   async function savePricesFile() {
     if (!overview) return;
     const { api } = startAction();
-    try {
-      await unwrap(
-        api.api.prices.file.$put({
-          json: { path: pricesFile, version: overview.settingsVersion },
-        }),
-      );
-      await load();
-    } catch (e) {
-      showError(e);
-    }
+    await unwrap(
+      api.api.prices.file.$put({
+        json: { path: pricesFile, version: overview.settingsVersion },
+      }),
+    );
+    await load();
   }
 
   async function refresh() {
     const { api, processId } = startAction();
-    try {
-      const result = await unwrap(api.api.prices.refresh.$post());
-      const failed = result.failed.map((f) => `${f.commodity}: ${f.message}`).join("; ");
-      note = `${result.added} new prices${failed ? `; failed: ${failed}` : ""} (process ${processId})`;
-      await load();
-    } catch (e) {
-      showError(e);
-    }
+    const result = await unwrap(api.api.prices.refresh.$post());
+    const failed = result.failed.map((f) => `${f.commodity}: ${f.message}`).join("; ");
+    note = `${result.added} new prices${failed ? `; failed: ${failed}` : ""} (process ${processId})`;
+    await load();
   }
 
   $effect(() => {

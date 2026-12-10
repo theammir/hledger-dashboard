@@ -19,7 +19,6 @@
     withRange,
     withVars,
   } from "../lib/dashboard/state.ts";
-  import { showError } from "../lib/toast.svelte.ts";
   import AssistDialog from "./AssistDialog.svelte";
   import Controls from "./Controls.svelte";
   import SectionEditor from "./SectionEditor.svelte";
@@ -143,10 +142,9 @@
           },
         }),
       );
-    } catch (e) {
-      showError(e);
+    } finally {
+      await load();
     }
-    await load();
   }
 
   async function move(section: Section, direction: "up" | "down") {
@@ -163,10 +161,9 @@
           },
         }),
       );
-    } catch (e) {
-      showError(e);
+    } finally {
+      await load();
     }
-    await load();
   }
 
   async function saveDraft(section: Section) {
@@ -181,10 +178,9 @@
         }),
       );
       delete drafts[section.id];
-    } catch (e) {
-      showError(e);
+    } finally {
+      await load();
     }
-    await load();
   }
 
   function discardDraft(section: Section) {
@@ -195,30 +191,28 @@
 
   async function load() {
     const { api } = startAction();
-    try {
-      const data = await unwrap(api.api.dashboard.$get());
-      sections = data.sections as Section[];
-      widgets = data.widgets as Widget[];
-      settings = data.settings;
-      currencies = data.currencies;
-      span = data.span;
-      assistant = data.assistant;
-      loaded = true;
-    } catch (e) {
-      showError(e);
-    }
+    const data = await unwrap(api.api.dashboard.$get());
+    sections = data.sections as Section[];
+    widgets = data.widgets as Widget[];
+    settings = data.settings;
+    currencies = data.currencies;
+    span = data.span;
+    assistant = data.assistant;
+    loaded = true;
   }
 
   async function setCurrency(currency: string) {
     const { api } = startAction();
+    // Caught: adds and rethrows — reloads the dashboard so the select shows the currency
+    // that is actually saved.
     try {
       settings = await unwrap(
         api.api.settings["main-currency"].$put({ json: { currency, version: settings.version } }),
       );
       tick++;
     } catch (e) {
-      showError(e);
       await load();
+      throw e;
     }
   }
 

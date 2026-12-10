@@ -11,6 +11,8 @@ export function startPriceTimer(options: {
 }): () => void {
   const tick = () =>
     void runProcess("prices", async () => {
+      // Caught: the job runner's boundary (ADR 0012) — a failed daily refresh is logged; the timer
+      // goes on.
       try {
         await options.refresh();
       } catch (error) {

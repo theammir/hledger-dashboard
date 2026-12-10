@@ -39,6 +39,7 @@ export async function unwrap<R extends { ok: boolean; status: number; json(): Pr
 ): Promise<JsonOf<R>> {
   const res = await request;
   if (res.ok) return (res.status === 204 ? undefined : await res.json()) as JsonOf<R>;
+  // Caught: recovers — a response that is not problem+json becomes a generic problem.
   const body = (await res.json().catch(() => null)) as Problem | null;
   throw new ApiError(
     body ?? {

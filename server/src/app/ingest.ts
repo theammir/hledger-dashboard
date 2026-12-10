@@ -30,10 +30,12 @@ function inputsDigest(today: string, pending: readonly PriceRow[], deps: IngestD
  * is usually skipped.
  */
 export function ingest(deps: IngestDeps): Promise<{ revision: string; skipped: boolean }> {
+  // Caught: recovers — an ingest runs after the one before it, whether that one failed or not.
   const run = queue.then(
     () => ingestNow(deps),
     () => ingestNow(deps),
   );
+  // Caught: recovers — keeps the queue going; `run` still rejects for the caller.
   queue = run.catch(() => undefined);
   return run;
 }

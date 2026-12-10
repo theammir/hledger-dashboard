@@ -1,6 +1,5 @@
 <script lang="ts">
   import { startAction, unwrap } from "../lib/api.ts";
-  import { showError } from "../lib/toast.svelte.ts";
 
   type Run = {
     processId: string;
@@ -16,23 +15,16 @@
 
   async function refreshRuns() {
     const { api } = startAction();
-    runs = (await unwrap(api.api.sync.runs.$get()).catch((e) => {
-      showError(e);
-      return [];
-    })) as Run[];
+    runs = (await unwrap(api.api.sync.runs.$get())) as Run[];
   }
 
   async function syncNow() {
     const { api, processId } = startAction();
-    try {
-      const result = await unwrap(api.api.sync.$post());
-      note = result.running
-        ? `Queued after the current run (process ${processId})`
-        : `Started (process ${processId})`;
-      setTimeout(refreshRuns, 1500);
-    } catch (e) {
-      showError(e);
-    }
+    const result = await unwrap(api.api.sync.$post());
+    note = result.running
+      ? `Queued after the current run (process ${processId})`
+      : `Started (process ${processId})`;
+    setTimeout(refreshRuns, 1500);
   }
 
   $effect(() => {

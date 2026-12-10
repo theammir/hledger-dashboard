@@ -44,7 +44,10 @@ export async function createFsRepo(options: { source: string; main: string }): P
   // All writes go through one queue: the single writer of ADR 0007.
   let queue: Promise<unknown> = Promise.resolve();
   const serial = <T>(fn: () => Promise<T>): Promise<T> => {
+    // Caught: recovers — a failed write must not block the next one; the caller still gets the
+    // error.
     const run = queue.then(fn, fn);
+    // Caught: recovers — keeps the queue going; `run` still rejects for the caller.
     queue = run.catch(() => undefined);
     return run;
   };

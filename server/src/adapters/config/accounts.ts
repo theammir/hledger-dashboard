@@ -8,6 +8,8 @@ export const DEFAULT_ACCOUNTS_FILE = new URL("../../../config/accounts.json", im
 /** Reads and validates the account-role config. Throws ValidationError naming the problem. */
 export function loadAccountsConfig(file: URL | string = DEFAULT_ACCOUNTS_FILE): AccountsConfig {
   let json: unknown;
+  // Caught: translates — an unreadable or malformed file becomes a ValidationError naming the
+  // config.
   try {
     json = JSON.parse(readFileSync(file, "utf8"));
   } catch (error) {
@@ -16,6 +18,7 @@ export function loadAccountsConfig(file: URL | string = DEFAULT_ACCOUNTS_FILE): 
   const config = parseAccountsConfig(json);
   for (const [role, patterns] of Object.entries(config.roles)) {
     for (const pattern of patterns) {
+      // Caught: translates — RegExp throws on a bad pattern; zod cannot catch it inside a refine.
       try {
         new RegExp(pattern, "i");
       } catch {

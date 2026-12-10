@@ -34,6 +34,7 @@ export function dailyLogFiles(options: {
 
   return {
     write(line: string) {
+      // Caught: recovers — a full disk must not stop the server; stdout still has the line.
       try {
         const today = now().toISOString().slice(0, 10);
         if (today !== day || fd === null) {
@@ -45,7 +46,6 @@ export function dailyLogFiles(options: {
         }
         writeSync(fd, line);
       } catch (error) {
-        // A full disk must not stop the server; stdout still has the line.
         process.stderr.write(`log file: ${(error as Error).message}\n`);
       }
     },

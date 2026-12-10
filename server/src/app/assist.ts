@@ -471,10 +471,10 @@ async function loop(
   for (let round = 1; round <= LIMITS.rounds; round++) {
     tally.rounds = round;
     const started = performance.now();
-    // A timeout or a provider error after a good proposal: the proposal stands.
-    // Other failures go on to the global handler (ADR 0012).
     const reply: Completion | null = await inference
       .complete({ messages, tools: TOOLS, signal })
+      // Caught: recovers — a timeout or a provider error after a good proposal keeps that
+      // proposal; anything else is rethrown to the global handler.
       .catch((error: unknown) => {
         if (ctx.accepted && error instanceof UnavailableError) {
           log.warn({ event: "assist.cut_short", round, reason: error.message });
@@ -733,8 +733,8 @@ export async function assist(deps: AssistDeps, request: AssistRequest): Promise<
         completionTokens: 0,
         cost: null,
       };
-      // The run is recorded however the prompt ends; the error itself still goes
-      // on to the global handler (ADR 0012).
+      // Caught: adds and rethrows — the run is recorded however the prompt ends; the
+      // error is rethrown below, to the global handler.
       const settled = await loop(deps, inference, request, tally).then(
         (result) => ({ result, error: null }),
         (error: unknown) => ({ result: null, error }),
@@ -756,7 +756,7 @@ export async function assist(deps: AssistDeps, request: AssistRequest): Promise<
       };
       const { processId: _, ...counts } = run;
       log.info({ event: "assist.outcome", ...counts });
-      // Counting must not turn a good answer into an error.
+      // Caught: recovers — counting must not turn a good answer into an error; logged.
       await deps.state.recordAssistRun(run).catch((failure: unknown) => {
         log.warn({ event: "assist.record_failed", err: failure });
       });

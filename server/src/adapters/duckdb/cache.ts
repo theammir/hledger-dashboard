@@ -78,6 +78,8 @@ function failure(error: unknown): QueryFailedError {
 }
 
 async function storedSchemaHash(connection: DuckDBConnection): Promise<string | null> {
+  // Caught: recovers — a cache file without meta.schema is from an older layout; null makes open()
+  // rebuild it.
   try {
     const reader = await connection.runAndReadAll("SELECT hash FROM meta.schema");
     return (reader.getRowObjectsJS()[0]?.hash as string | undefined) ?? null;
@@ -125,6 +127,7 @@ export async function createDuckDbCache(
   }
 
   async function prepareSelect(connection: DuckDBConnection, sql: string) {
+    // Caught: translates — DuckDB parse and prepare errors become QueryFailedError.
     try {
       const statements = await connection.extractStatements(sql);
       if (statements.count !== 1)
@@ -148,6 +151,7 @@ export async function createDuckDbCache(
         timedOut = true;
         connection.interrupt();
       }, timeoutMs);
+      // Caught: translates — a failed or interrupted query becomes QueryFailedError.
       try {
         prepared.bind(bound);
         const reader = await prepared.runAndReadAll();
@@ -302,6 +306,8 @@ export async function createDuckDbCache(
     query: (sql, params, options) => run(sql, params, options?.timeoutMs ?? DEFAULT_TIMEOUT_MS),
 
     async describe(sql, params) {
+      // Caught: recovers — describe() reports a query that does not run instead of throwing (see
+      // the port).
       try {
         return await run(sql, params, DEFAULT_TIMEOUT_MS);
       } catch (error) {

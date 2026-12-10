@@ -35,6 +35,7 @@ export async function migrate(connection: DuckDBConnection, dir: URL): Promise<n
     if (applied.has(version)) continue;
     const sql = await readFile(new URL(name, dir), "utf8");
     await connection.run("BEGIN TRANSACTION");
+    // Caught: adds and rethrows — rolls back the migration's transaction, then fails with its name.
     try {
       await connection.run(sql);
       await connection.run(

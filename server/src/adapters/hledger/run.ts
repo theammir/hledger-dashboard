@@ -14,6 +14,8 @@ export async function runHledger(
   args: readonly string[],
   root?: string,
 ): Promise<string> {
+  // Caught: translates — hledger's exit and stderr become UnavailableError or a ValidationError
+  // with the line.
   try {
     const { stdout } = await exec(bin, [...args], { maxBuffer: 512 * 1024 * 1024 });
     return stdout;

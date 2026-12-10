@@ -96,6 +96,8 @@
   async function load(json: string) {
     const { api } = startAction();
     error = null;
+    // Caught: recovers — a widget whose query fails shows the error inside its own tile,
+    // so one broken widget does not toast on every refresh.
     try {
       const result = preview
         ? await unwrap(

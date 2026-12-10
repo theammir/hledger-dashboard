@@ -24,6 +24,8 @@ export function syncRoutes(deps: Deps, webhook: WebhookConfig | null) {
         log.warn({ event: "webhook.rejected" });
         return c.text("The signature does not match", 401);
       }
+      // Caught: recovers — a signed body that is not JSON has no branch, so the delivery is ignored
+      // (204).
       const payload: unknown = await new Response(body).json().catch(() => null);
       const branch = delivery.event === "push" ? pushedBranch(payload) : null;
       log.info({ event: "webhook.received", forge: delivery.forge, hook: delivery.event, branch });

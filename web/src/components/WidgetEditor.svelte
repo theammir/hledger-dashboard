@@ -55,6 +55,8 @@
   async function save() {
     problems = [];
     const { api } = startAction();
+    // Caught: recovers — the problems (bad JSON, failed checks) are listed in the dialog,
+    // which stays open with the user's definition.
     try {
       const body = { sectionId, definition: JSON.parse(definition), grid };
       const saved = widget
@@ -82,6 +84,7 @@
   async function remove() {
     if (!widget || !confirm(`Delete "${widget.definition.title}"?`)) return;
     const { api } = startAction();
+    // Caught: recovers — the problem is shown in the dialog, which stays open.
     try {
       await unwrap(
         api.api.widgets[":id"].$delete({

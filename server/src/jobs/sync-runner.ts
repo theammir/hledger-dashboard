@@ -27,6 +27,8 @@ export function createSyncRunner(options: {
           revision: string | null;
           errorCode: string | null;
         };
+        // Caught: the job runner's boundary (ADR 0012) — a failed sync is logged and recorded as
+        // failed.
         try {
           const done = await options.run();
           result = { outcome: done.outcome, revision: done.revision, errorCode: null };

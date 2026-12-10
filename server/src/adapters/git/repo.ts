@@ -54,6 +54,7 @@ export async function createGitRepo(options: GitRepoOptions): Promise<Repo> {
     (await attempt(["merge-base", "--is-ancestor", a, b])).ok;
 
   async function readOrNull(path: string): Promise<string | null> {
+    // Caught: recovers — a missing file reads as null; anything else is rethrown.
     try {
       return await readFile(inside(path), "utf8");
     } catch (error) {
@@ -87,7 +88,10 @@ export async function createGitRepo(options: GitRepoOptions): Promise<Repo> {
 
   let queue: Promise<unknown> = Promise.resolve();
   const serial = <T>(fn: () => Promise<T>): Promise<T> => {
+    // Caught: recovers — a failed git step must not block the next one; the caller still gets the
+    // error.
     const next = queue.then(fn, fn);
+    // Caught: recovers — keeps the queue going; `next` still rejects for the caller.
     queue = next.catch(() => undefined);
     return next;
   };

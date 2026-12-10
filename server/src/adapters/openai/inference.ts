@@ -63,6 +63,7 @@ function parseCall(call: WireToolCall, index: number): ToolCall {
   const base = { id: call.id ?? `call_${index}`, name: call.function?.name ?? "" };
   if (typeof raw !== "string") return { ...base, arguments: raw ?? {} };
   if (raw.trim() === "") return { ...base, arguments: {} };
+  // Caught: recovers — arguments that are not JSON go back to the model as an invalid call.
   try {
     return { ...base, arguments: JSON.parse(raw) };
   } catch (error) {
@@ -77,6 +78,7 @@ export function createOpenAiCompatibleInference(config: InferenceConfig): Infere
     model: config.model,
     async complete({ messages, tools, signal }): Promise<Completion> {
       let response: Response;
+      // Caught: translates — a network failure or timeout becomes UnavailableError.
       try {
         response = await doFetch(url, {
           method: "POST",
@@ -103,11 +105,10 @@ export function createOpenAiCompatibleInference(config: InferenceConfig): Infere
       }
       const text = await response.text();
       let body: WireResponse = {};
+      // Caught: recovers — a body that is not JSON is reported below with the start of the text.
       try {
         body = JSON.parse(text) as WireResponse;
-      } catch {
-        // Not JSON: reported below with the start of the text.
-      }
+      } catch {}
       if (!response.ok || body.error) {
         const detail = body.error?.message ?? text.slice(0, 300);
         throw new UnavailableError(`The model provider answered ${response.status}: ${detail}`);
