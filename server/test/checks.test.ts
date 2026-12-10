@@ -35,6 +35,15 @@ const bars = {
   yAxis: {},
   series: [{ type: "bar", encode: { x: "name", y: "value" } }],
 };
+const days = "SELECT * FROM (VALUES ('2025-03-01', 3), ('2025-03-02', 4)) t(day, amount)";
+/** A calendar heatmap over `days`, with the given calendar component. */
+const calendar = (component: Record<string, unknown>) => ({
+  visualMap: { min: 0, max: 4, show: false },
+  calendar: component,
+  series: [
+    { type: "heatmap", coordinateSystem: "calendar", encode: { time: "day", value: "amount" } },
+  ],
+});
 const widget = (view: Record<string, unknown>, sql = rows, extra: object = {}) => ({
   title: "Probe",
   query: { sql },
@@ -56,6 +65,7 @@ const CASES: Record<string, () => unknown[]> = {
     add(widget({ ...bars, tooltip: { valueFormatter: "$fmt:usd" } })),
   ],
   "definition.axes-missing": () => [add(widget({ series: bars.series }))],
+  "definition.calendar-range": () => [add(widget(calendar({}), days))],
   "rows.query-failed": () => [add(widget(bars, "SELECT nope"))],
   "rows.missing-column": () => [
     add(widget({ ...bars, series: [{ type: "bar", encode: { x: "name", y: "missing" } }] })),
@@ -181,6 +191,21 @@ test("every preset passes every check, as the editor runs them", async () => {
       w.definition.title,
     );
   }
+});
+
+// The two failures of the eval (tasks/task2/ai/40-feedback-eval-findings.md), written
+// the way the guide and the check's message say.
+test("a calendar with a range from the rows, and a sankey from rows, pass", async () => {
+  const sankey = widget(
+    { series: [{ type: "sankey", encode: { source: "s", target: "t", value: "v" } }] },
+    "SELECT * FROM (VALUES ('Salary', 'Food', 3), ('Salary', 'Rent', 4)) t(s, t, v)",
+  );
+  const report = await propose([
+    add(widget(calendar({ range: ["{{first.day}}", "{{last.day}}"] }), days)),
+    add(sankey, { ...free, y: 160 }),
+  ]);
+  assert.deepEqual(report.findings, []);
+  assert.ok(report.accepted);
 });
 
 test("all problems of a stage come in one reply, for every widget of a proposal", async () => {

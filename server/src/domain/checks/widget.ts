@@ -135,6 +135,37 @@ const axesMissing: Check<DefinitionSubject> = {
   },
 };
 
+/**
+ * A calendar needs its range: without one ECharts throws "Cannot read properties
+ * of undefined (reading 'toString')", which does not say what is missing. The
+ * range may be filled from the rows, so it follows the dashboard's range.
+ */
+// FEEDBACK(task2): in the eval, Haiku's calendar heatmap had no range and got only
+// ECharts' error back. See tasks/task2/ai/40-feedback-eval-findings.md
+const calendarRange: Check<DefinitionSubject> = {
+  id: "definition.calendar-range",
+  severity: ALWAYS,
+  run({ definition: def }) {
+    const calendars = [def.view.echarts.calendar ?? []].flat() as Array<Record<string, unknown>>;
+    const series = [def.view.echarts.series ?? []].flat() as Array<{
+      encode?: { time?: unknown };
+    }>;
+    const time = series.map((s) => s.encode?.time).find((c) => typeof c === "string") ?? "date";
+    return calendars.flatMap((calendar, i) =>
+      calendar && typeof calendar === "object" && calendar.range === undefined
+        ? [
+            {
+              path: Array.isArray(def.view.echarts.calendar)
+                ? `view.echarts.calendar.${i}`
+                : "view.echarts.calendar",
+              message: `a calendar needs range, e.g. range: ["{{first.${time}}}", "{{last.${time}}}"] from the query's first and last date, or a year such as "2025"`,
+            },
+          ]
+        : [],
+    );
+  },
+};
+
 // FEEDBACK(task2): a cast error showed only in the preview; checks ran with LIMIT 0.
 // See tasks/task2/ai/20-feedback-assistant-in-use.md
 const queryFailed: Check<RowsSubject> = {
@@ -321,7 +352,11 @@ const drillLeadsNowhere: Check<DrillSubject> = {
 };
 
 export const INPUT_CHECKS: readonly Check<InputSubject>[] = [unknownKey, nothingToDraw];
-export const DEFINITION_CHECKS: readonly Check<DefinitionSubject>[] = [viewString, axesMissing];
+export const DEFINITION_CHECKS: readonly Check<DefinitionSubject>[] = [
+  viewString,
+  axesMissing,
+  calendarRange,
+];
 export const ROWS_CHECKS: readonly Check<RowsSubject>[] = [
   queryFailed,
   missingColumn,

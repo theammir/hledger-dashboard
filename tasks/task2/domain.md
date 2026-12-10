@@ -469,7 +469,9 @@ slice, so a repeated name splits one category into several slices. A bar, line o
 scatter series on the grid needs `xAxis` and `yAxis` (ECharts throws without them,
 and the tile stays empty), and a column of text on a value axis is rejected: the y
 axis is a value axis unless told otherwise, so horizontal bars need
-`yAxis {type: "category"}`.
+`yAxis {type: "category"}`. A `calendar` needs a `range` (ECharts throws without it,
+with a message that does not name it); `["{{first.day}}", "{{last.day}}"]`, where
+`day` is the query's date column, fills it from the rows.
 Before the query runs, the raw definition is checked for keys the schema does not
 know, which parsing would drop without a word (`series` placed next to
 `view.echarts` instead of inside it), and for a view with no series and no graphic.
