@@ -330,6 +330,27 @@ test("UC8: a text reply ends the loop; repeated rejections and missing config fa
     turn: { prompt: "chart it", reply: "Which account?", changes: [] },
   });
 
+  // An empty reply (reasoning only) is asked again once, then taken as the answer.
+  const silent = scripted([
+    () => ({ content: null, toolCalls: [] }),
+    () => ({ content: "Which month?", toolCalls: [] }),
+  ]);
+  const asked = await assist(
+    { ...deps, inference: silent.inference },
+    { sectionId: cashflow.id, prompt: "chart it", draft: [] },
+  );
+  assert.equal(asked.outcome === "answered" && asked.message, "Which month?");
+  assert.match(String(silent.seen[1]?.at(-1)?.content), /no tool call and no text/);
+  const mute = scripted([
+    () => ({ content: "", toolCalls: [] }),
+    () => ({ content: " ", toolCalls: [] }),
+  ]);
+  const nothing = await assist(
+    { ...deps, inference: mute.inference },
+    { sectionId: cashflow.id, prompt: "chart it", draft: [] },
+  );
+  assert.equal(nothing.outcome === "answered" && nothing.message, "The model gave no answer.");
+
   const bad = () =>
     tools(call("propose_changes", { summary: "x", changes: [{ op: "remove", widgetId: "nope" }] }));
   const stubborn = scripted(Array.from({ length: LIMITS.failedProposals }, () => bad));

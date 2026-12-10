@@ -193,6 +193,10 @@ function errorText(findings: readonly Finding[], changes: number): string {
   ].join("\n");
 }
 
+/** Sent once when a reply has neither a tool call nor text. */
+const EMPTY_REPLY =
+  "Your reply had no tool call and no text. Call propose_changes (or another tool), or answer in text.";
+
 /** What a prompt used, for its `assist_run` row; filled in as the rounds go. */
 interface Tally {
   rounds: number;
@@ -562,6 +566,7 @@ export function createAssistant(
     });
     const signal = AbortSignal.timeout(LIMITS.ms);
     let lastErrors: FieldError[] = [];
+    let askedAgain = false;
 
     for (let round = 1; round <= LIMITS.rounds; round++) {
       tally.rounds = round;
@@ -597,6 +602,15 @@ export function createAssistant(
         cost: reply.usage?.cost,
         ms: Math.round(performance.now() - started),
       });
+      // FEEDBACK(task2): gpt-oss ended a round with its reasoning ("Now propose
+      // changes.") and no call or text, and the prompt ended with "The model gave no
+      // answer". It is asked once more. See tasks/task2/ai/42-feedback-calendar-unreadable.md
+      const empty = reply.toolCalls.length === 0 && !reply.content?.trim();
+      if (empty && !prompt.hasAccepted() && !askedAgain) {
+        askedAgain = true;
+        messages.push({ role: "user", content: EMPTY_REPLY });
+        continue;
+      }
       if (reply.toolCalls.length === 0) {
         if (prompt.hasAccepted()) return prompt.proposed();
         const message = reply.content?.trim() || "The model gave no answer.";
