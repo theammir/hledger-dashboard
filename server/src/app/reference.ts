@@ -47,6 +47,22 @@ function normalize(path: string): string {
     .replace(/^(series|dataZoom|visualMap)[.-](\w+)/, "$1-$2");
 }
 
+type Json = Record<string, unknown>;
+
+/** The reference's part for a key of the option: a series or a typed component. */
+function partFor(echarts: Json, key: string, index: number): string {
+  const value = echarts[key];
+  const item = (Array.isArray(value) ? value[index] : value) as Json | undefined;
+  const type = typeof item?.type === "string" ? item.type : undefined;
+  if (key === "series") return `series-${type ?? "line"}`;
+  if (key === "visualMap") return `visualMap-${type ?? "continuous"}`;
+  if (key === "dataZoom") return `dataZoom-${type ?? "slider"}`;
+  return key;
+}
+
+const clip = (text: string, length = 600) =>
+  text.length > length ? `${text.slice(0, length - 3)}...` : text;
+
 export function createReference(deps: Pick<Deps, "docs">) {
   const { docs } = deps;
 
@@ -124,7 +140,39 @@ export function createReference(deps: Pick<Deps, "docs">) {
       .join("\n\n");
   }
 
-  return { example, lookup };
+  /**
+   * What the reference says about the part of an option that failed to draw: the key
+   * at `path` (`["series", 0, "xAxisIndex"]`), or the part ECharts threw in
+   * (`calendar`, `series-heatmap`) with the keys the option sets there and the ones
+   * the reference marks as required.
+   */
+  function explain(echarts: Json, at: { path?: (string | number)[]; part?: string }): string {
+    if (at.path && at.path.length > 0) {
+      const [key, ...rest] = at.path;
+      const index = typeof rest[0] === "number" ? rest[0] : 0;
+      const keys = rest.filter((k) => typeof k === "string");
+      const wanted = [partFor(echarts, String(key), index), ...keys].join(".");
+      const entry = docs.get(wanted);
+      return entry ? `ECharts' reference for ${wanted}: ${clip(entry.text)}` : "";
+    }
+    if (!at.part) return "";
+    const isSeries = at.part.startsWith("series-");
+    const key = isSeries ? "series" : at.part;
+    const items = [echarts[key] ?? []].flat() as Json[];
+    const index = isSeries ? items.findIndex((s) => `series-${s.type}` === at.part) : 0;
+    const part = isSeries ? at.part : partFor(echarts, key, 0);
+    const set = Object.keys(items[Math.max(index, 0)] ?? {});
+    const lines = docs.children(part).flatMap((entry) => {
+      const name = entry.path.slice(part.length + 1);
+      if (/^Required\b/.test(entry.text)) return [`- ${name}: ${clip(entry.text)}`];
+      return set.includes(name) ? [keyLine(entry, part)] : [];
+    });
+    return lines.length > 0
+      ? `ECharts' reference for ${part}, the keys this option sets there and the required ones:\n${lines.join("\n")}`
+      : "";
+  }
+
+  return { example, lookup, explain };
 }
 
 export type Reference = ReturnType<typeof createReference>;

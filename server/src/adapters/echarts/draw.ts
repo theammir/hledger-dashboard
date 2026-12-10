@@ -9,6 +9,7 @@ import type { Drawer, DrawSize } from "../../ports/draw.ts";
 interface SeriesModel {
   subType: string;
   componentIndex: number;
+  coordinateSystem?: { type: string; dimensions?: Array<string | { name: string }> };
   getData(): { count(): number };
   /** Graph and sankey: rows are the links, kept as the graph's edges. */
   getGraph?: () => { edgeData: { count(): number } };
@@ -31,6 +32,30 @@ const SHAPE = /<(path|rect|circle|ellipse|line|polygon|polyline|text|image)\b/g;
 function shapes(svg: string, size: DrawSize): number {
   const background = `<rect width="${size.width}" height="${size.height}" x="0" y="0"`;
   return svg.replace(background, "").match(SHAPE)?.length ?? 0;
+}
+
+/** Coordinate systems whose dimensions are fixed; a radar's or parallel's are the indicators. */
+const FIXED_DIMENSIONS = new Set(["cartesian2d", "polar", "calendar", "geo", "single"]);
+
+/** ECharts' source folders that do not name a part of the option. */
+const SHARED = new Set(["helper", "common", "util", "visual"]);
+
+/**
+ * The part of the option whose ECharts code threw, read from the stack:
+ * `echarts/lib/coord/calendar/Calendar.js` is the calendar, `lib/chart/bar/…` a bar
+ * series. Code shared by every part (`lib/model`, `chart/helper`) is skipped.
+ */
+function partOf(stack: string | undefined): string | null {
+  for (const [, kind, name] of (stack ?? "").matchAll(
+    /echarts\/lib\/(chart|coord|component)\/(\w+)\//g,
+  )) {
+    if (!name || SHARED.has(name)) continue;
+    if (kind === "chart") return `series-${name}`;
+    if (name === "cartesian" || name === "axis") return "xAxis";
+    if (name === "single") return "singleAxis";
+    return name;
+  }
+  return null;
 }
 
 const message = (args: unknown[]) =>
@@ -66,11 +91,23 @@ export function createEchartsDrawer(): Drawer {
               if (!el.isGroup && !el.invisible && !el.ignore) drawn++;
             });
             const rows = (model.getGraph?.().edgeData ?? model.getData()).count();
-            return { index: model.componentIndex, type: model.subType, rows, drawn };
+            const coord = model.coordinateSystem;
+            const dimensions =
+              coord?.dimensions && FIXED_DIMENSIONS.has(coord.type)
+                ? coord.dimensions.map((d) => (typeof d === "string" ? d : d.name))
+                : undefined;
+            return {
+              index: model.componentIndex,
+              type: model.subType,
+              rows,
+              drawn,
+              ...(dimensions ? { dimensions } : {}),
+            };
           });
-        return { threw: null, errors, warnings, shapes: shapes(svg, size), series };
+        return { threw: null, threwIn: null, errors, warnings, shapes: shapes(svg, size), series };
       } catch (thrown) {
-        return { threw: message([thrown]), errors, warnings, shapes: 0, series: [] };
+        const threwIn = partOf(thrown instanceof Error ? thrown.stack : undefined);
+        return { threw: message([thrown]), threwIn, errors, warnings, shapes: 0, series: [] };
       } finally {
         console.error = error;
         console.warn = warn;

@@ -126,6 +126,14 @@ const CASES: Record<string, () => unknown[]> = {
     add(widget({ ...bars, series: [{ ...bars.series[0], itemStyle: { normal: {} } }] })),
   ],
   // Found by the draw, with no rule of its own: a graph needs a layout or positions.
+  "draw.encode-dimension": () => [
+    add(
+      widget({
+        ...bars,
+        series: [{ type: "bar", encode: { x: "name", y: "value", time: "name" } }],
+      }),
+    ),
+  ],
   "draw.series-drew-nothing": () => [
     add(
       widget(
@@ -192,6 +200,42 @@ test("every preset passes every check, as the editor runs them", async () => {
       w.definition.title,
     );
   }
+});
+
+// ADR 0029: a draw that throws says which key to fix, or which part of ECharts
+// failed and what the reference says about it.
+test("a draw that throws names the key without which it draws", async () => {
+  const report = await propose([
+    add(widget({ ...bars, series: [{ ...bars.series[0], xAxisIndex: 3 }] })),
+  ]);
+  const [finding] = report.findings.filter((f) => f.check === "draw.threw");
+  assert.equal(finding?.path, "changes.0.definition.view.echarts.series.0.xAxisIndex");
+  assert.match(finding?.message ?? "", /draws without view\.echarts\.series\.0\.xAxisIndex/);
+  assert.match(
+    finding?.message ?? "",
+    /reference for series-bar\.xAxisIndex: The index of the xAxis/,
+  );
+});
+
+test("a draw that throws in a required key names the part and its required keys", async () => {
+  const report = await propose([add(widget(calendar({ range: ["start", "end"] }), days))]);
+  const [finding] = report.findings.filter((f) => f.check === "draw.threw");
+  assert.match(finding?.message ?? "", /It failed in ECharts' code for calendar\./);
+  assert.match(finding?.message ?? "", /- range: Required, range of Calendar coordinates/);
+});
+
+test("an encode key the coordinate system does not have is named", async () => {
+  const view = {
+    ...calendar({ range: "2025" }),
+    series: [{ type: "heatmap", coordinateSystem: "calendar", encode: { x: "day", y: "amount" } }],
+  };
+  const report = await propose([add(widget(view, days))]);
+  const found = report.findings.filter((f) => f.check === "draw.encode-dimension");
+  assert.equal(found[0]?.path, "changes.0.definition.view.echarts.series.0.encode");
+  assert.match(
+    found[0]?.message ?? "",
+    /encode "x", "y" is not a dimension .* it has "time", "value"/,
+  );
 });
 
 // The two failures of the eval (tasks/task2/ai/40-feedback-eval-findings.md), written

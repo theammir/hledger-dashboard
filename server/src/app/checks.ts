@@ -16,7 +16,7 @@ import {
   warns,
 } from "../domain/checks/check.ts";
 import { DRAFT_CHECKS, type DraftSubject } from "../domain/checks/draft.ts";
-import { DRAW_CHECKS, type DrawFacts } from "../domain/checks/draw.ts";
+import { DRAW_CHECKS, type DrawFacts, type DrawLocation } from "../domain/checks/draw.ts";
 import {
   DEFINITION_CHECKS,
   DRILL_CHECKS,
@@ -43,8 +43,12 @@ import {
 } from "../domain/widget.ts";
 import type { Deps } from "../ports/deps.ts";
 import { buildOption } from "../view/build-option.ts";
+import { createReference } from "./reference.ts";
 
 type Row = Record<string, unknown>;
+
+/** At most this many extra draws to find the key behind a draw that threw. */
+const LOCATE_DRAWS = 40;
 
 /**
  * The range and currency a query is checked with: the last year of the journal, so
@@ -142,8 +146,9 @@ export interface ProposalReport {
 }
 
 /** The check runner over its ports (ADR 0028). */
-export function createChecks(deps: Pick<Deps, "state" | "clock" | "cache" | "draw">) {
+export function createChecks(deps: Pick<Deps, "state" | "clock" | "cache" | "draw" | "docs">) {
   const { state, clock, cache, draw } = deps;
+  const reference = createReference(deps);
 
   /** The journal's last year, or `range`, in the main currency. */
   async function sampleBase(range?: { from: string; to: string }): Promise<SampleBase> {
@@ -176,8 +181,68 @@ export function createChecks(deps: Pick<Deps, "state" | "clock" | "cache" | "dra
       return draw.draw(option, tileSize(grid));
     } catch (error) {
       const threw = error instanceof Error ? error.message : String(error);
-      return { threw, errors: [], warnings: [], shapes: 0, series: [] };
+      return { threw, threwIn: null, errors: [], warnings: [], shapes: 0, series: [] };
     }
+  }
+
+  /**
+   * Where a draw that threw went wrong (ADR 0029): the widget is drawn again without
+   * one key of `view.echarts` at a time, two levels deep and deepest first, until it
+   * draws every series it had. That key is the one to fix. A required key that is
+   * missing or wrong is not found this way (without it the draw throws too), so the
+   * part ECharts threw in, and what the reference says about it, is reported as well.
+   */
+  function locate(
+    definition: WidgetDefinition,
+    rows: Row[],
+    params: Record<string, string | number>,
+    grid: Pick<Grid, "w" | "h">,
+    facts: DrawFacts,
+  ): DrawLocation {
+    const echarts = definition.view.echarts;
+    const seriesCount = [echarts.series ?? []].flat().length;
+    // Removing a series or every series also stops a throw; that is not a fix.
+    const drawsAll = (again: DrawFacts) =>
+      definition.view.seriesFor
+        ? again.series.length > 0
+        : seriesCount > 0
+          ? again.series.length === seriesCount
+          : again.shapes > 0;
+    const paths: (string | number)[][] = [];
+    for (const [key, value] of Object.entries(echarts)) {
+      const items = Array.isArray(value)
+        ? value.map((v, i) => [[key, i], v] as const)
+        : [[[key], value] as const];
+      for (const [at, item] of items) {
+        if (item && typeof item === "object" && !Array.isArray(item)) {
+          for (const sub of Object.keys(item)) paths.push([...at, sub]);
+        }
+      }
+    }
+    for (const key of Object.keys(echarts)) if (key !== "series") paths.push([key]);
+    for (const path of paths.slice(0, LOCATE_DRAWS)) {
+      const without = structuredClone(definition);
+      const parent = path
+        .slice(0, -1)
+        .reduce<unknown>(
+          (node, k) => (node as Record<string | number, unknown>)[k],
+          without.view.echarts,
+        ) as Record<string | number, unknown>;
+      delete parent[path.at(-1) as string | number];
+      const again = drawFacts(without, rows, params, grid);
+      if (!again.threw && drawsAll(again)) {
+        return {
+          path: path.join("."),
+          part: facts.threwIn,
+          reference: reference.explain(echarts, { path }),
+        };
+      }
+    }
+    return {
+      path: null,
+      part: facts.threwIn,
+      reference: facts.threwIn ? reference.explain(echarts, { part: facts.threwIn }) : "",
+    };
   }
 
   /**
@@ -233,7 +298,8 @@ export function createChecks(deps: Pick<Deps, "state" | "clock" | "cache" | "dra
     }
 
     const facts = drawFacts(definition, result.rows, params, grid);
-    done(runChecks(DRAW_CHECKS, { definition, facts }, condition));
+    const location = facts.threw ? locate(definition, result.rows, params, grid, facts) : undefined;
+    done(runChecks(DRAW_CHECKS, { definition, facts, location }, condition));
     return { definition, findings };
   }
 
