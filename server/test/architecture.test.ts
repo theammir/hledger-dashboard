@@ -1,5 +1,6 @@
-// Enforces the layer rule of ADR 0010 and the rule of ADR 0026 that every caught
-// error is caught on purpose, so a violation fails `pnpm verify`.
+// Enforces the layer rule of ADR 0010, SQL only in the adapters (ADR 0015), and the
+// rule of ADR 0026 that every caught error is caught on purpose, so a violation
+// fails `pnpm verify`.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -44,6 +45,55 @@ test("domain/, ports/, app/ and view/ respect the layer rule", () => {
     }
   }
   assert.deepEqual(violations, []);
+});
+
+// ADR 0015: SQL lives in the DuckDB adapters. presets/ is exempt: its SQL is the
+// text of widget definitions (ADR 0013), run by the user's dashboard like any widget.
+const SQL_START = /^\s*(SELECT|WITH|INSERT INTO|UPDATE|DELETE FROM|CREATE)\s/;
+
+function sqlStrings(source: ts.SourceFile): number[] {
+  const lines: number[] = [];
+  const visit = (node: ts.Node) => {
+    if (
+      (ts.isStringLiteral(node) ||
+        ts.isNoSubstitutionTemplateLiteral(node) ||
+        ts.isTemplateHead(node)) &&
+      SQL_START.test(node.text)
+    ) {
+      lines.push(source.getLineAndCharacterOfPosition(node.getStart(source)).line);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return lines;
+}
+
+test("SQL appears only in adapters/ (ADR 0015)", () => {
+  const found = tsFiles(SRC)
+    .filter((file) => !/^(adapters|presets)\//.test(relative(SRC, file)))
+    .flatMap((file) => {
+      const source = ts.createSourceFile(
+        file,
+        readFileSync(file, "utf8"),
+        ts.ScriptTarget.Latest,
+        true,
+      );
+      return sqlStrings(source).map((line) => `${relative(SRC, file)}:${line + 1}`);
+    });
+  assert.deepEqual(found, []);
+});
+
+test("the SQL check finds plain, template and multi-line SQL", () => {
+  const text = [
+    'q("SELECT name FROM account");',
+    "q(`\n  WITH t AS (SELECT 1) SELECT * FROM t`);",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: TypeScript source for the parser.
+    "q(`SELECT ${x} FROM y`);",
+    'msg(`with $${p} = "v" the query fails`);',
+  ].join("\n");
+  const source = ts.createSourceFile("x.ts", text, ts.ScriptTarget.Latest, true);
+  // The second string spans two lines, so the third starts on line 3.
+  assert.deepEqual(sqlStrings(source), [0, 1, 3]);
 });
 
 // ADR 0026 (amends ADR 0012): an error may be caught in any layer, but on purpose.

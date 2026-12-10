@@ -42,6 +42,10 @@ export interface Cache {
   commodityUsage(): Promise<CommodityUsage[]>;
   /** First and last transaction date, for the dashboard's "all" range; null when empty. */
   span(): Promise<{ from: string; to: string } | null>;
+  /** The views widget SQL can read, with their columns in order, for the assistant. */
+  columns(): Promise<Array<{ table: string; columns: Array<{ name: string; type: string }> }>>;
+  /** Every account name in the journal, sorted. */
+  accounts(): Promise<string[]>;
   /** Runs one read-only SELECT against the w1 views. Throws QueryFailedError. */
   query(
     sql: string,

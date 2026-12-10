@@ -303,6 +303,27 @@ export async function createDuckDbCache(
       return row.from && row.to ? { from: row.from, to: row.to } : null;
     },
 
+    async columns() {
+      const reader = await writer.runAndReadAll(
+        `SELECT table_name AS "table", column_name AS name, data_type AS type
+         FROM information_schema.columns WHERE table_schema = 'w1'
+         ORDER BY table_name, ordinal_position`,
+      );
+      const rows = reader.getRowObjectsJS() as Array<{ table: string; name: string; type: string }>;
+      const tables = new Map<string, Array<{ name: string; type: string }>>();
+      for (const { table, name, type } of rows) {
+        const columns = tables.get(table) ?? [];
+        columns.push({ name, type });
+        tables.set(table, columns);
+      }
+      return [...tables].map(([table, columns]) => ({ table, columns }));
+    },
+
+    async accounts() {
+      const reader = await writer.runAndReadAll("SELECT name FROM w1.account ORDER BY name");
+      return reader.getRowObjectsJS().map((row) => String(row.name));
+    },
+
     query: (sql, params, options) => run(sql, params, options?.timeoutMs ?? DEFAULT_TIMEOUT_MS),
 
     async describe(sql, params) {

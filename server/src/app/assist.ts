@@ -134,14 +134,15 @@ function checkDraftTargets(stored: readonly StoredWidget[], draft: Draft) {
   if (errors.length > 0) throw new ValidationError("The draft names unknown widgets", errors);
 }
 
+// FEEDBACK(task2): the schema and account lists were SQL strings here, run through
+// cache.query, against ADR 0015. See tasks/task2/ai/38-feedback-catches-and-assistant-checks.md
 async function tablesText(deps: Pick<Deps, "cache">): Promise<string> {
-  const { rows } = await deps.cache.query(
-    `SELECT table_name, string_agg(column_name || ' ' || data_type, ', ' ORDER BY ordinal_position) AS cols
-     FROM information_schema.columns WHERE table_schema = 'w1'
-     GROUP BY table_name ORDER BY table_name`,
-    {},
-  );
-  return rows.map((r) => `${r.table_name}: ${r.cols}`).join("\n");
+  const tables = await deps.cache.columns();
+  return tables
+    .map(
+      ({ table, columns }) => `${table}: ${columns.map((c) => `${c.name} ${c.type}`).join(", ")}`,
+    )
+    .join("\n");
 }
 
 /** One line per widget: enough to choose what to read with get_widget. */
@@ -194,7 +195,7 @@ async function firstMessages(
   elsewhere: readonly { widget: Widget; section: string }[],
 ): Promise<ChatMessage[]> {
   const settings = await deps.state.getSettings();
-  const accounts = await deps.cache.query("SELECT name FROM account ORDER BY name", {});
+  const accounts = await deps.cache.accounts();
   const focus = request.widgetId ? items.find((i) => i.id === request.widgetId) : undefined;
   const lines = await Promise.all(items.map((item) => summaryLine(deps, item)));
   return [
@@ -203,7 +204,7 @@ async function firstMessages(
       content: systemPrompt({
         columns: await tablesText(deps),
         roles: Object.keys(deps.accounts.roles),
-        accounts: accounts.rows.map((r) => String(r.name)),
+        accounts,
         commodities: (await deps.cache.commodities()).map((c) => `${c.symbol} (${c.kind})`),
         mainCurrency: settings.mainCurrency,
         today: deps.clock.today(),
