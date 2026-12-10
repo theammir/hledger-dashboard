@@ -15,7 +15,7 @@ import type { HttpEnv } from "../env.ts";
 import { onInvalid } from "../validate.ts";
 
 const IsoDate = z.string().refine(isIsoDate, "use YYYY-MM-DD");
-// The definition is validated by the use case, which reports content errors as 422.
+// The definition is checked by the use case (ADR 0027), which reports its problems as 422.
 const Body = z.object({
   sectionId: z.string().min(1),
   definition: z.record(z.string(), z.unknown()),
@@ -43,15 +43,12 @@ export function widgetRoutes(deps: Deps) {
         ),
         async (c) => {
           const { definition, ...request } = c.req.valid("json");
-          return c.json(await runPreviewQuery(deps, definition as never, request));
+          return c.json(await runPreviewQuery(deps, definition, request));
         },
       )
       .post("/", sValidator("json", Body, onInvalid), async (c) => {
         const { sectionId, definition, grid } = c.req.valid("json");
-        return c.json(
-          await createWidget(deps, { sectionId, definition: definition as never, grid }),
-          201,
-        );
+        return c.json(await createWidget(deps, { sectionId, definition: definition, grid }), 201);
       })
       .put(
         "/:id",
@@ -61,7 +58,7 @@ export function widgetRoutes(deps: Deps) {
           return c.json(
             await updateWidget(deps, c.req.param("id"), {
               sectionId,
-              definition: definition as never,
+              definition: definition,
               grid,
               version,
             }),

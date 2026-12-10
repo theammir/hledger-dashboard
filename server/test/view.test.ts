@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildOption, fillTemplates } from "./build-option.ts";
+import { buildOption, fillTemplates } from "../src/view/build-option.ts";
 
 const ctx = (rows: Array<Record<string, unknown>>) => ({
   rows,

@@ -7,20 +7,17 @@
 // logged under the prompt's process id, and one assist_run row counts what it
 // used. Nothing is saved until saveDraft().
 import { createHash } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
+import type { Finding } from "../domain/checks/check.ts";
 import {
   type AssistTurn,
   type Draft,
   type DraftItem,
-  mergeProposal,
-  overlaps,
   overlay,
   type Proposal,
   type StoredWidget,
   turnChanges,
   unknownWidget,
 } from "../domain/draft.ts";
-import { ProposalSchema } from "../domain/draft-schema.ts";
 import {
   AppError,
   ConflictError,
@@ -36,12 +33,12 @@ import type { ChatMessage, Completion, Inference, ToolCall, ToolSpec } from "../
 import type { AssistRun } from "../ports/state.ts";
 import { shortIds } from "./assist-ids.ts";
 import { systemPrompt } from "./assist-prompt.ts";
+import { checkDraftSave, checkProposal, draftTargets, sampleParams } from "./checks.ts";
 import { checkSection } from "./sections.ts";
-import { checked, definitionProblems, sampleParams } from "./widgets.ts";
 
 export const LIMITS = { rounds: 8, failedProposals: 3, ms: 90_000 };
 
-type AssistDeps = Pick<Deps, "state" | "clock" | "cache" | "accounts" | "inference">;
+type AssistDeps = Pick<Deps, "state" | "clock" | "cache" | "draw" | "accounts" | "inference">;
 
 export interface AssistRequest {
   sectionId: string;
@@ -131,13 +128,9 @@ export function assistant(deps: Pick<Deps, "inference">): { model: string } | nu
 const inSection = (widgets: Widget[], sectionId: string): StoredWidget[] =>
   widgets.filter((w) => w.sectionId === sectionId);
 
-/** Draft entries must name widgets of this section; the browser could send anything. */
+/** The draft the browser sent must name widgets of this section. */
 function checkDraftTargets(stored: readonly StoredWidget[], draft: Draft) {
-  const errors = draft.flatMap((change, i) =>
-    change.op !== "add" && !stored.some((w) => w.id === change.widgetId)
-      ? [{ path: `draft.${i}.widgetId`, message: `no widget "${change.widgetId}" in this section` }]
-      : [],
-  );
+  const errors = draftTargets(stored, draft);
   if (errors.length > 0) throw new ValidationError("The draft names unknown widgets", errors);
 }
 
@@ -262,113 +255,31 @@ function turnMessages(turn: AssistTurn): ChatMessage[] {
 }
 
 /**
- * A replace that brings a saved widget back to its saved definition and grid is
- * no change: it leaves the draft, so "put it back" empties that entry rather than
- * leaving a "changed" widget that equals the saved one.
- */
-function withoutNoOps(stored: readonly StoredWidget[], draft: Draft): Draft {
-  // JSON drops keys whose value is undefined, which parsing may add.
-  const plain = (value: unknown) => JSON.parse(JSON.stringify(value)) as unknown;
-  return draft.filter((c) => {
-    if (c.op !== "replace") return true;
-    const saved = stored.find((w) => w.id === c.widgetId);
-    const parsed = WidgetDefinitionSchema.safeParse(c.definition);
-    return !(
-      saved &&
-      parsed.success &&
-      isDeepStrictEqual(plain(parsed.data), plain(saved.definition)) &&
-      isDeepStrictEqual(plain(c.grid), plain(saved.grid))
-    );
-  });
-}
-
-/** Checks a proposal; on success the merged draft, otherwise errors for the model. */
-async function tryProposal(
-  deps: AssistDeps,
-  stored: readonly StoredWidget[],
-  draft: Draft,
-  args: unknown,
-): Promise<{ proposal: Proposal; draft: Draft } | { errors: FieldError[] }> {
-  const parsed = ProposalSchema.safeParse(args);
-  if (!parsed.success) {
-    return {
-      errors: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
-    };
-  }
-  const problems = (
-    await Promise.all(
-      parsed.data.changes.map(async (change, i) =>
-        change.op === "remove" || change.op === "move"
-          ? []
-          : (
-              await definitionProblems(deps, change.definition)
-            ).map((p) => ({
-              path: `changes.${i}.definition.${p.path}`,
-              message: p.message,
-            })),
-      ),
-    )
-  ).flat();
-  if (problems.length > 0) return { errors: problems };
-  const merged = mergeProposal(stored, draft, parsed.data.changes);
-  if ("errors" in merged) return merged;
-  const next = withoutNoOps(stored, merged.draft);
-  const crowded = overlapErrors(stored, draft, next, parsed.data.changes);
-  return crowded.length > 0 ? { errors: crowded } : { proposal: parsed.data, draft: next };
-}
-
-/**
- * ADR 0024: a tile this proposal adds, replaces or moves must not overlap another
- * tile the draft keeps; the page would push one of them down. Errors point at the
- * change that placed the tile.
- */
-function overlapErrors(
-  stored: readonly StoredWidget[],
-  before: Draft,
-  after: Draft,
-  changes: Proposal["changes"],
-): FieldError[] {
-  const earlier = new Set(before.flatMap((c) => (c.op === "add" ? [c.id] : [])));
-  const newIds = after.flatMap((c) => (c.op === "add" && !earlier.has(c.id) ? [c.id] : []));
-  let added = 0;
-  const placed = new Map<string, number>();
-  changes.forEach((change, i) => {
-    if (change.op === "add") {
-      const id = newIds[added++];
-      if (id) placed.set(id, i);
-    } else if (change.op !== "remove") {
-      placed.set(change.widgetId, i);
-    }
-  });
-  const items = overlay(stored, after);
-  return overlaps(items, new Set(placed.keys())).map(({ id, other }) => {
-    const { x, y, w, h } = other.grid;
-    const title = (other.definition as { title?: string }).title ?? "";
-    return {
-      path: `changes.${placed.get(id)}.grid`,
-      message: `overlaps ${other.id} "${title}" at grid ${x},${y} ${w}x${h}; tiles must not overlap: move or resize one of them (op move)`,
-    };
-  });
-}
-
-/**
  * A rejected proposal keeps none of its changes, including those without errors;
  * the model has to send them all again.
  */
 // FEEDBACK(task2): after a rejection the model resent only the fixed widget and
 // dropped the Cash flow resize that had passed. See tasks/task2/ai/27-feedback-breakdown-draws-nothing.md
-function errorText(errors: readonly FieldError[], changes: number): string {
+function errorText(findings: readonly Finding[], changes: number): string {
   const again =
     changes > 1
       ? `none of the ${changes} changes was kept, including the ones without errors. Fix these and call propose_changes again with all ${changes} changes`
       : "nothing was changed. Fix these and call propose_changes again";
-  return `Rejected: ${again}:\n${errors.map((e) => `- ${e.path}: ${e.message}`).join("\n")}`;
+  const line = (f: Finding) => `- ${f.path}: ${f.message}`;
+  const rejected = findings.filter((f) => f.severity === "reject");
+  const warned = findings.filter((f) => f.severity === "warn");
+  return [
+    `Rejected: ${again}:\n${rejected.map(line).join("\n")}`,
+    ...(warned.length > 0 ? [`Also check:\n${warned.map(line).join("\n")}`] : []),
+  ].join("\n");
 }
 
 /** What a prompt used, for its `assist_run` row; filled in as the rounds go. */
 interface Tally {
   rounds: number;
   failed: number;
+  /** Rejections by check id, over every failed proposal (ADR 0027). */
+  rejected: Record<string, number>;
   promptTokens: number;
   completionTokens: number;
   cost: number | null;
@@ -396,12 +307,12 @@ function proposed(ctx: ToolContext, summary?: string): AssistResult {
   };
 }
 
-async function loop(
-  deps: AssistDeps,
-  inference: Inference,
-  request: AssistRequest,
-  tally: Tally,
-): Promise<AssistResult> {
+/**
+ * What the model is sent first, and what the checks of its proposals need: the
+ * section with the draft laid over it, the other sections' widgets, and the short
+ * ids the model sees. Also used by the request set of ADR 0027 (server/evals/).
+ */
+export async function opening(deps: AssistDeps, request: AssistRequest) {
   const sections = await deps.state.listSections();
   const section = sections.find((s) => s.id === request.sectionId);
   await checkSection(deps, request.sectionId);
@@ -426,6 +337,16 @@ async function loop(
     (m, i) =>
       i === 0 || m.role === "tool" || !m.content ? m : { ...m, content: ids.shorten(m.content) },
   );
+  return { widgets, stored, items, elsewhere, ids, messages };
+}
+
+async function loop(
+  deps: AssistDeps,
+  inference: Inference,
+  request: AssistRequest,
+  tally: Tally,
+): Promise<AssistResult> {
+  const { widgets, stored, items, elsewhere, ids, messages } = await opening(deps, request);
   const system = messages[0];
   const user = messages.at(-1);
   log.info({
@@ -452,7 +373,9 @@ async function loop(
   const signal = AbortSignal.timeout(LIMITS.ms);
   const ctx: ToolContext = {
     deps,
+    sectionId: request.sectionId,
     stored,
+    dashboard: widgets,
     readable: [
       ...items.map((item) => readable(item, stored)),
       ...elsewhere.map(({ widget }) => ({
@@ -530,7 +453,10 @@ async function loop(
       });
       if (result.rejected) {
         tally.failed += 1;
-        lastErrors = result.rejected;
+        for (const { check } of result.rejected) {
+          tally.rejected[check] = (tally.rejected[check] ?? 0) + 1;
+        }
+        lastErrors = result.rejected.map(({ path, message, check }) => ({ path, message, check }));
         if (tally.failed >= LIMITS.failedProposals) {
           if (ctx.accepted) return proposed(ctx);
           throw new ValidationError(
@@ -567,7 +493,10 @@ function readable(item: DraftItem, stored: readonly StoredWidget[]): Readable {
 
 interface ToolContext {
   deps: AssistDeps;
+  sectionId: string;
   stored: readonly StoredWidget[];
+  /** Every saved widget, for the variables other sections set. */
+  dashboard: readonly Widget[];
   readable: readonly Readable[];
   /** The draft the prompt started from. */
   base: Draft;
@@ -577,9 +506,7 @@ interface ToolContext {
   accepted: Accepted | null;
 }
 
-type ToolResult =
-  | { text: string; rejected?: FieldError[] | undefined }
-  | { finished: AssistResult };
+type ToolResult = { text: string; rejected?: Finding[] | undefined } | { finished: AssistResult };
 
 async function runTool(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
   if (call.invalid) return { text: `The arguments were ${call.invalid}. Send JSON.` };
@@ -599,17 +526,25 @@ async function runTool(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
   }
   if (call.name === "propose_changes") {
     const draft = ctx.accepted?.draft ?? ctx.base;
-    const result = await tryProposal(ctx.deps, ctx.stored, draft, call.arguments);
-    if ("errors" in result) {
+    const report = await checkProposal(
+      ctx.deps,
+      { sectionId: ctx.sectionId, stored: ctx.stored, dashboard: ctx.dashboard, draft },
+      call.arguments,
+    );
+    if (!report.accepted) {
       const changes = (call.arguments as { changes?: unknown } | undefined)?.changes;
       const count = Array.isArray(changes) ? changes.length : 0;
-      return { text: errorText(result.errors, count), rejected: result.errors };
+      return {
+        text: errorText(report.findings, count),
+        rejected: report.findings.filter((f) => f.severity === "reject"),
+      };
     }
-    ctx.accepted = { summary: result.proposal.summary, draft: result.draft };
-    const shown = changedWidgets(ctx.stored, draft, result.draft, result.proposal);
+    const { proposal, draft: next } = report.accepted;
+    ctx.accepted = { summary: proposal.summary, draft: next };
+    const shown = changedWidgets(draft, next, proposal);
     // Removals and moves alone have no new rows to look at: done without another round.
     if (shown.length === 0) return { finished: proposed(ctx) };
-    return { text: await samplesText(ctx.deps, shown, ctx.range) };
+    return { text: await samplesText(ctx.deps, shown, ctx.range, report.findings) };
   }
   if (call.name === "finish") {
     if (!ctx.accepted) {
@@ -623,43 +558,24 @@ async function runTool(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
   };
 }
 
-/**
- * The widgets a proposal added or replaced, with the ids the draft now gives them.
- * For a replace, `dropped` lists the parts of the old definition the new one lost:
- * a model rewriting a widget for one request tends to leave out `follows` or
- * `interactions`, which nothing else would tell it.
- */
-// FEEDBACK(task2): a replaced spending pie stopped following the cash-flow focus.
-// See tasks/task2/ai/25-label-money-and-focus.md
+/** The widgets a proposal added or replaced, with the ids the draft now gives them. */
 function changedWidgets(
-  stored: readonly StoredWidget[],
   before: Draft,
   after: Draft,
   proposal: Proposal,
-): Array<{ id: string; mark: "added" | "changed"; definition: unknown; dropped: string[] }> {
+): Array<{ id: string; mark: "added" | "changed"; definition: unknown }> {
   const earlier = new Set(before.flatMap((c) => (c.op === "add" ? [c.id] : [])));
-  const added = after.filter((c) => c.op === "add" && !earlier.has(c.id));
-  const previous = (id: string): unknown => {
-    const drafted = before.find((c) => (c.op === "add" ? c.id : c.widgetId) === id);
-    if (drafted && drafted.op !== "remove") return drafted.definition;
-    return stored.find((w) => w.id === id)?.definition;
-  };
-  const keys = (definition: unknown) =>
-    definition && typeof definition === "object" ? Object.keys(definition) : [];
   return [
-    ...added.map((c) => ({
-      id: c.op === "add" ? c.id : "",
-      mark: "added" as const,
-      definition: c.op === "add" ? c.definition : null,
-      dropped: [],
-    })),
-    ...proposal.changes.flatMap((c) => {
-      if (c.op !== "replace") return [];
-      // Defaults filled in, like the stored definitions it is compared with.
-      const kept = new Set(keys(WidgetDefinitionSchema.parse(c.definition)));
-      const dropped = keys(previous(c.widgetId)).filter((key) => !kept.has(key));
-      return [{ id: c.widgetId, mark: "changed" as const, definition: c.definition, dropped }];
-    }),
+    ...after.flatMap((c) =>
+      c.op === "add" && !earlier.has(c.id)
+        ? [{ id: c.id, mark: "added" as const, definition: c.definition }]
+        : [],
+    ),
+    ...proposal.changes.flatMap((c) =>
+      c.op === "replace"
+        ? [{ id: c.widgetId, mark: "changed" as const, definition: c.definition }]
+        : [],
+    ),
   ];
 }
 
@@ -680,19 +596,16 @@ async function samplesText(
   deps: AssistDeps,
   shown: ReturnType<typeof changedWidgets>,
   range: AssistRequest["range"],
+  findings: readonly Finding[],
 ): Promise<string> {
   const parts = await Promise.all(
-    shown.map(async ({ id, mark, definition, dropped }) => {
+    shown.map(async ({ id, mark, definition }) => {
       // It passed the checks, so it parses.
       const parsed = WidgetDefinitionSchema.parse(definition);
       const params = await sampleParams(deps, parsed, range);
-      const lost =
-        dropped.length > 0
-          ? `\nThe old definition had ${dropped.join(", ")}, which this one leaves out; put ${dropped.length > 1 ? "them" : "it"} back unless the request asked to remove ${dropped.length > 1 ? "them" : "it"}.`
-          : "";
       const head = `${id} "${parsed.title}" (${mark}), ${params.from} to ${params.to}:`;
       const result = await deps.cache.describe(parsed.query.sql, params);
-      if ("error" in result) return `${head} the query failed: ${result.error}${lost}`;
+      if ("error" in result) return `${head} the query failed: ${result.error}`;
       const { columns, rows } = result;
       const picked =
         rows.length <= SAMPLE_EDGE * 2
@@ -702,14 +615,17 @@ async function samplesText(
               `… ${rows.length - SAMPLE_EDGE * 2} more rows …`,
               ...rows.slice(-SAMPLE_EDGE).map(compact),
             ];
-      return (
-        [`${head} ${rows.length} rows; columns ${columns.join(", ")}`, ...picked].join("\n") + lost
-      );
+      return [`${head} ${rows.length} rows; columns ${columns.join(", ")}`, ...picked].join("\n");
     }),
   );
+  // Warnings of the checks (ADR 0027): a dropped `follows`, a variable nobody sets.
+  const warned = findings.filter((f) => f.severity === "warn");
   return [
     "Accepted: the user now sees this as a preview. The rows each new or changed widget shows:",
     parts.join("\n\n"),
+    ...(warned.length > 0
+      ? [`Also check:\n${warned.map((f) => `- ${f.path}: ${f.message}`).join("\n")}`]
+      : []),
     "Check them against the request. An empty result, a column of nulls, a wrong sign or an absurd size (a percentage in the thousands) means a mistake: then call propose_changes with only the fixes, using the widget ids above. Otherwise call finish with a one or two sentence summary for the user.",
   ].join("\n\n");
 }
@@ -729,6 +645,7 @@ export async function assist(deps: AssistDeps, request: AssistRequest): Promise<
       const tally: Tally = {
         rounds: 0,
         failed: 0,
+        rejected: {},
         promptTokens: 0,
         completionTokens: 0,
         cost: null,
@@ -749,6 +666,7 @@ export async function assist(deps: AssistDeps, request: AssistRequest): Promise<
         outcome: result ? result.outcome : error instanceof ValidationError ? "rejected" : "failed",
         rounds: tally.rounds,
         failedProposals: tally.failed,
+        rejectedChecks: tally.rejected,
         promptTokens: tally.promptTokens,
         completionTokens: tally.completionTokens,
         cost: tally.cost,
@@ -772,7 +690,7 @@ export async function assist(deps: AssistDeps, request: AssistRequest): Promise<
  * changed since the draft was based on it fails the whole save with Conflict.
  */
 export async function saveDraft(
-  deps: Pick<Deps, "state" | "clock" | "cache">,
+  deps: Pick<Deps, "state" | "clock" | "cache" | "draw">,
   sectionId: string,
   draft: Draft,
 ): Promise<{ added: string[]; replaced: string[]; removed: string[] }> {
@@ -780,22 +698,17 @@ export async function saveDraft(
   await checkSection(deps, sectionId);
   const stored = inSection(await deps.state.listWidgets(), sectionId);
   checkDraftTargets(stored, draft);
-  const planned = [];
   for (const change of draft) {
-    if (change.op !== "add") {
-      const current = stored.find((w) => w.id === change.widgetId);
-      if (current?.version !== change.baseVersion) {
-        throw new ConflictError(
-          `Widget ${change.widgetId} changed since the draft was made; drop the draft and ask again`,
-        );
-      }
+    if (change.op === "add") continue;
+    const current = stored.find((w) => w.id === change.widgetId);
+    if (current?.version !== change.baseVersion) {
+      throw new ConflictError(
+        `Widget ${change.widgetId} changed since the draft was made; drop the draft and ask again`,
+      );
     }
-    planned.push(
-      change.op === "remove"
-        ? { change, definition: null }
-        : { change, definition: await checked(deps, change.definition as never) },
-    );
   }
+  const definitions = await checkDraftSave(deps, stored, draft);
+  const planned = draft.map((change, i) => ({ change, definition: definitions.get(i) ?? null }));
   const result = { added: [] as string[], replaced: [] as string[], removed: [] as string[] };
   for (const { change, definition } of planned) {
     if (change.op === "add" && definition) {

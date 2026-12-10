@@ -27,7 +27,9 @@ How to answer:
   resize a widget, use move: it keeps the definition. Leave grid out of a replace to
   keep the old place, or out of an add to put the new widget under the others.
 - If a change is rejected, the errors come back as the tool result: fix them and call
-  propose_changes again with all changes.
+  propose_changes again with all changes. Every widget is also drawn with ECharts
+  before it is accepted; a chart that throws, logs an ECharts error or draws nothing
+  is rejected with ECharts' own message. Lines under "Also check" do not reject.
 - When the changes pass, the reply shows the rows each new or changed widget returns
   for the dashboard's range: the count, the first and the last rows. Check them
   against the request. If they are wrong (empty, all null, a wrong sign, a percentage

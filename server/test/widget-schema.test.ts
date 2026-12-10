@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { runChecks } from "../src/domain/checks/check.ts";
+import { DEFINITION_CHECKS, INPUT_CHECKS } from "../src/domain/checks/widget.ts";
 import {
   GridSchema,
   referencedColumns,
-  shapeProblems,
-  viewProblems,
+  type WidgetDefinition,
   WidgetDefinitionSchema,
 } from "../src/domain/widget.ts";
+
+// The input and definition stages of the check pipeline (ADR 0027).
+const shapeProblems = (input: unknown) => runChecks(INPUT_CHECKS, { input }, "editor");
+const viewProblems = (definition: WidgetDefinition) =>
+  runChecks(DEFINITION_CHECKS, { definition }, "editor");
 
 const minimal = {
   title: "Spending",

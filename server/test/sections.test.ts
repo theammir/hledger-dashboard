@@ -65,7 +65,7 @@ test("a section moves, renames, and is deleted only when empty", async () => {
     definition: {
       title: "N",
       query: { sql: "SELECT 1 AS n" },
-      view: { echarts: { graphic: [{ type: "text" }] } },
+      view: { echarts: { graphic: [{ type: "text", style: { text: "n" } }] } },
     },
     grid: { x: 0, y: 0, w: 4, h: 2 },
   });
@@ -81,7 +81,7 @@ test("a widget must name a section that exists", async () => {
       definition: {
         title: "N",
         query: { sql: "SELECT 1 AS n" },
-        view: { echarts: { graphic: [{ type: "text" }] } },
+        view: { echarts: { graphic: [{ type: "text", style: { text: "n" } }] } },
       },
       grid: { x: 0, y: 0, w: 4, h: 2 },
     }),

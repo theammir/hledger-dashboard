@@ -54,6 +54,8 @@ export interface AssistRun {
   outcome: AssistOutcome;
   rounds: number;
   failedProposals: number;
+  /** Rejections of the model's proposals by check id (ADR 0027). */
+  rejectedChecks: Record<string, number>;
   promptTokens: number;
   completionTokens: number;
   /** The provider's figure, summed over the rounds; null when it reported none. */

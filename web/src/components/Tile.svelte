@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { DraftMark } from "@hledger-dashboard/server/draft";
+  import { fillTemplates } from "@hledger-dashboard/server/view";
   import type { Widget } from "@hledger-dashboard/server/widget";
   import { untrack } from "svelte";
   import { ApiError, startAction, unwrap } from "../lib/api.ts";
@@ -13,7 +14,6 @@
     type Variable,
     type Variables,
   } from "../lib/dashboard/state.ts";
-  import { fillTemplates } from "../lib/widget/build-option.ts";
   import Chart from "./Chart.svelte";
 
   // One widget: its query runs once, and its rows are drawn in one tile, or in

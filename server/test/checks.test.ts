@@ -1,0 +1,209 @@
+// The check pipeline of ADR 0027: one input per check id that trips it, run the
+// way the assistant's proposals are checked. A check added to the registry without
+// a case here fails the last test, so every check keeps an example.
+import assert from "node:assert/strict";
+import { before, test } from "node:test";
+import { checkEditorSave, checkProposal, checkWidget } from "../src/app/checks.ts";
+import { DRAFT_CHECKS } from "../src/domain/checks/draft.ts";
+import { DRAW_CHECKS } from "../src/domain/checks/draw.ts";
+import {
+  DEFINITION_CHECKS,
+  DRILL_CHECKS,
+  INPUT_CHECKS,
+  ROWS_CHECKS,
+} from "../src/domain/checks/widget.ts";
+import type { Widget } from "../src/domain/widget.ts";
+import type { Deps } from "../src/ports/deps.ts";
+import { createTestDeps } from "./support/deps.ts";
+
+let deps: Deps;
+let dashboard: Widget[];
+let sectionId: string;
+let spending: Widget;
+before(async () => {
+  deps = await createTestDeps();
+  dashboard = await deps.state.listWidgets();
+  spending = dashboard.find((w) => w.definition.title === "Spending") as Widget;
+  sectionId = spending.sectionId;
+});
+
+const rows = "SELECT * FROM (VALUES ('A', 3), ('B', 4)) t(name, value)";
+const bars = {
+  xAxis: { type: "category" },
+  yAxis: {},
+  series: [{ type: "bar", encode: { x: "name", y: "value" } }],
+};
+const widget = (view: Record<string, unknown>, sql = rows, extra: object = {}) => ({
+  title: "Probe",
+  query: { sql },
+  view: { echarts: view },
+  ...extra,
+});
+const free = { x: 0, y: 150, w: 6, h: 4 };
+const add = (definition: unknown, grid = free) => ({ op: "add", definition, grid });
+
+/** A proposal that trips each check, by check id. */
+const CASES: Record<string, () => unknown[]> = {
+  "input.proposal-shape": () => [],
+  "input.unknown-key": () => [
+    add({ ...widget({}), view: { echarts: {}, series: [{ type: "bar" }] } }),
+  ],
+  "input.nothing-to-draw": () => [add(widget({}))],
+  "definition.schema": () => [add({ ...widget(bars), title: "" })],
+  "definition.view-string": () => [
+    add(widget({ ...bars, tooltip: { valueFormatter: "$fmt:usd" } })),
+  ],
+  "definition.axes-missing": () => [add(widget({ series: bars.series }))],
+  "rows.query-failed": () => [add(widget(bars, "SELECT nope"))],
+  "rows.missing-column": () => [
+    add(widget({ ...bars, series: [{ type: "bar", encode: { x: "name", y: "missing" } }] })),
+  ],
+  "rows.repeated-name": () => [
+    add(
+      widget(
+        { series: [{ type: "pie", encode: { itemName: "name", value: "value" } }] },
+        "SELECT * FROM (VALUES ('A', 3), ('A', 4)) t(name, value)",
+      ),
+    ),
+  ],
+  "rows.never-clickable": () => [
+    add(
+      widget(
+        { series: [{ type: "pie", encode: { itemName: "name", value: "value" } }] },
+        "SELECT name, value, false AS more FROM (VALUES ('A', 3)) t(name, value) WHERE $p = $p",
+        {
+          query: {
+            sql: "SELECT name, value, false AS more FROM (VALUES ('A', 3)) t(name, value) WHERE $p = $p",
+            params: { p: "" },
+          },
+          interactions: { drilldown: { param: "p", from: "name", when: "more" } },
+        },
+      ),
+    ),
+  ],
+  "rows.empty-drill-value": () => [
+    add({
+      ...widget({ series: [{ type: "pie", encode: { itemName: "name", value: "value" } }] }),
+      query: {
+        sql: "SELECT * FROM (VALUES ('', 3), ('B', 4)) t(name, value) WHERE $p = $p",
+        params: { p: "" },
+      },
+      interactions: { drilldown: { param: "p", from: "name" } },
+    }),
+  ],
+  "rows.text-on-value-axis": () => [
+    add(
+      widget({
+        xAxis: { type: "value" },
+        yAxis: {},
+        series: [{ type: "bar", encode: { x: "value", y: "name" } }],
+      }),
+    ),
+  ],
+  "drill.leads-nowhere": () => [
+    add({
+      ...widget({ series: [{ type: "pie", encode: { itemName: "name", value: "value" } }] }),
+      query: { sql: `${rows} WHERE $p = $p`, params: { p: "" } },
+      interactions: { drilldown: { param: "p", from: "name" } },
+    }),
+  ],
+  "draw.threw": () => [add(widget({ ...bars, series: [{ ...bars.series[0], xAxisIndex: 3 }] }))],
+  "draw.echarts-error": () => [add(widget({ series: [{ type: "sunbrust" }] }))],
+  "draw.echarts-warning": () => [
+    add(widget({ ...bars, series: [{ ...bars.series[0], itemStyle: { normal: {} } }] })),
+  ],
+  // Found by the draw, with no rule of its own: a graph needs a layout or positions.
+  "draw.series-drew-nothing": () => [
+    add(
+      widget(
+        { series: [{ type: "graph", encode: { source: "s", target: "t", value: "v" } }] },
+        "SELECT * FROM (VALUES ('a', 'b', 1)) t(s, t, v)",
+      ),
+    ),
+  ],
+  "draw.nothing-drawn": () => [add(widget({ graphic: [{ type: "group", children: [] }] }))],
+  "draft.unknown-widget": () => [{ op: "remove", widgetId: "no-such-widget" }],
+  "draft.overlap": () => [add(widget(bars), { ...spending.grid })],
+  "draft.dropped-keys": () => {
+    const { follows: _, ...rest } = spending.definition;
+    return [{ op: "replace", widgetId: spending.id, definition: rest }];
+  },
+  "draft.unset-variable": () => [
+    add({
+      ...widget(bars, `${rows} WHERE $who = $who`),
+      query: { sql: `${rows} WHERE $who = $who`, params: { who: "x" } },
+      follows: { values: ["who"] },
+    }),
+  ],
+};
+
+const propose = (changes: unknown[]) =>
+  checkProposal(
+    deps,
+    { sectionId, stored: dashboard.filter((w) => w.sectionId === sectionId), dashboard, draft: [] },
+    { summary: "probe", changes },
+  );
+
+for (const [id, changes] of Object.entries(CASES)) {
+  test(`${id} finds its case`, async () => {
+    const report = await propose(changes());
+    const found = report.findings.filter((f) => f.check === id);
+    assert.ok(found.length > 0, `${id}: ${JSON.stringify(report.findings, null, 1)}`);
+    const warnOnly = ["draw.echarts-warning", "draft.dropped-keys", "draft.unset-variable"];
+    assert.equal(found[0]?.severity, warnOnly.includes(id) ? "warn" : "reject");
+    if (warnOnly.includes(id)) assert.ok(report.accepted, `${id} should not reject`);
+  });
+}
+
+test("every check in the registry has a case above", () => {
+  const ids = [
+    ...[INPUT_CHECKS, DEFINITION_CHECKS, ROWS_CHECKS, DRILL_CHECKS, DRAW_CHECKS, DRAFT_CHECKS]
+      .flat()
+      .map((c) => c.id),
+    "definition.schema",
+    "input.proposal-shape",
+  ];
+  assert.equal(new Set(ids).size, ids.length, "check ids are unique");
+  assert.deepEqual(ids.filter((id) => !(id in CASES)).sort(), []);
+});
+
+test("every preset passes every check, as the editor runs them", async () => {
+  for (const w of dashboard) {
+    const report = await checkWidget(deps, "editor", w.definition, w.grid);
+    assert.deepEqual(
+      report.findings.filter((f) => f.severity === "reject"),
+      [],
+      w.definition.title,
+    );
+  }
+});
+
+test("all problems of a stage come in one reply, for every widget of a proposal", async () => {
+  const report = await propose([
+    add(widget({ ...bars, tooltip: { valueFormatter: "$fmt:usd" }, title: { text: "{{x|usd}}" } })),
+    add(widget(bars, "SELECT nope"), { ...free, y: 160 }),
+  ]);
+  const ids = report.findings.map((f) => `${f.path} ${f.check}`);
+  assert.ok(
+    ids.includes("changes.0.definition.view.echarts.tooltip.valueFormatter definition.view-string"),
+  );
+  assert.ok(ids.includes("changes.0.definition.view.echarts.title.text definition.view-string"));
+  assert.ok(ids.includes("changes.1.definition.query.sql rows.query-failed"));
+});
+
+test("the editor is not told about overlap or dropped keys, but hears about unset variables", async () => {
+  const { follows: _, ...rest } = spending.definition;
+  const saved = await checkEditorSave(deps, {
+    id: spending.id,
+    sectionId,
+    definition: {
+      ...rest,
+      follows: { values: ["who"] },
+      query: { ...rest.query, params: { ...rest.query.params, who: "x" } },
+    },
+    grid: { ...spending.grid, x: 0 },
+  });
+  assert.deepEqual(saved.warnings, [
+    'No widget sets "who" yet; until one does, the default applies.',
+  ]);
+});

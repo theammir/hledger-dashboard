@@ -1,8 +1,8 @@
 <script lang="ts">
+  import { buildOption } from "@hledger-dashboard/server/view";
   import type { Widget } from "@hledger-dashboard/server/widget";
   import type { EChartsType } from "echarts";
   import { untrack } from "svelte";
-  import { buildOption } from "../lib/widget/build-option.ts";
 
   // One ECharts instance. A plain widget has one; a repeated widget (ADR 0018)
   // has one per copy, each drawn from that copy's rows.

@@ -209,6 +209,7 @@ for (const [name, create] of Object.entries(stores)) {
         outcome: "proposed",
         rounds: 3,
         failedProposals: 1,
+        rejectedChecks: { "draw.series-drew-nothing": 1 },
         promptTokens: 12000,
         completionTokens: 900,
         cost: 0.00123,

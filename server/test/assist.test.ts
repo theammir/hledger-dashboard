@@ -335,6 +335,10 @@ test("UC8: a text reply ends the loop; repeated rejections and missing config fa
   assert.equal(failedRun?.outcome, "rejected");
   assert.equal(failedRun?.errorCode, "validation");
   assert.equal(failedRun?.failedProposals, LIMITS.failedProposals);
+  // ADR 0027: which checks rejected the model, counted per prompt.
+  assert.deepEqual(failedRun?.rejectedChecks, {
+    "draft.unknown-widget": LIMITS.failedProposals,
+  });
   await assert.rejects(
     assist(deps, { sectionId: cashflow.id, prompt: "x", draft: [] }),
     UnavailableError,
@@ -700,7 +704,7 @@ test("a replace that leaves out parts of the old definition is pointed out to th
   await assist({ ...deps, inference }, { sectionId: cashflow.id, prompt: "relabel it", draft: [] });
   const reply = seen[1]?.at(-1);
   const text = String(reply?.role === "tool" && reply.content);
-  assert.match(text, /The old definition had follows, which this one leaves out/);
+  assert.match(text, /changes\.0: the old definition had follows, which this one leaves out/);
   assert.doesNotMatch(text, /had .*window/, "defaults filled in by the schema are not reported");
 });
 

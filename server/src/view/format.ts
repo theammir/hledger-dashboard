@@ -1,6 +1,6 @@
-export type { FormatName } from "@hledger-dashboard/server/templates";
+export type { FormatName } from "../domain/templates.ts";
 
-import type { FormatName } from "@hledger-dashboard/server/templates";
+import type { FormatName } from "../domain/templates.ts";
 
 const isMissing = (v: unknown) =>
   v === null || v === undefined || v === "" || Number.isNaN(Number(v));

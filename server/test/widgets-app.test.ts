@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { setMainCurrency } from "../src/app/settings.ts";
 import { createWidget, runWidgetQuery, updateWidget } from "../src/app/widgets.ts";
-import { ConflictError, QueryFailedError, ValidationError } from "../src/domain/errors.ts";
+import { ConflictError, ValidationError } from "../src/domain/errors.ts";
 import type { Deps } from "../src/ports/deps.ts";
 import { createTestDeps } from "./support/deps.ts";
 
@@ -13,7 +13,9 @@ before(async () => {
   sectionId = (await deps.state.listSections())[0]?.id ?? "";
 });
 const grid = { x: 0, y: 20, w: 6, h: 3 };
-const view = { echarts: { xAxis: {}, yAxis: {}, series: [{ type: "bar" }] } };
+// A view that draws whatever the query returns, so these tests are about the query
+// and the interactions; the draw stage (ADR 0027) would reject a series with no data.
+const view = { echarts: { graphic: [{ type: "text", style: { text: "tile" } }] } };
 const base = { from: "2025-01-01", to: "2025-12-31" };
 
 test("a new widget's SQL is dry-run before it is stored", async () => {
@@ -23,7 +25,8 @@ test("a new widget's SQL is dry-run before it is stored", async () => {
       definition: { title: "Bad", query: { sql: "SELECT nope FROM txn" }, view },
       grid,
     }),
-    QueryFailedError,
+    (error: unknown) =>
+      error instanceof ValidationError && error.errors[0]?.check === "rows.query-failed",
   );
   await assert.rejects(
     createWidget(deps, {
@@ -111,7 +114,8 @@ test("$bucket is bound only for widgets that declare one, and only to offered ch
       definition: { title: "No bucket", query: { sql: "SELECT $bucket AS b" }, view },
       grid,
     }),
-    QueryFailedError,
+    (error: unknown) =>
+      error instanceof ValidationError && error.errors[0]?.check === "rows.query-failed",
   );
 });
 
@@ -128,14 +132,19 @@ test("columns read by select and drill-down must be in the dry-run result", asyn
     grid,
   }).catch((e: unknown) => e);
   assert.ok(error instanceof ValidationError);
-  assert.deepEqual(error.errors, [{ path: "query.sql", message: 'no column "end" in the result' }]);
+  assert.deepEqual(error.errors, [
+    { path: "query.sql", message: 'no column "end" in the result', check: "rows.missing-column" },
+  ]);
 });
 
 test("a repeated widget's column must be in the dry-run result (ADR 0018)", async () => {
   const definition = {
     title: "{{repeat}}",
     query: { sql: "SELECT 'USD' AS commodity, 1 AS rate" },
-    view: { echarts: { graphic: [{ type: "text" }] }, repeat: { column: "symbol" } },
+    view: {
+      echarts: { graphic: [{ type: "text", style: { text: "n" } }] },
+      repeat: { column: "symbol" },
+    },
   };
   const error = await createWidget(deps, {
     sectionId,
@@ -144,13 +153,20 @@ test("a repeated widget's column must be in the dry-run result (ADR 0018)", asyn
   }).catch((e: unknown) => e);
   assert.ok(error instanceof ValidationError);
   assert.deepEqual(error.errors, [
-    { path: "query.sql", message: 'no column "symbol" in the result' },
+    {
+      path: "query.sql",
+      message: 'no column "symbol" in the result',
+      check: "rows.missing-column",
+    },
   ]);
   const saved = await createWidget(deps, {
     sectionId,
     definition: {
       ...definition,
-      view: { echarts: { graphic: [{ type: "text" }] }, repeat: { column: "commodity" } },
+      view: {
+        echarts: { graphic: [{ type: "text", style: { text: "n" } }] },
+        repeat: { column: "commodity" },
+      },
     },
     grid: { ...grid, hidden: ["EUR"] },
   });

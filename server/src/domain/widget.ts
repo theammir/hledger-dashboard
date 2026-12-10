@@ -2,9 +2,8 @@
 // LLMs in tasks/task2/domain.md ("Widget format"). Shared with web/ (package
 // export "./widget").
 import { z } from "zod";
-import type { FieldError } from "./errors.ts";
 import { BUCKETS } from "./period.ts";
-import { stringColumns, stringProblem } from "./templates.ts";
+import { stringColumns } from "./templates.ts";
 
 export const RESERVED_PARAMS = ["from", "to", "currency", "bucket"] as const;
 const LAST = /^([1-9]\d{0,2})([DWMY])$/;
@@ -41,7 +40,10 @@ const ParamValue = z.union([z.string(), z.number()]);
 const Json = z.record(z.string(), z.unknown());
 
 /** Every string leaf of a JSON value, with its path. */
-function strings(value: unknown, path: (string | number)[] = []): [string, (string | number)[]][] {
+export function strings(
+  value: unknown,
+  path: (string | number)[] = [],
+): [string, (string | number)[]][] {
   if (typeof value === "string") return [[value, path]];
   if (Array.isArray(value)) return value.flatMap((v, i) => strings(v, [...path, i]));
   if (value && typeof value === "object") {
@@ -133,72 +135,6 @@ export const WidgetDefinitionSchema = z
     }
   });
 
-/**
- * Keys the schema does not know, which zod would drop without a word, and a view
- * that draws nothing. Checked on the raw input, before parsing strips them.
- */
-// FEEDBACK(task2): the assistant put `series` next to `view.echarts` instead of
-// inside it; the check passed and the pie drew nothing.
-// See tasks/task2/ai/27-feedback-breakdown-draws-nothing.md
-export function shapeProblems(input: unknown): FieldError[] {
-  if (!input || typeof input !== "object") return [];
-  const def = input as Record<string, unknown>;
-  const problems: FieldError[] = [];
-  const stray = (value: unknown, known: readonly string[], path: string, hint = "") => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) return;
-    for (const key of Object.keys(value)) {
-      if (!known.includes(key)) {
-        problems.push({
-          path: path ? `${path}.${key}` : key,
-          message: `unknown key "${key}"${hint ? `; ${hint}` : ""}`,
-        });
-      }
-    }
-  };
-  const shape = WidgetDefinitionSchema.shape;
-  stray(def, Object.keys(shape), "");
-  stray(def.query, Object.keys(shape.query.shape), "query");
-  stray(
-    def.view,
-    Object.keys(shape.view.shape),
-    "view",
-    "ECharts options (series, xAxis, legend, …) go inside view.echarts",
-  );
-  stray(def.interactions, ["drilldown", "select"], "interactions");
-  const view = def.view as { echarts?: Record<string, unknown>; seriesFor?: unknown } | undefined;
-  const echarts = view?.echarts;
-  if (echarts && typeof echarts === "object" && !view?.seriesFor) {
-    const series = [echarts.series ?? []].flat();
-    const graphic = [echarts.graphic ?? []].flat();
-    if (series.length === 0 && graphic.length === 0) {
-      problems.push({
-        path: "view.echarts",
-        message: "no series and no graphic, so the widget draws nothing",
-      });
-    }
-  }
-  return problems;
-}
-
-/**
- * Formatters and templates in the view that the dashboard cannot fill. Checked when
- * a widget is saved, not in the schema: the state store parses every stored row
- * with the schema, so a rule added there later would make widgets saved before it
- * unreadable and stop the server at startup.
- */
-export function viewProblems(def: WidgetDefinition): FieldError[] {
-  const texts = [
-    ...strings(def.title, ["title"]),
-    ...strings(def.view.echarts, ["view", "echarts"]),
-    ...strings(def.view.seriesFor?.template, ["view", "seriesFor", "template"]),
-  ];
-  const unfilled = texts.flatMap(([text, path]) => {
-    const message = stringProblem(text);
-    return message ? [{ path: path.join("."), message }] : [];
-  });
-  return [...unfilled, ...axisProblems(def)];
-}
-
 /** Series that ECharts draws on an x/y grid, unless they name another coordinate system. */
 const CARTESIAN = new Set([
   "line",
@@ -241,25 +177,6 @@ export const onGrid = (s: CartesianSeries) =>
   typeof s.type === "string" &&
   CARTESIAN.has(s.type) &&
   (s.coordinateSystem === undefined || s.coordinateSystem === "cartesian2d");
-
-/**
- * A bar, line or scatter series needs an xAxis and a yAxis: without them ECharts
- * throws ("xAxis "0" not found") and the tile stays empty.
- */
-// FEEDBACK(task2): the assistant's horizontal bar chart had no axes and drew nothing.
-// See tasks/task2/ai/36-feedback-bar-without-axes.md
-function axisProblems(def: WidgetDefinition): FieldError[] {
-  const { echarts } = def.view;
-  const missing = (["xAxis", "yAxis"] as const).filter((axis) => echarts[axis] === undefined);
-  if (missing.length === 0) return [];
-  return viewSeries(def)
-    .filter(({ series }) => onGrid(series))
-    .slice(0, 1)
-    .map(({ series, path }) => ({
-      path,
-      message: `a ${String(series.type)} series needs ${missing.join(" and ")} in view.echarts; for horizontal bars: xAxis {type: "value"}, yAxis {type: "category"}`,
-    }));
-}
 
 /** Column names a series' `encode` reads: `{x: "date", y: ["a", "b"]}`. */
 function encodeColumns(series: unknown): string[] {

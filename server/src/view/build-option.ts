@@ -1,10 +1,12 @@
 // Turns a widget definition plus query rows into an ECharts option (ADR 0013).
+// The browser draws with it, and the server draws with it to check a widget
+// (ADR 0027), so both see the same chart. Shared with web/ (package export "./view").
 // Adds what plain ECharts JSON cannot express: named formatters, value templates,
 // label templates with a formatted column, seriesFor, and data shapes for series
 // that ignore `dataset`.
 // A repeated widget (ADR 0018) builds one option per copy, from that copy's rows.
-import { hasFormattedColumn, TEMPLATE } from "@hledger-dashboard/server/templates";
-import type { WidgetDefinition } from "@hledger-dashboard/server/widget";
+import { hasFormattedColumn, TEMPLATE } from "../domain/templates.ts";
+import type { WidgetDefinition } from "../domain/widget.ts";
 import { encodedNumber, type FormatName, formatters } from "./format.ts";
 
 type Row = Record<string, unknown>;

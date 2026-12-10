@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { loadAccountsConfig } from "../../src/adapters/config/accounts.ts";
 import { createDuckDbCache } from "../../src/adapters/duckdb/cache.ts";
+import { createEchartsDrawer } from "../../src/adapters/echarts/draw.ts";
 import { createFsRepo } from "../../src/adapters/fs/repo.ts";
 import { createMemoryEvents } from "../../src/adapters/memory/events.ts";
 import { createMemoryState } from "../../src/adapters/memory/state.ts";
@@ -20,6 +21,7 @@ export async function createTestDeps(): Promise<Deps> {
     accounts,
     clock,
     ledger: sharedLedger,
+    draw: createEchartsDrawer(),
     cache: await createDuckDbCache(),
     state: createMemoryState({ clock, defaultCurrency: accounts.defaultCurrency }),
     repo: await createFsRepo({

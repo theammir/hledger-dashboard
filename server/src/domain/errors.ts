@@ -5,6 +5,8 @@ export type ErrorCode = "validation" | "not_found" | "conflict" | "query_failed"
 export interface FieldError {
   path: string;
   message: string;
+  /** The check that found it, when it comes from the check pipeline (ADR 0027). */
+  check?: string | undefined;
 }
 
 export class AppError extends Error {

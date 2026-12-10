@@ -1,6 +1,7 @@
 import type { AccountsConfig } from "../domain/roles.ts";
 import type { Cache } from "./cache.ts";
 import type { Clock } from "./clock.ts";
+import type { Drawer } from "./draw.ts";
 import type { Events } from "./events.ts";
 import type { Inference } from "./inference.ts";
 import type { SyncTrigger } from "./jobs.ts";
@@ -17,6 +18,8 @@ export interface Deps {
   repo: Repo;
   prices: PriceFeed;
   clock: Clock;
+  /** Draws a widget on the server, for the checks of ADR 0027. */
+  draw: Drawer;
   events: Events;
   accounts: AccountsConfig;
   sync: SyncTrigger;

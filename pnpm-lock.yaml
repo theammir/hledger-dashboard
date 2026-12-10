@@ -29,6 +29,9 @@ importers:
       '@hono/standard-validator':
         specifier: ^0.4.1
         version: 0.4.1(@standard-schema/spec@1.1.0)(hono@4.13.23)
+      echarts:
+        specifier: ^6.1.0
+        version: 6.1.0
       hono:
         specifier: ^4.13.23
         version: 4.13.23

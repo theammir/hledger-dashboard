@@ -28,9 +28,11 @@ const RULES: Record<string, string[]> = {
   domain: ["adapters/", "http/", "jobs/", "app/", "ports/"],
   ports: ["adapters/", "http/", "jobs/", "app/"],
   app: ["adapters/", "http/", "jobs/"],
+  // Shared with the browser (ADR 0027): builds ECharts options, nothing else.
+  view: ["adapters/", "http/", "jobs/", "app/", "ports/"],
 };
 
-test("domain/, ports/ and app/ respect the layer rule", () => {
+test("domain/, ports/, app/ and view/ respect the layer rule", () => {
   const violations: string[] = [];
   for (const [layer, forbidden] of Object.entries(RULES)) {
     for (const file of tsFiles(join(SRC, layer))) {

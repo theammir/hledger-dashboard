@@ -137,6 +137,7 @@ const AssistRunRow = z
     outcome: z.enum(["proposed", "answered", "rejected", "failed"]),
     rounds: z.number(),
     failed_proposals: z.number(),
+    rejected_checks: z.string(),
     prompt_tokens: z.number(),
     completion_tokens: z.number(),
     cost: z.number().nullable(),
@@ -152,6 +153,7 @@ const AssistRunRow = z
       outcome: r.outcome,
       rounds: r.rounds,
       failedProposals: r.failed_proposals,
+      rejectedChecks: JSON.parse(r.rejected_checks) as Record<string, number>,
       promptTokens: r.prompt_tokens,
       completionTokens: r.completion_tokens,
       cost: r.cost,
@@ -453,10 +455,13 @@ export async function createDuckDbState(options: {
 
     async recordAssistRun(run: AssistRun) {
       await connection.run(
-        `INSERT INTO assist_run VALUES ($processId, $startedAt, $durationMs, $model, $sectionId,
-           $outcome, $rounds, $failedProposals, $promptTokens, $completionTokens,
-           CAST($cost AS DOUBLE), $errorCode)`,
-        { ...run },
+        `INSERT INTO assist_run (process_id, started_at, duration_ms, model, section_id, outcome,
+           rounds, failed_proposals, prompt_tokens, completion_tokens, cost, error_code,
+           rejected_checks)
+         VALUES ($processId, $startedAt, $durationMs, $model, $sectionId, $outcome, $rounds,
+           $failedProposals, $promptTokens, $completionTokens, CAST($cost AS DOUBLE), $errorCode,
+           $rejectedChecks)`,
+        { ...run, rejectedChecks: JSON.stringify(run.rejectedChecks) },
       );
     },
 
@@ -464,8 +469,8 @@ export async function createDuckDbState(options: {
       select(
         AssistRunRow,
         `SELECT CAST(process_id AS VARCHAR) AS process_id, ${ISO("started_at")} AS started_at,
-           duration_ms, model, section_id, outcome, rounds, failed_proposals, prompt_tokens,
-           completion_tokens, cost, error_code
+           duration_ms, model, section_id, outcome, rounds, failed_proposals, rejected_checks,
+           prompt_tokens, completion_tokens, cost, error_code
          FROM assist_run ORDER BY started_at DESC, process_id DESC LIMIT $limit`,
         { limit },
       ),

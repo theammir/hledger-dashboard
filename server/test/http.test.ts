@@ -74,7 +74,7 @@ test("UC4: create, update, stale update, delete", async () => {
   const definition = {
     title: "Count",
     query: { sql: "SELECT count(*) AS n FROM txn" },
-    view: { echarts: { graphic: [{ type: "text" }] } },
+    view: { echarts: { graphic: [{ type: "text", style: { text: "n" } }] } },
   };
   const grid = { x: 0, y: 30, w: 4, h: 2 };
   const sectionId = (await (await app.request("/api/dashboard")).json()).sections[0].id;
@@ -89,7 +89,9 @@ test("UC4: create, update, stale update, delete", async () => {
     ...json({ sectionId, definition: { ...definition, query: { sql: "DROP TABLE txn" } }, grid }),
   });
   assert.equal(bad.status, 422);
-  assert.equal((await bad.json()).code, "query_failed");
+  const problem = await bad.json();
+  assert.equal(problem.code, "validation");
+  assert.equal(problem.errors[0].check, "rows.query-failed");
   const updated = await app.request(`/api/widgets/${w.id}`, {
     method: "PUT",
     ...json({ sectionId, definition, grid: { ...grid, x: 4 }, version: 1 }),

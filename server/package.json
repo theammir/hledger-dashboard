@@ -6,19 +6,22 @@
     "./app": "./src/app.ts",
     "./draft": "./src/domain/draft.ts",
     "./templates": "./src/domain/templates.ts",
-    "./widget": "./src/domain/widget.ts"
+    "./widget": "./src/domain/widget.ts",
+    "./view": "./src/view/build-option.ts"
   },
   "scripts": {
     "dev": "node --watch src/main.ts | pino-pretty",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-isolation=none \"test/**/*.test.ts\"",
-    "build": "tsc -p tsconfig.build.json"
+    "build": "tsc -p tsconfig.build.json",
+    "eval": "node evals/run.ts"
   },
   "dependencies": {
     "@duckdb/node-api": "2.0.1-r.1",
     "@hono/node-server": "^2.1.11",
     "@hono/standard-validator": "^0.4.1",
+    "echarts": "^6.1.0",
     "hono": "^4.13.23",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
