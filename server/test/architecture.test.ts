@@ -1,6 +1,7 @@
-// Enforces the layer rule of ADR 0010, SQL only in the adapters (ADR 0015), and the
-// rule of ADR 0026 that every caught error is caught on purpose, so a violation
-// fails `pnpm verify`.
+// Enforces the layer rule of ADR 0010, SQL only in the adapters (ADR 0015),
+// dependencies taken only by the app/ factories (ADR 0028), and the rule of ADR
+// 0026 that every caught error is caught on purpose, so a violation fails
+// `pnpm verify`.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -88,6 +89,66 @@ test("the layer check finds a forbidden import and an unknown layer", () => {
     "adapters/x.ts imports http/base.ts",
     "platform/x.ts imports domain/errors.ts",
     "extra/x.ts is in extra/, which has no layer rule",
+  ]);
+});
+
+// ADR 0028: a module of app/ is built once over its dependencies. Only its exported
+// create* factory takes them; nothing inside it takes a `deps` parameter or a
+// parameter typed with Deps, and no type alias renames a Pick of Deps.
+function depsOutsideFactories(source: ts.SourceFile): string[] {
+  const found: string[] = [];
+  const lineOf = (node: ts.Node) =>
+    source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+  const mentionsDeps = (node: ts.Node | undefined) =>
+    node !== undefined && /\bDeps\b/.test(node.getText(source));
+  const isFactory = (node: ts.Node) =>
+    ts.isFunctionDeclaration(node) &&
+    /^create[A-Z]/.test(node.name?.text ?? "") &&
+    (node.modifiers ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+  const visit = (node: ts.Node) => {
+    if (ts.isFunctionLike(node) && !isFactory(node)) {
+      for (const parameter of node.parameters) {
+        if (parameter.name.getText(source) === "deps" || mentionsDeps(parameter.type)) {
+          found.push(`line ${lineOf(parameter)}`);
+        }
+      }
+    }
+    if (ts.isTypeAliasDeclaration(node) && mentionsDeps(node.type)) {
+      found.push(`line ${lineOf(node)}`);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+test("in app/, only the exported create* factories take dependencies (ADR 0028)", () => {
+  const found = tsFiles(join(SRC, "app")).flatMap((file) => {
+    const text = readFileSync(file, "utf8");
+    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    return depsOutsideFactories(source).map((at) => `${relative(SRC, file)} ${at}`);
+  });
+  assert.deepEqual(found, []);
+});
+
+test("the factory check finds deps passed below a factory", () => {
+  const text = [
+    "export function createThings(deps: Pick<Deps, 'state'>) {",
+    "  function helper(deps: Pick<Deps, 'state'>) {}",
+    "  return {};",
+    "}",
+    "export async function listThings(deps: Deps) {}",
+    "const run = (deps: unknown) => deps;",
+    "type ThingDeps = Pick<Deps, 'state'>;",
+    "function createHidden(deps: Deps) {}",
+  ].join("\n");
+  const source = ts.createSourceFile("x.ts", text, ts.ScriptTarget.Latest, true);
+  assert.deepEqual(depsOutsideFactories(source), [
+    "line 2",
+    "line 5",
+    "line 6",
+    "line 7",
+    "line 8",
   ]);
 });
 
