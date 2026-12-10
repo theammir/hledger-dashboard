@@ -165,9 +165,10 @@ export const EXAMPLES: readonly Example[] = [
           series: [
             {
               type: "pie",
-              radius: ["40%", "70%"],
+              radius: ["30%", "55%"],
               encode: { itemName: "category", value: "amount" },
-              label: { formatter: "{b}: {d}%" },
+              label: { formatter: "{b}\n{d}%", fontSize: 11 },
+              labelLine: { length: 6, length2: 6 },
             },
           ],
         },
@@ -205,37 +206,57 @@ export const EXAMPLES: readonly Example[] = [
       },
     },
   },
+  // FEEDBACK(task2): the first calendar example drew the whole range, two years in a
+  // 3-column tile, with one-transaction days almost black; the model copied it as is.
+  // See tasks/task2/ai/42-feedback-calendar-unreadable.md
   {
     kind: "calendar",
-    use: "one cell per day; range from the rows; color shows the size",
-    parts: ["series-heatmap", "calendar", "visualMap-piecewise"],
+    use: "one cell per day of one month (the range's last); color and label show the size; to change month, follow the dashboard's focus",
+    parts: ["series-heatmap", "calendar", "visualMap-continuous"],
     definition: {
-      title: "Transactions per day",
+      title: "Transactions in {{last.month}}",
       query: {
         sql: `
-          SELECT strftime(date, '%Y-%m-%d') AS day, count(*) AS txns
-          FROM txn WHERE date BETWEEN $from AND $to GROUP BY 1 ORDER BY 1`,
+          WITH d AS (
+            SELECT date, count(*) AS txns FROM txn
+            WHERE date BETWEEN $from AND $to
+              AND date_trunc('month', date) = (
+                SELECT date_trunc('month', max(date)) FROM txn WHERE date BETWEEN $from AND $to)
+            GROUP BY date
+          )
+          SELECT strftime(date, '%Y-%m-%d') AS day, strftime(date, '%Y-%m') AS month, txns,
+                 round(txns / max(txns) OVER (), 3) AS share
+          FROM d ORDER BY day`,
       },
       view: {
         echarts: {
-          tooltip: { trigger: "item", formatter: "{@day}: {@txns}" },
+          tooltip: { trigger: "item", formatter: "{@day}: {@txns} transactions" },
           calendar: {
-            range: ["{{first.day}}", "{{last.day}}"],
-            cellSize: ["auto", 12],
-            top: 30,
-            left: 40,
-            right: 10,
+            range: "{{last.month}}",
+            orient: "vertical",
+            cellSize: "auto",
+            top: 36,
+            bottom: 8,
+            left: 28,
+            right: 8,
+            dayLabel: { firstDay: 1, nameMap: "en", margin: 4 },
+            monthLabel: { show: false },
+            yearLabel: { show: false },
+            itemStyle: { color: "transparent", borderColor: "#333" },
+            splitLine: { show: false },
           },
           visualMap: {
-            type: "piecewise",
+            min: 0,
+            max: 1,
             show: false,
-            pieces: [{ max: 1 }, { min: 2, max: 3 }, { min: 4 }],
+            inRange: { color: ["#1f3b6e", "#5b8ff9", "#a8c5ff"] },
           },
           series: [
             {
               type: "heatmap",
               coordinateSystem: "calendar",
-              encode: { time: "day", value: "txns" },
+              encode: { time: "day", value: "share" },
+              label: { show: true, formatter: "{@txns}", color: "#eee" },
             },
           ],
         },
@@ -290,10 +311,15 @@ export const EXAMPLES: readonly Example[] = [
           series: [
             {
               type: "graph",
-              layout: "force",
-              roam: true,
-              label: { show: true },
-              force: { repulsion: 80 },
+              layout: "circular",
+              circular: { rotateLabel: true },
+              // Room around the circle for the labels.
+              left: "22%",
+              right: "22%",
+              top: "26%",
+              bottom: "26%",
+              label: { show: true, position: "right", fontSize: 10 },
+              lineStyle: { color: "source", curveness: 0.2 },
               encode: { source: "source", target: "target", value: "value" },
             },
           ],
@@ -477,6 +503,7 @@ export const EXAMPLES: readonly Example[] = [
             {
               type: "boxplot",
               encode: { x: "category", y: ["low", "q1", "mid", "q3", "high"] },
+              itemStyle: { color: "transparent", borderColor: "#5b8ff9" },
             },
           ],
         },
