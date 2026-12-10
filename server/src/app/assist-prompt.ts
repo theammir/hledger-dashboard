@@ -6,6 +6,8 @@
 import { z } from "zod";
 import { WidgetDefinitionSchema } from "../domain/widget.ts";
 
+// FEEDBACK(task2): in the eval, Haiku declined a sankey because the guide did not
+// say a sankey can be fed from rows. See tasks/task2/ai/40-feedback-eval-findings.md
 const GUIDE = `You edit widgets on a personal finance dashboard built on an hledger journal.
 Each widget is a JSON definition: one DuckDB SELECT whose rows are drawn by an
 Apache ECharts option. You work on one section of the dashboard at a time.
@@ -103,6 +105,11 @@ The view:
   label. A legend's formatter gets only the item's name: write "{name}: {@amount|money}"
   there. A pie with a hole has radius ["40%", "70%"]. A pie needs one row per slice:
   GROUP BY the name column alone, or a category is drawn as several slices.
+- Sankey and graph series also read the rows, one row per link: encode {source:
+  "from", target: "to", value: "amount"}; the nodes are made from the names. A
+  sankey must not lead back to a node it came from. Treemap and sunburst series read
+  one row per leaf: encode {path: "account", value: "amount"}, split into levels on
+  ":". None of these needs xAxis or yAxis.
 - "{{last.col}}", "{{first.col}}" and "{{params.name}}", optionally with |money,
   |compact or |percent, are filled from the last or first row, or a parameter; useful
   in the title and in graphic text for big numbers. Nothing else in {{ }} is allowed.

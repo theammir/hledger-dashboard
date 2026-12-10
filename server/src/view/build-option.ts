@@ -50,6 +50,18 @@ function walk(value: unknown, fn: (leaf: unknown) => unknown): unknown {
   return fn(value);
 }
 
+/**
+ * Series types whose data ECharts does not read from a dataset, and how the rows
+ * are turned into it: links between named nodes, or a tree. The assistant's guide
+ * names each of them (server/test/assist-prompt.test.ts).
+ */
+export const SHAPED_SERIES = {
+  sankey: "links",
+  graph: "links",
+  sunburst: "tree",
+  treemap: "tree",
+} as const;
+
 function linksAndNodes(series: Json, rows: Row[]): void {
   const {
     source = "source",
@@ -142,10 +154,10 @@ export function buildOption(
   option.dataset = datasets;
 
   for (const series of [option.series ?? []].flat() as Json[]) {
-    if ((series.type === "sankey" || series.type === "graph") && series.encode)
-      linksAndNodes(series, context.rows);
-    if ((series.type === "sunburst" || series.type === "treemap") && series.encode)
-      tree(series, context.rows);
+    if (!series.encode) continue;
+    const shape = SHAPED_SERIES[series.type as keyof typeof SHAPED_SERIES];
+    if (shape === "links") linksAndNodes(series, context.rows);
+    if (shape === "tree") tree(series, context.rows);
   }
 
   const selectedRow = context.selected === undefined ? undefined : context.rows[context.selected];
