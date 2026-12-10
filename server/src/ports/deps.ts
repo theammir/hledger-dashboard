@@ -4,6 +4,7 @@ import type { Drawer } from "./draw.ts";
 import type { Events } from "./events.ts";
 import type { Inference } from "./inference.ts";
 import type { Ledger } from "./ledger.ts";
+import type { OptionDocs } from "./option-docs.ts";
 import type { PriceFeed } from "./prices.ts";
 import type { Repo } from "./repo.ts";
 import type { StateStore } from "./state.ts";
@@ -22,6 +23,8 @@ export interface Deps {
   /** Draws a widget on the server, for the checks of ADR 0027. */
   draw: Drawer;
   events: Events;
+  /** ECharts' option reference, for the assistant's tools (ADR 0029). */
+  docs: OptionDocs;
   /** Null when no model is configured: the assistant is off (ADR 0020). */
   inference: Inference | null;
 }

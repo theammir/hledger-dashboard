@@ -10,6 +10,7 @@ import { loadAccountsConfig } from "./adapters/config/accounts.ts";
 import { createDuckDbCache } from "./adapters/duckdb/cache.ts";
 import { createDuckDbState } from "./adapters/duckdb/state.ts";
 import { createEchartsDrawer } from "./adapters/echarts/draw.ts";
+import { createOptionDocs } from "./adapters/echarts-docs/option-docs.ts";
 import { createGitRepo, seedBareRemote } from "./adapters/git/repo.ts";
 import { createHledgerLedger } from "./adapters/hledger/ledger.ts";
 import { dailyLogFiles, teeSinks } from "./adapters/logs/daily-files.ts";
@@ -68,6 +69,7 @@ const deps: Deps = {
   clock,
   ledger: createHledgerLedger(),
   draw: createEchartsDrawer(),
+  docs: createOptionDocs(),
   cache: await createDuckDbCache({ path: join(dataDir, "cache.duckdb") }),
   state: await createDuckDbState({
     path: join(dataDir, "state.duckdb"),
