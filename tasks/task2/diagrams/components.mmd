@@ -23,7 +23,7 @@ flowchart TB
       Sync["sync runner<br/>single-flight, runProcess('sync')"]
       Timer["price timer<br/>runProcess('prices')"]
     end
-    App["app/ use cases<br/>fn(deps: Pick&lt;Deps,…&gt;, input)<br/>checks.ts: the one check runner"]
+    App["app/ modules<br/>create&lt;Module&gt;(deps) built once,<br/>use cases take one input<br/>checks.ts: the one check runner"]
     Domain["domain/<br/>Amount, Commodity, Account,<br/>WidgetDefinition, AppError,<br/>checks/: named checks by stage"]
     View["view/<br/>buildOption, formatters<br/>(used by web and the draw check)"]
     Ports["ports/<br/>Ledger, Cache, StateStore, Repo,<br/>PriceSource, Clock, Events,<br/>Inference, Drawer"]
@@ -46,7 +46,8 @@ flowchart TB
   App --> Ports
   Adapters -.implement.-> Ports
   Main -.builds Deps.-> Adapters
-  Main -.createApp(deps).-> HTTP
+  Main -.createUseCases(deps).-> App
+  Main -.createApp(app, …).-> HTTP
   Routes -.throws.-> OnErr
   App -.uses.-> Log
   Adapters -.uses.-> Log

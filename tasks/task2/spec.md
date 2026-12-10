@@ -66,8 +66,9 @@ column-level schema.
   - `presets/`: the preset widget definitions seeded into a new dashboard.
   - `view/`: builds a widget's ECharts option; the browser imports it, and the server
     draws with it to check a widget ([ADR 0027](/adr/0027-one-check-pipeline-for-widgets-and-drafts.md)).
-  - `main.ts`: the only place that wires the adapters. Its startup ingest runs as
-    its own process (`kind: startup`), next to the three entry points of
+  - `main.ts`: the only place that wires the adapters and builds the `app/` modules,
+    once, with `createUseCases`. Its startup ingest runs as its own process
+    (`kind: startup`), next to the three entry points of
     [ADR 0011](/adr/0011-logging-and-process-tracing.md).
   - Each layer imports only these: `http/` → `app/`; `app/` → `ports/`, `presets/`,
     `view/`; `adapters/` and `jobs/` → `ports/`; all of these, `presets/` and `view/`
