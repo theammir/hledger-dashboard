@@ -275,17 +275,20 @@ changes widgets of that one section only.
   definition, so a resize does not copy a query back
   ([ADR 0024](/adr/0024-assistant-moves-widgets-and-checks-overlap.md)). In the draft
   a move is a replace with the current definition. Every added or replaced
-  definition gets the widget editor's checks. Then a tile the proposal added,
+  definition goes through the same checks as the widget editor's, including the
+  draw (see "Checks" below). Then a tile the proposal added,
   replaced or moved must not overlap another tile the draft keeps (a repeated widget
   counts as one tile at its stored grid); overlaps saved earlier between untouched
-  tiles are let through. Failures go back to the model, three times at most. A text
+  tiles are let through. Failures go back to the model, three times at most, all of
+  a stage's problems in one reply, with the warnings under "Also check". The ids of
+  the checks that rejected a proposal are counted in the prompt's `assist_run` row. A text
   answer instead (a question, or why it cannot) is shown in the prompt.
 - **The model sees its result** ([ADR 0022](/adr/0022-assistant-traces-usage-and-result-feedback.md)):
   a proposal that passes is answered with each new or changed widget's rows over the
   range the dashboard shows: the row count, the first five and the last five rows.
-  For a replace, it also names the parts of the old definition the new one leaves
-  out (`follows`, `interactions`, …), since a rewrite for one request tends to drop
-  them.
+  The warnings of the checks come with it: for a replace, the parts of the old
+  definition the new one leaves out (`follows`, `interactions`, …), since a rewrite
+  for one request tends to drop them, and a followed variable no widget sets.
   The model then calls `finish {summary}`, or proposes fixes, which refine the
   proposal like a further prompt refines a draft. A proposal it does not revise
   stands: when it answers in text, runs out of rounds, fails the checks again, or
@@ -334,7 +337,9 @@ This section is the current widget format, kept up to date as decisions change. 
 reasons are in [ADR 0013](/adr/0013-widget-definition-sql-echarts.md), amended by
 [ADR 0016](/adr/0016-widget-buckets-and-dashboard-variables.md) and
 [ADR 0018](/adr/0018-repeated-widgets.md); the zod schema in
-`server/src/domain/widget.ts` is the check. The assistant's guide in
+`server/src/domain/widget.ts` and the checks in `server/src/domain/checks/` enforce
+it. The view is built by `server/src/view/build-option.ts`, which the browser
+imports and the draw check runs on the server. The assistant's guide in
 `server/src/app/assist-prompt.ts` repeats parts of it for the model and must follow
 its changes.
 
@@ -441,6 +446,14 @@ names, not each other.
   others follow.
 - **Reuse names:** `focus` for a range and `account` for an account prefix.
 
+**Checks** ([ADR 0027](/adr/0027-one-check-pipeline-for-widgets-and-drafts.md)): one
+pipeline, `server/src/app/checks.ts`, runs named checks from `server/src/domain/checks/`
+in stages: input → definition → rows → drill → draw, and for the assistant's drafts
+→ draft. Each check has an id (`rows.missing-column`, `draw.nothing-drawn`, …) and,
+per condition (the widget editor's save, an assistant proposal, saving a draft),
+either rejects or warns. Every check of a stage runs, so all of its problems come
+back at once; a stage that rejects stops the later stages for that widget.
+
 **Checks when a widget is saved:** the schema; then the query runs once with sample
 parameters: the journal's last year (so a journal that ends before today still gives
 rows), the main currency and the widget's own defaults. It runs in full, not with
@@ -466,6 +479,11 @@ ECharts template must be one of the three (`{@amount|usd}` is rejected).
 The schema also rejects a followed value that is not declared in `query.params`, and
 a widget that sets and follows the same variable. Following a variable that no
 widget sets is saved, with a warning, since the setter may be added later.
+Last, the widget is drawn on the server with ECharts' SVG renderer, at its tile's
+size, from the sample rows: the draw is rejected when ECharts throws or logs an
+error, or when a series or the whole chart draws no shapes (a warning that ECharts
+logs is passed on as a warning). The message is ECharts' own, so a chart type the
+guide never mentions is still checked.
 
 ## Validation
 
