@@ -16,11 +16,10 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createOpenAiCompatibleInference } from "../src/adapters/openai/inference.ts";
 import type { AssistResult } from "../src/app/assist.ts";
-import { createUseCases } from "../src/app/use-cases.ts";
 import { AppError } from "../src/domain/errors.ts";
 import { setLogSink } from "../src/platform/log.ts";
 import type { Inference } from "../src/ports/inference.ts";
-import { createTestDeps } from "../test/support/deps.ts";
+import { createTestDeps, testUseCases } from "../test/support/deps.ts";
 import { createSeatInference } from "./seat-inference.ts";
 
 interface EvalRequest {
@@ -82,7 +81,7 @@ const out = join(
 setLogSink({ write: (line) => appendFileSync(out.replace(/\.jsonl$/, ".log"), line) });
 
 const deps = { ...(await createTestDeps()), inference: model };
-const { assistant } = createUseCases(deps);
+const { assistant } = testUseCases(deps);
 if (!assistant) throw new Error("no assistant: the model was not set");
 const sections = await deps.state.listSections();
 const widgets = await deps.state.listWidgets();

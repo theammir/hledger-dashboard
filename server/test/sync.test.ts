@@ -14,9 +14,19 @@ import { git } from "../src/adapters/git/run.ts";
 import { createMemoryEvents } from "../src/adapters/memory/events.ts";
 import { createMemoryState } from "../src/adapters/memory/state.ts";
 import { createStubPrices } from "../src/adapters/stub/prices.ts";
-import { syncOnce } from "../src/app/sync.ts";
+import { createFiles } from "../src/app/files.ts";
+import { createIngest } from "../src/app/ingest.ts";
+import { createPrices } from "../src/app/prices.ts";
+import { createSync } from "../src/app/sync.ts";
 import { fixedClock } from "./support/clock.ts";
 import { sharedLedger } from "./support/ledger.ts";
+
+/** UC6 over `deps`, with the modules it uses built the way main.ts builds them (ADR 0028). */
+function syncOnce(deps: Awaited<ReturnType<typeof setup>>["deps"]) {
+  const ingest = createIngest(deps);
+  const prices = createPrices({ ...deps, ingest, files: createFiles(deps) });
+  return createSync({ ...deps, ingest, prices }).once();
+}
 
 const SOURCE = fileURLToPath(new URL("../fixtures/journal/", import.meta.url));
 const tmp = await mkdtemp(join(tmpdir(), "sync-test-"));

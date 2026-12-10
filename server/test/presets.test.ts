@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { before, test } from "node:test";
-import { createUseCases } from "../src/app/use-cases.ts";
 import type { Widgets } from "../src/app/widgets.ts";
 import type { Deps } from "../src/ports/deps.ts";
 import { PRESETS } from "../src/presets/widgets.ts";
-import { createTestDeps } from "./support/deps.ts";
+import { createTestDeps, testUseCases } from "./support/deps.ts";
 
 let deps: Deps;
 let widgets: Widgets;
 const ids = new Map<string, string>();
 before(async () => {
   deps = await createTestDeps();
-  widgets = createUseCases(deps).widgets;
+  widgets = testUseCases(deps).widgets;
   const saved = await deps.state.listWidgets();
   for (const [i, preset] of PRESETS.entries()) ids.set(preset.key, saved[i]?.id ?? "");
 });

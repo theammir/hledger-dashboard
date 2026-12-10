@@ -17,9 +17,6 @@ import { createMemoryEvents } from "./adapters/memory/events.ts";
 import { createOpenAiCompatibleInference } from "./adapters/openai/inference.ts";
 import { createPricehistFeed } from "./adapters/pricehist/feed.ts";
 import { systemClock } from "./adapters/system-clock.ts";
-import { ingest } from "./app/ingest.ts";
-import { refreshPrices } from "./app/prices.ts";
-import { syncOnce } from "./app/sync.ts";
 import { createUseCases } from "./app/use-cases.ts";
 import { createApp } from "./app.ts";
 import { startPolling } from "./jobs/poll-timer.ts";
@@ -68,7 +65,6 @@ const inference =
 if (inference) log.info({ event: "assistant.on", model: inference.model });
 else log.warn({ event: "assistant.off", reason: "AI_API_KEY or AI_MODEL is not set" });
 const deps: Deps = {
-  accounts,
   clock,
   ledger: createHledgerLedger(),
   draw: createEchartsDrawer(),
@@ -90,25 +86,26 @@ const deps: Deps = {
   }),
   prices: createPricehistFeed(),
   events: createMemoryEvents(),
-  sync: { trigger: () => ({ running: false }) },
   inference,
 };
-const app = createUseCases(deps);
-deps.sync = createSyncRunner({
+// ADR 0028: the use cases are built once over the adapters, then handed to the
+// jobs and to http/.
+const app = createUseCases(deps, { accounts });
+const sync = createSyncRunner({
   clock,
-  run: () => syncOnce(deps),
+  run: () => app.sync.once(),
   record: (run) => deps.state.recordSyncRun(run),
 });
 
 await runProcess("startup", async () => {
-  await ingest(deps);
+  await app.ingest.run();
   await app.widgets.seedPresets();
 });
-startPriceTimer({ refresh: () => refreshPrices(deps), intervalMs: 24 * 60 * 60 * 1000 });
+startPriceTimer({ refresh: () => app.prices.refresh(), intervalMs: 24 * 60 * 60 * 1000 });
 // Catch up with pushes made while the server was down, then keep polling.
-deps.sync.trigger("poll");
+sync.trigger("poll");
 startPolling({
-  sync: deps.sync,
+  sync,
   intervalMs: Number(process.env.SYNC_POLL_SECONDS ?? 300) * 1000,
 });
 
@@ -117,6 +114,6 @@ if (!secret) log.warn({ event: "webhook.off", reason: "SYNC_WEBHOOK_SECRET is no
 const webhook = secret ? { secret, branch } : null;
 
 const port = Number(process.env.PORT ?? 8787);
-serve({ fetch: createApp(deps, app, { webhook }).fetch, port }, (info) => {
+serve({ fetch: createApp(app, { events: deps.events, sync, webhook }).fetch, port }, (info) => {
   log.info({ event: "server.listening", port: info.port });
 });

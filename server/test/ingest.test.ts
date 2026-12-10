@@ -7,11 +7,14 @@ import { fileURLToPath } from "node:url";
 import { createDuckDbCache } from "../src/adapters/duckdb/cache.ts";
 import { createFsRepo } from "../src/adapters/fs/repo.ts";
 import { createMemoryState } from "../src/adapters/memory/state.ts";
-import { ingest } from "../src/app/ingest.ts";
+import { createIngest } from "../src/app/ingest.ts";
 import { parseAccountsConfig } from "../src/domain/roles.ts";
 import { fixedClock } from "./support/clock.ts";
 import { sharedLedger } from "./support/ledger.ts";
 import { captureLogs } from "./support/logs.ts";
+
+/** One ingest over `deps` (ADR 0028); the queue of each is its own. */
+const ingest = (deps: Parameters<typeof createIngest>[0]) => createIngest(deps).run();
 
 const accounts = parseAccountsConfig(
   JSON.parse(readFileSync(new URL("../config/accounts.json", import.meta.url), "utf8")),

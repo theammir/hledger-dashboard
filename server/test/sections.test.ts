@@ -2,12 +2,11 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { createSections, movedPosition, type Sections } from "../src/app/sections.ts";
-import { createUseCases } from "../src/app/use-cases.ts";
 import { ConflictError, ValidationError } from "../src/domain/errors.ts";
 import type { Section } from "../src/domain/widget.ts";
 import type { Deps } from "../src/ports/deps.ts";
 import { PRESET_SECTIONS, PRESETS } from "../src/presets/widgets.ts";
-import { createTestDeps } from "./support/deps.ts";
+import { createTestDeps, testUseCases } from "./support/deps.ts";
 
 let deps: Deps;
 let app: Sections;
@@ -56,7 +55,7 @@ test("a section moves, renames, and is deleted only when empty", async () => {
   assert.equal(order.indexOf(s.id), order.length - 2);
   assert.equal(up.collapsed, true);
 
-  const w = await createUseCases(deps).widgets.create({
+  const w = await testUseCases(deps).widgets.create({
     sectionId: s.id,
     definition: {
       title: "N",
@@ -72,7 +71,7 @@ test("a section moves, renames, and is deleted only when empty", async () => {
 
 test("a widget must name a section that exists", async () => {
   await assert.rejects(
-    createUseCases(deps).widgets.create({
+    testUseCases(deps).widgets.create({
       sectionId: "01a257a2-450d-7f99-a78e-652257c0b66f",
       definition: {
         title: "N",

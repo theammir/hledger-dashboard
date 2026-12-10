@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import type { Sync } from "../../app/sync.ts";
 import { NotFoundError } from "../../domain/errors.ts";
 import { log } from "../../platform/log.ts";
-import type { Deps } from "../../ports/deps.ts";
+import type { SyncTrigger } from "../../ports/jobs.ts";
 import type { HttpEnv } from "../env.ts";
 import { pushedBranch, verifyDelivery } from "../webhook.ts";
 
@@ -12,10 +13,10 @@ export interface WebhookConfig {
   branch: string;
 }
 
-export function syncRoutes(deps: Deps, webhook: WebhookConfig | null) {
+export function syncRoutes(sync: Sync, trigger: SyncTrigger, webhook: WebhookConfig | null) {
   return new Hono<HttpEnv>()
-    .post("/", (c) => c.json(deps.sync.trigger("manual"), 202))
-    .get("/runs", async (c) => c.json(await deps.state.syncRuns(20)))
+    .post("/", (c) => c.json(trigger.trigger("manual"), 202))
+    .get("/runs", async (c) => c.json(await sync.runs(20)))
     .post("/webhook", bodyLimit({ maxSize: 5 * 1024 * 1024 }), async (c) => {
       if (!webhook) throw new NotFoundError("Webhooks are off: SYNC_WEBHOOK_SECRET is not set");
       const body = new Uint8Array(await c.req.arrayBuffer());
@@ -30,6 +31,6 @@ export function syncRoutes(deps: Deps, webhook: WebhookConfig | null) {
       const branch = delivery.event === "push" ? pushedBranch(payload) : null;
       log.info({ event: "webhook.received", forge: delivery.forge, hook: delivery.event, branch });
       if (branch !== webhook.branch) return c.body(null, 204);
-      return c.json(deps.sync.trigger("webhook"), 202);
+      return c.json(trigger.trigger("webhook"), 202);
     });
 }

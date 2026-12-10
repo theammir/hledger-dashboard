@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { createSettings } from "../src/app/settings.ts";
-import { createUseCases } from "../src/app/use-cases.ts";
 import type { Widgets } from "../src/app/widgets.ts";
 import { ConflictError, ValidationError } from "../src/domain/errors.ts";
 import type { Deps } from "../src/ports/deps.ts";
-import { createTestDeps } from "./support/deps.ts";
+import { createTestDeps, testUseCases } from "./support/deps.ts";
 
 let deps: Deps;
 let widgets: Widgets;
 let sectionId: string;
 before(async () => {
   deps = await createTestDeps();
-  widgets = createUseCases(deps).widgets;
+  widgets = testUseCases(deps).widgets;
   sectionId = (await deps.state.listSections())[0]?.id ?? "";
 });
 const grid = { x: 0, y: 20, w: 6, h: 3 };

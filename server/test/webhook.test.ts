@@ -15,14 +15,14 @@ const push = (branch: string) =>
 
 let deps: Deps;
 let triggers: SyncTriggerKind[] = [];
+const sync = {
+  trigger: (kind: SyncTriggerKind) => {
+    triggers.push(kind);
+    return { running: false };
+  },
+};
 before(async () => {
   deps = await createTestDeps();
-  deps.sync = {
-    trigger: (kind) => {
-      triggers.push(kind);
-      return { running: false };
-    },
-  };
 });
 beforeEach(() => {
   triggers = [];
@@ -33,7 +33,7 @@ const post = (
   body: string,
   webhook: { secret: string; branch: string } | null = { secret: SECRET, branch: "main" },
 ) =>
-  createTestApp(deps, { webhook }).request("/api/sync/webhook", {
+  createTestApp(deps, { sync, webhook }).request("/api/sync/webhook", {
     method: "POST",
     headers: { "content-type": "application/json", ...headers },
     body,

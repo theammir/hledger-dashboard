@@ -1,15 +1,23 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
+import { createSyncRunner } from "../src/jobs/sync-runner.ts";
 import type { Deps } from "../src/ports/deps.ts";
 import { createTestApp } from "./support/app.ts";
-import { createTestDeps } from "./support/deps.ts";
+import { createTestDeps, testUseCases } from "./support/deps.ts";
 import { captureLogs } from "./support/logs.ts";
 
 let deps: Deps;
 let app: ReturnType<typeof createTestApp>;
+let sync: ReturnType<typeof createSyncRunner>;
 before(async () => {
   deps = await createTestDeps();
-  app = createTestApp(deps);
+  const useCases = testUseCases(deps);
+  sync = createSyncRunner({
+    clock: deps.clock,
+    run: () => useCases.sync.once(),
+    record: (run) => deps.state.recordSyncRun(run),
+  });
+  app = createTestApp(deps, { sync });
 });
 const json = (body: unknown, headers: Record<string, string> = {}) => ({
   headers: { "content-type": "application/json", ...headers },
@@ -174,7 +182,7 @@ test("UC5: stale If-Match is 409, a missing If-Match is 400, a broken journal is
 test("UC6: sync is accepted and recorded", async () => {
   const res = await app.request("/api/sync", { method: "POST" });
   assert.equal(res.status, 202);
-  await (deps.sync as unknown as { idle(): Promise<void> }).idle();
+  await sync.idle();
   const runs = await (await app.request("/api/sync/runs")).json();
   assert.equal(runs[0].outcome, "skipped");
 });

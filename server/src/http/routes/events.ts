@@ -1,16 +1,15 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import type { Deps } from "../../ports/deps.ts";
-import type { DashboardEvent } from "../../ports/events.ts";
+import type { DashboardEvent, Events } from "../../ports/events.ts";
 import type { HttpEnv } from "../env.ts";
 
 /** Live updates (spec UC5–UC7): at most once; clients refetch on reconnect. */
-export function eventRoutes(deps: Deps) {
+export function eventRoutes(events: Events) {
   return new Hono<HttpEnv>().get("/", (c) =>
     streamSSE(c, async (stream) => {
       const queue: DashboardEvent[] = [];
       let wake: () => void = () => {};
-      const unsubscribe = deps.events.subscribe((event) => {
+      const unsubscribe = events.subscribe((event) => {
         queue.push(event);
         wake();
       });

@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { createOpenAiCompatibleInference } from "../src/adapters/openai/inference.ts";
 import { type AssistRequest, type AssistResult, LIMITS } from "../src/app/assist.ts";
-import { createUseCases } from "../src/app/use-cases.ts";
 import {
   type Draft,
   mergeProposal,
@@ -17,7 +16,7 @@ import type { Widget } from "../src/domain/widget.ts";
 import type { Deps } from "../src/ports/deps.ts";
 import type { ChatMessage, Completion, Inference, ToolCall } from "../src/ports/inference.ts";
 import { createTestApp } from "./support/app.ts";
-import { createTestDeps } from "./support/deps.ts";
+import { createTestDeps, testUseCases } from "./support/deps.ts";
 import { captureLogs } from "./support/logs.ts";
 
 let deps: Deps;
@@ -34,12 +33,12 @@ before(async () => {
 
 /** The assistant over `d`, built the way main.ts builds it (ADR 0028); off without a model. */
 async function assist(d: Deps, request: AssistRequest): Promise<AssistResult> {
-  const { assistant } = createUseCases(d);
+  const { assistant } = testUseCases(d);
   if (!assistant) throw new UnavailableError("The assistant is off");
   return assistant.ask(request);
 }
 const saveDraft = (d: Deps, sectionId: string, draft: Draft) =>
-  createUseCases(d).drafts.save(sectionId, draft);
+  testUseCases(d).drafts.save(sectionId, draft);
 
 /** A model that answers from a script and keeps every request it got. */
 function scripted(steps: Array<(messages: readonly ChatMessage[]) => Completion>) {
