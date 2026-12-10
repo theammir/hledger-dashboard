@@ -63,3 +63,12 @@ candidate models.
 
 ADRs 0026 and 0027 are accepted. ADR 0012 becomes `accepted, amended by 0026`, and
 ADR 0022 `accepted, amended by 0027`.
+
+## 🧑 Human (author), 2026-12-10 16:52 UTC
+
+> You can commit and push. 1. SQL outside the adapters, against ADR 0015. ADR 0015 says all SQL lives in adapters/duckdb/. app/assist.ts has two SQL strings: an information_schema query (line 146) and SELECT name FROM account (line 204). Both go through cache.query, the port meant for running widget SQL. Fix: add cache.columns() and cache.accounts() to the port. 3. The architecture test checks only 3 of 8 layers (domain, ports, app). Nothing would fail if:
+>
+>   • http/ or jobs/ imported adapters/;
+>   • adapters/ imported app/ or http/;
+>   • platform/ imported anything (the spec makes it the bottom layer).
+> None of these happens today, but nothing enforces it. presets/ also appears in neither ADR 0010 nor the spec. 5. A false type at the http → app boundary. http/routes/widgets.ts accepts definition as record<string, unknown> and passes it with as never (3 casts). The use cases declare WidgetDefinitionInput but actually receive unchecked JSON. The intent is documented (the use case returns 422), so the use cases should simply take unknown.
