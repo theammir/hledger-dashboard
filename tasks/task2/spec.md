@@ -56,7 +56,8 @@ column-level schema.
 
 - **`server/src/` layers:**
   - `http/`: routes, validation, process context, `onError`.
-  - `app/`: one function per use case.
+  - `app/`: one factory per module, built once over its ports, returning its use
+    cases ([ADR 0028](/adr/0028-use-cases-built-once-over-their-dependencies.md)).
   - `domain/`: pure types, rules and errors.
   - `ports/`: interfaces.
   - `adapters/`: hledger, DuckDB, git, pricehist, plus in-memory versions.
@@ -135,6 +136,6 @@ Each row runs as one business process with its own `processId`, a UUIDv7
       A stale version or a stale `If-Match` returns 409 (tests).
 - [ ] AC7: Stage B: on the fixture journal, the net-worth preset's SQL matches
       `hledger bal --value=end,<CUR>` (parity test).
-- [ ] AC8: ADRs [0010](/adr/0010-layers-and-dependency-injection.md)–[0027](/adr/0027-one-check-pipeline-for-widgets-and-drafts.md)
+- [ ] AC8: ADRs [0010](/adr/0010-layers-and-dependency-injection.md)–[0028](/adr/0028-use-cases-built-once-over-their-dependencies.md)
       exist; the diagrams exist as `.mmd` and `.svg` in [tasks/task2/diagrams/](/tasks/task2/diagrams/).
 - [ ] AC9: `pnpm verify` passes.

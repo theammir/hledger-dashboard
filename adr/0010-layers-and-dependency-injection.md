@@ -2,7 +2,7 @@
 
 # 0010. Server layers, and dependencies wired by hand in one place
 
-- Status: accepted
+- Status: accepted, amended by [adr/0028-use-cases-built-once-over-their-dependencies.md](/adr/0028-use-cases-built-once-over-their-dependencies.md)
 - Date: 2026-12-07
 - Assignment: task2
 
