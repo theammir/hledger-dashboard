@@ -59,3 +59,10 @@ that failed.
 ## 🧑 Human (author), 2026-12-10 22:28 UTC
 
 > it's not pretty but it'll have to do
+
+The agent implemented ADR 0029. The guide told the model to call `get_example`
+before writing any chart kind that no widget of the section shows.
+
+## 🧑 Human (author), 2026-12-10 22:52 UTC
+
+> Proposal: the first run encourages the model to try to define the widget from memory, so we save tokens in simpler cases.

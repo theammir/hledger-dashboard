@@ -68,7 +68,7 @@ const TOOLS: ToolSpec[] = [
   {
     name: "get_example",
     description:
-      "A tested widget definition for one chart kind from the guide's list, and the top-level keys of ECharts' reference for the parts it uses. Read it before writing a kind no widget here shows.",
+      "A tested widget definition for one chart kind from the guide's list, and the top-level keys of ECharts' reference for the parts it uses. Read it when unsure how to write a kind, or after a proposal of it was rejected.",
     parameters: {
       type: "object",
       properties: { kind: { type: "string" } },
@@ -492,8 +492,13 @@ export function createAssistant(
         if (!report.accepted) {
           const changes = (call.arguments as { changes?: unknown } | undefined)?.changes;
           const count = Array.isArray(changes) ? changes.length : 0;
+          const kinds = reference.kindsIn(changes);
+          const help =
+            kinds.length > 0
+              ? `\nTo see a ${kinds.join(" or ")} that passes, call get_example with ${kinds.map((k) => `"${k}"`).join(" or ")}; for one option key, echarts_docs.`
+              : "";
           return {
-            text: errorText(report.findings, count),
+            text: `${errorText(report.findings, count)}${help}`,
             rejected: report.findings.filter((f) => f.severity === "reject"),
           };
         }

@@ -44,3 +44,29 @@ test("an unknown path lists the keys of the closest one above it", () => {
     /Parts like "visualMap": visualMap-continuous, visualMap-piecewise/,
   );
 });
+
+test("a rejected proposal points to the examples of the kinds it draws", () => {
+  const changes = [
+    {
+      op: "add",
+      definition: {
+        view: {
+          echarts: {
+            series: [
+              { type: "heatmap", coordinateSystem: "calendar" },
+              { type: "bar" },
+              { type: "lines" },
+            ],
+          },
+        },
+      },
+    },
+    {
+      op: "replace",
+      definition: { view: { echarts: {}, seriesFor: { template: { type: "line" } } } },
+    },
+    { op: "move", widgetId: "w1" },
+  ];
+  assert.deepEqual(reference.kindsIn(changes), ["calendar", "bar", "line"]);
+  assert.deepEqual(reference.kindsIn("nonsense"), []);
+});

@@ -7,6 +7,9 @@ import { z } from "zod";
 import { WidgetDefinitionSchema } from "../domain/widget.ts";
 import { EXAMPLES } from "../presets/examples.ts";
 
+// FEEDBACK(task2): the model first writes a chart from memory and reads an example only
+// when unsure or rejected, so simple charts cost no lookups (author's proposal).
+// See tasks/task2/ai/41-feedback-guide-every-widget-kind.md
 // FEEDBACK(task2): in the eval, Haiku declined a sankey because the guide did not
 // say a sankey can be fed from rows. See tasks/task2/ai/40-feedback-eval-findings.md
 const GUIDE = `You edit widgets on a personal finance dashboard built on an hledger journal.
@@ -18,10 +21,11 @@ How to answer:
   any widget you want to copy from, since the summary leaves out the SQL and the option.
   Widgets of other sections are listed too: read them as examples, but change only
   widgets of this section.
-- Before writing a chart kind that no widget here shows, call get_example with its
-  kind (listed at the end): it returns a definition that passes every check and
-  ECharts' reference for the parts it uses. Call echarts_docs for any other option
-  key you are not sure of. Send these calls together, with get_widget, in one reply.
+- Write a chart from what you know of ECharts first. When you do not know how to
+  write the kind asked for, or a proposal of it was rejected, call get_example with
+  its kind (listed at the end): it returns a definition that passes every check and
+  ECharts' reference for the parts it uses. Call echarts_docs for an option key you
+  are not sure of. Send lookups together, with get_widget, in one reply.
 - Change only what the request asks for. When it names a chart ("the pie"), prefer
   a widget that is new in this draft over an existing one, and never replace a widget
   the request does not mention. A replace keeps every part of the old definition the

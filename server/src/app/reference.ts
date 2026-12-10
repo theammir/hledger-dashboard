@@ -172,7 +172,27 @@ export function createReference(deps: Pick<Deps, "docs">) {
       : "";
   }
 
-  return { example, lookup, explain };
+  /**
+   * The example kinds for the charts a proposal adds or replaces, to point to after a
+   * rejection: a series type with an example of its own, or `calendar` for a series
+   * on a calendar.
+   */
+  function kindsIn(changes: unknown): string[] {
+    const kinds = new Set(EXAMPLES.map((e) => e.kind));
+    const found = new Set<string>();
+    for (const change of Array.isArray(changes) ? changes : []) {
+      const view = (change as { definition?: { view?: Json } } | null)?.definition?.view;
+      const echarts = (view?.echarts ?? {}) as Json;
+      const template = (view?.seriesFor as { template?: Json } | undefined)?.template;
+      for (const series of [...[echarts.series ?? []].flat(), template ?? []].flat() as Json[]) {
+        const kind = series.coordinateSystem === "calendar" ? "calendar" : String(series.type);
+        if (kinds.has(kind)) found.add(kind);
+      }
+    }
+    return [...found];
+  }
+
+  return { example, lookup, explain, kindsIn };
 }
 
 export type Reference = ReturnType<typeof createReference>;
