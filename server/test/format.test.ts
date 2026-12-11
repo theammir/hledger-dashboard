@@ -7,13 +7,57 @@ import { encodedNumber, formatters } from "../src/view/format.ts";
 
 const { money, compact, percent } = formatters("UAH");
 
-describe("a missing value is a dash in every format", () => {
-  const missing = [null, undefined, "", "abc", Number.NaN, { not: "a number" }];
-  for (const format of [money, compact, percent]) {
-    for (const value of missing) {
-      test(`${String(value)}`, () => assert.equal(format(value), "—"));
-    }
+const FORMATS = { money, compact, percent };
+
+/**
+ * Values across every magnitude the tiles show, from a fixed seed so a failure
+ * repeats: tiny ratios, cents, halves, thousands, millions.
+ */
+function sampleValues(count = 400): number[] {
+  let seed = 7;
+  const next = () => {
+    seed = (seed * 1103515245 + 12345) % 2 ** 31;
+    return seed / 2 ** 31;
+  };
+  const values = [0.5, 1.5, 2.5, 0.05, 0.15, 0.0005, 0.0015, 999.5, 1249.5, 1_250_000];
+  for (let i = 0; i < count; i++) values.push(next() * 10 ** Math.floor(next() * 13 - 4));
+  return values;
+}
+
+describe("anything that is not a finite number is a dash in every format", () => {
+  const missing = [
+    null,
+    undefined,
+    "",
+    " ",
+    "\t",
+    "abc",
+    "12 UAH",
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+    "Infinity",
+    true,
+    false,
+    [],
+    [5],
+    {},
+    { not: "a number" },
+    new Date(0),
+    Symbol("x"),
+  ];
+  for (const [name, format] of Object.entries(FORMATS)) {
+    test(name, () => {
+      for (const value of missing) assert.equal(format(value), "—", String(value));
+    });
   }
+
+  test("a number, a bigint or a numeric string is formatted", () => {
+    assert.equal(money(42.6), "43 UAH");
+    assert.equal(money(42n), "42 UAH");
+    assert.equal(money(" 42.6 "), "43 UAH");
+    assert.equal(percent("0.5"), "50.0%");
+  });
 });
 
 describe("money", () => {
@@ -26,19 +70,6 @@ describe("money", () => {
   test("the currency is the one the formatters were made for", () => {
     assert.equal(formatters("USD").money(7), "7 USD");
   });
-
-  test("halves round away from zero, the same for spending and income", () => {
-    assert.equal(money(2.5), "3 UAH");
-    assert.equal(money(-2.5), "-3 UAH");
-  });
-
-  test("a small negative amount rounds to 0, not -0", () => {
-    assert.equal(money(-0.4), "0 UAH");
-  });
-
-  test("a numeric string from a query is formatted as its number", () => {
-    assert.equal(money("42.6"), "43 UAH");
-  });
 });
 
 describe("compact", () => {
@@ -46,11 +77,6 @@ describe("compact", () => {
     assert.equal(compact(999), "999");
     assert.equal(compact(1234), "1.2K");
     assert.equal(compact(1500000), "1.5M");
-    assert.equal(compact(-1234), "-1.2K");
-  });
-
-  test("a small negative value is 0, not -0", () => {
-    assert.equal(compact(-0.04), "0");
   });
 });
 
@@ -58,12 +84,39 @@ describe("percent", () => {
   test("a ratio becomes a percentage with one decimal", () => {
     assert.equal(percent(0.1234), "12.3%");
     assert.equal(percent(1), "100.0%");
-    assert.equal(percent(-0.25), "-25.0%");
-    assert.equal(percent("0.5"), "50.0%");
   });
+});
 
-  test("a tiny negative ratio is 0.0%, not -0.0%", () => {
-    assert.equal(percent(-0.0004), "0.0%");
+// Rules that hold for every value, checked over sampleValues() rather than the one
+// value of the bug each was found with (-0.4 showed "-0 UAH", -2.5 rounded to -2).
+describe("for every value, in every format", () => {
+  for (const [name, format] of Object.entries(FORMATS)) {
+    test(`${name}: a negative value is its positive value with a minus, unless it shows as zero`, () => {
+      for (const x of sampleValues()) {
+        const positive = format(x);
+        const zero = !/[1-9]/.test(positive);
+        assert.equal(format(-x), zero ? positive : `-${positive}`, `${name}(${-x})`);
+      }
+    });
+
+    test(`${name}: no value shows a minus before a zero`, () => {
+      for (const x of [0, -0, ...sampleValues()]) {
+        const shown = format(-x);
+        const negativeZero = shown.startsWith("-") && !/[1-9]/.test(shown);
+        assert.equal(negativeZero, false, `${name}(${-x}) is ${shown}`);
+      }
+    });
+
+    test(`${name}: a numeric string shows as its number`, () => {
+      for (const x of sampleValues(50)) assert.equal(format(String(-x)), format(-x));
+    });
+  }
+
+  test("money: halves round away from zero", () => {
+    for (let whole = 0; whole < 50; whole++) {
+      assert.equal(money(whole + 0.5), `${whole + 1} UAH`);
+      assert.equal(money(-(whole + 0.5)), `-${whole + 1} UAH`);
+    }
   });
 });
 

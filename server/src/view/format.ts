@@ -2,8 +2,20 @@ export type { FormatName } from "../domain/templates.ts";
 
 import type { FormatName } from "../domain/templates.ts";
 
-const isMissing = (v: unknown) =>
-  v === null || v === undefined || v === "" || Number.isNaN(Number(v));
+/**
+ * The finite number a cell holds, or null when it holds none. A query cell is a
+ * number, a bigint, or a numeric string; `Number()` alone would also turn a blank
+ * string, an array, a boolean or Infinity into a number to show.
+ */
+// FEEDBACK(task3): the test audit found " ", [] and true shown as amounts, and
+// Infinity as "∞ UAH". See tasks/task3/ai/05-test-audit.md
+function finite(v: unknown): number | null {
+  if (typeof v === "bigint") return Number(v);
+  if (typeof v === "string" && v.trim() === "") return null;
+  if (typeof v !== "number" && typeof v !== "string") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
 
 /**
  * The number to format. Axis and tooltip formatters get the number itself, but a
@@ -52,11 +64,16 @@ const percentage = new Intl.NumberFormat("en-US", {
   signDisplay: "negative",
 });
 
+const shown = (v: unknown, format: (n: number) => string) => {
+  const n = finite(v);
+  return n === null ? "—" : format(n);
+};
+
 export function formatters(currency: string): Record<FormatName, (value: unknown) => string> {
   const formats: Record<FormatName, (v: unknown) => string> = {
-    money: (v) => (isMissing(v) ? "—" : `${wholeNumber.format(Number(v))} ${currency}`),
-    compact: (v) => (isMissing(v) ? "—" : compactNumber.format(Number(v))),
-    percent: (v) => (isMissing(v) ? "—" : percentage.format(Number(v))),
+    money: (v) => shown(v, (n) => `${wholeNumber.format(n)} ${currency}`),
+    compact: (v) => shown(v, (n) => compactNumber.format(n)),
+    percent: (v) => shown(v, (n) => percentage.format(n)),
   };
   return {
     money: (v) => formats.money(encodedNumber(v)),
