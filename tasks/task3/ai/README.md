@@ -11,3 +11,4 @@ before the spec was drafted; the exported chat turns are added at the end of the
 | [03-mutation-scope-and-assistant-answers.md](/tasks/task3/ai/03-mutation-scope-and-assistant-answers.md) | 3 | **Author's answers:** tag `task2-submitted`; mutation testing also covers a critical module (`prices-journal.ts` picked); no fake model server in E2E, since it tests nothing |
 | [04-accept-0030-0031.md](/tasks/task3/ai/04-accept-0030-0031.md) | 4 | Author accepts ADRs 0030 and 0031 and the spec |
 | [05-test-audit.md](/tasks/task3/ai/05-test-audit.md) | 5–7 | Author asks for the coverage and mutation results, then for an audit of tests that pin one case or cannot fail; agent reports, author says go ahead |
+| [06-pln-valuation-and-older-tests.md](/tasks/task3/ai/06-pln-valuation-and-older-tests.md) | 8–10 | Author asks how PLN is valued before its first price (unconverted, as hledger does; accepted), then asks to fix the older test findings |
