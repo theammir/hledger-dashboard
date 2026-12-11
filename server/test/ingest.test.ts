@@ -39,7 +39,8 @@ test("ingest loads the fixture with roles and daily rates for every currency", a
   const result = await ingest(deps);
   assert.equal(result.skipped, false);
   const q = async (sql: string) => (await deps.cache.query(sql, {})).rows;
-  assert.ok(Number((await q("SELECT count(*) AS n FROM txn"))[0]?.n) > 300);
+  // 170 transactions in 2024.journal and 169 in 2025.journal.
+  assert.equal(Number((await q("SELECT count(*) AS n FROM txn"))[0]?.n), 339);
   assert.deepEqual(await q("SELECT roles FROM account WHERE name = 'Assets:Bank:Savings'"), [
     { roles: ["asset", "cash", "savings"] },
   ]);

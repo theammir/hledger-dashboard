@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createFsRepo } from "../src/adapters/fs/repo.ts";
@@ -9,8 +11,9 @@ const SOURCE = fileURLToPath(new URL("../fixtures/journal/", import.meta.url));
 const ok = async () => {};
 
 test("the working copy is a copy: edits never touch the fixtures", async () => {
+  const fixture = join(SOURCE, "2025.journal");
+  const original = readFileSync(fixture, "utf8");
   const repo = await createFsRepo({ source: SOURCE, main: "main.journal" });
-  assert.notEqual(repo.mainFile().startsWith(SOURCE), true);
   const head = await repo.head();
   const next = await commitEdit(
     repo,
@@ -19,6 +22,7 @@ test("the working copy is a copy: edits never touch the fixtures", async () => {
   );
   assert.notEqual(next, head);
   assert.equal(await repo.readFile("2025.journal"), "; emptied\n");
+  assert.equal(readFileSync(fixture, "utf8"), original);
 });
 
 test("a stale base revision is a conflict, and the second of two concurrent saves loses", async () => {
@@ -29,7 +33,6 @@ test("a stale base revision is a conflict, and the second of two concurrent save
     commitEdit(repo, { path: "2024.journal", content: "; b\n", baseRevision: head }, ok),
   ]);
   assert.equal(results[0].status, "fulfilled");
-  assert.equal(results[1].status, "rejected");
   assert.ok(results[1].status === "rejected" && results[1].reason instanceof ConflictError);
   assert.equal(await repo.readFile("2024.journal"), "; a\n");
 });

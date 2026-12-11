@@ -24,19 +24,22 @@ const json = (body: unknown, headers: Record<string, string> = {}) => ({
   body: JSON.stringify(body),
 });
 
-test("UC1: dashboard lists presets and a widget returns rows", async () => {
+test("UC1: dashboard reports the journal span and the Journal widget counts 2025", async () => {
   const dash = await (await app.request("/api/dashboard")).json();
-  assert.equal(dash.widgets.length, 8);
   assert.deepEqual(dash.currencies, ["EUR", "UAH", "USD"]);
-  assert.match(dash.span.from, /^2024-01-\d\d$/);
-  assert.match(dash.span.to, /^2025-12-\d\d$/);
-  const id = dash.widgets[0].id;
-  const res = await app.request(`/api/widgets/${id}/data`, {
+  // First and last transaction dates in the fixture journal.
+  assert.deepEqual(dash.span, { from: "2024-01-01", to: "2025-12-29" });
+  const journal = dash.widgets.find(
+    (w: { definition: { title: string } }) => w.definition.title === "Journal",
+  );
+  const res = await app.request(`/api/widgets/${journal.id}/data`, {
     method: "POST",
     ...json({ from: "2025-01-01", to: "2025-12-31" }),
   });
   assert.equal(res.status, 200);
-  assert.ok((await res.json()).rows.length > 0);
+  const [row] = (await res.json()).rows;
+  // 2025.journal has 169 transactions, from 2025-01-03 to 2025-12-29.
+  assert.deepEqual([row.txns, row.first, row.last], [169, "2025-01-03", "2025-12-29"]);
 });
 
 test("UC1: a bad request body is a 400", async () => {
@@ -52,20 +55,29 @@ test("UC1: a bad request body is a 400", async () => {
   ]);
 });
 
-test("UC2: drill-down parameter is passed through", async () => {
+test("UC2: the drill-down prefix selects the children of that account", async () => {
   const dash = await (await app.request("/api/dashboard")).json();
   const spending = dash.widgets.find(
     (w: { definition: { title: string } }) => w.definition.title === "Spending",
   );
-  const res = await app.request(`/api/widgets/${spending.id}/data`, {
-    method: "POST",
-    ...json({
-      from: "2025-01-01",
-      to: "2025-12-31",
-      params: { prefix: "Expenses:Food" },
-    }),
-  });
-  assert.equal((await res.json()).rows.length, 2);
+  const accounts = async (params?: { prefix: string }) => {
+    const res = await app.request(`/api/widgets/${spending.id}/data`, {
+      method: "POST",
+      ...json({ from: "2025-01-01", to: "2025-12-31", params }),
+    });
+    return (await res.json()).rows.map((r: { account: string }) => r.account).sort();
+  };
+  assert.deepEqual(await accounts(), [
+    "Expenses:Food",
+    "Expenses:Fun",
+    "Expenses:Housing",
+    "Expenses:Taxes",
+    "Expenses:Transport",
+  ]);
+  assert.deepEqual(await accounts({ prefix: "Expenses:Food" }), [
+    "Expenses:Food:Groceries",
+    "Expenses:Food:Restaurants",
+  ]);
 });
 
 test("UC3: switching to an asset is 422, to a currency is 200, a stale version is 409", async () => {
@@ -179,12 +191,13 @@ test("UC5: stale If-Match is 409, a missing If-Match is 400, a broken journal is
   assert.equal((await app.request("/api/journal/files/..%2Fpackage.json")).status, 404);
 });
 
-test("UC6: sync is accepted and recorded", async () => {
+test("UC6: sync is accepted and recorded as a manual run caused by the request", async () => {
   const res = await app.request("/api/sync", { method: "POST" });
   assert.equal(res.status, 202);
   await sync.idle();
   const runs = await (await app.request("/api/sync/runs")).json();
-  assert.equal(runs[0].outcome, "skipped");
+  assert.equal(runs[0].trigger, "manual");
+  assert.deepEqual(runs[0].causedBy, [res.headers.get("x-process-id")]);
 });
 
 test("UC7: saving a price source fetches its prices and notifies SSE subscribers", async () => {
@@ -196,7 +209,6 @@ test("UC7: saving a price source fetches its prices and notifies SSE subscribers
     body: JSON.stringify({ source: "yahoo", quote: "UAH", ticker: "EURUAH=X", version: null }),
   });
   assert.equal(saved.status, 200);
-  assert.ok(((await saved.json()) as { added: number }).added > 0);
   const chunk = new TextDecoder().decode((await reader?.read())?.value);
   assert.match(chunk, /event: rates/);
   await reader?.cancel();

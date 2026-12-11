@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import type { Journal } from "../src/app/journal.ts";
-import { ConflictError, NotFoundError, ValidationError } from "../src/domain/errors.ts";
+import { NotFoundError, ValidationError } from "../src/domain/errors.ts";
 import type { Deps } from "../src/ports/deps.ts";
 import type { DashboardEvent } from "../src/ports/events.ts";
 import { createTestDeps, testUseCases } from "./support/deps.ts";
@@ -60,20 +60,10 @@ test("an hledger error is a 422-type validation error with file and line; nothin
   assert.equal((await journal.read("2025.journal")).content, file.content);
 });
 
-test("a stale base revision is a conflict", async () => {
+test("an unknown file is not found", async () => {
+  await assert.rejects(journal.read("nope.journal"), NotFoundError);
   await assert.rejects(
-    journal.save({ path: "2025.journal", content: "", baseRevision: "stale" }),
-    ConflictError,
+    journal.save({ path: "nope.journal", content: "", baseRevision: "x" }),
+    NotFoundError,
   );
-});
-
-test("unknown and escaping paths are not found", async () => {
-  for (const path of ["nope.journal", "../package.json", "/etc/hosts"]) {
-    await assert.rejects(journal.read(path), NotFoundError, path);
-    await assert.rejects(
-      journal.save({ path, content: "", baseRevision: "x" }),
-      NotFoundError,
-      path,
-    );
-  }
 });

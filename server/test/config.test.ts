@@ -12,10 +12,6 @@ function file(content: string): string {
   return path;
 }
 
-test("the committed config loads", () => {
-  assert.equal(loadAccountsConfig().defaultCurrency, "UAH");
-});
-
 test("an invalid pattern names its role and pattern", () => {
   const config = loadAccountsConfig();
   const path = file(JSON.stringify({ ...config, roles: { ...config.roles, cash: ["(["] } }));

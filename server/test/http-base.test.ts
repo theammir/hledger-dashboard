@@ -61,13 +61,9 @@ for (const [path, status, code] of cases) {
     assert.equal(body.code, code);
     assert.equal(body.status, status);
     assert.equal(body.processId, ID);
+    if (code === "validation") assert.deepEqual(body.errors, [{ path: "x", message: "nope" }]);
   });
 }
-
-test("field errors are returned for validation problems", async () => {
-  const body = await (await app().request("/api/validation")).json();
-  assert.deepEqual(body.errors, [{ path: "x", message: "nope" }]);
-});
 
 test("an unknown error is a generic 500 and the stack stays in the log", async () => {
   const logs = captureLogs();
@@ -103,12 +99,18 @@ test("an invalid body is a 400 with per-field errors", async () => {
 });
 
 test("a missing or invalid X-Process-Id gets a fresh UUIDv7", async () => {
-  for (const headers of [{}, { "X-Process-Id": "../../etc" }]) {
+  const ids: string[] = [];
+  for (const headers of [
+    {},
+    {},
+    { "X-Process-Id": "../../etc" },
+    { "X-Process-Id": "../../etc" },
+  ]) {
     const res = await app().request("/api/not-found", { headers });
-    const id = res.headers.get("x-process-id") ?? "";
-    assert.equal(isProcessId(id), true);
-    assert.notEqual(id, "../../etc");
+    ids.push(res.headers.get("x-process-id") ?? "");
   }
+  for (const id of ids) assert.equal(isProcessId(id), true, id);
+  assert.equal(new Set(ids).size, ids.length);
 });
 
 test("unknown routes are 404 problems", async () => {

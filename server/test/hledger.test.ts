@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createHledgerLedger } from "../src/adapters/hledger/ledger.ts";
@@ -10,9 +10,16 @@ import { UnavailableError, ValidationError } from "../src/domain/errors.ts";
 const MAIN = fileURLToPath(new URL("../fixtures/journal/main.journal", import.meta.url));
 const ledger = createHledgerLedger();
 
-test("version and files", async () => {
+test("version and the included files", async () => {
   assert.match(await ledger.version(), /^\d+\.\d+/);
-  assert.equal((await ledger.files(MAIN)).length, 5);
+  const dir = dirname(MAIN);
+  assert.deepEqual((await ledger.files(MAIN)).map((f) => relative(dir, f)).sort(), [
+    "2024.journal",
+    "2025.journal",
+    "commodities.journal",
+    "main.journal",
+    "prices.journal",
+  ]);
 });
 
 test("a missing binary is Unavailable", async () => {
@@ -24,11 +31,13 @@ test("a missing binary is Unavailable", async () => {
 
 test("snapshot maps transactions, exact amounts, tags and kinds", async () => {
   const snap = await ledger.snapshot(MAIN);
-  assert.ok(snap.txns.length > 300);
+  // 170 transactions in 2024.journal and 169 in 2025.journal.
+  assert.equal(snap.txns.length, 339);
   const salary = snap.txns.find((t) => t.description === "Salary");
   assert.equal(salary?.status, "cleared");
   assert.equal(salary?.sourceFile, "2024.journal");
-  assert.match(salary?.postings[0]?.amount ?? "", /^\d+$/);
+  // The first Salary posting in 2024.journal.
+  assert.equal(salary?.postings[0]?.amount, "91865");
   assert.ok(snap.txns.some((t) => t.status === "pending"));
   const buy = snap.txns.find((t) => t.description === "Buy VOO")?.postings[0];
   assert.equal(buy?.commodity, "VOO");
@@ -55,7 +64,8 @@ test("rates come from hledger's valuation, one row per day", async () => {
     rows.find((r) => r.commodity === commodity && r.date === date)?.rate;
   assert.equal(at("UAH", "2025-06-10"), 1);
   assert.equal(at("USD", "2025-06-25"), 99.5); // the pending price wins after its date
-  assert.ok((at("VOO", "2025-06-10") ?? 0) > 10000); // valued through USD
+  // Valued through USD with the 2025-06-01 prices: 411.10 USD × 40.75 UAH.
+  assert.equal(at("VOO", "2025-06-10"), 16752.325);
   assert.equal(rows.filter((r) => r.commodity === "UAH").length, 30);
 });
 
@@ -69,7 +79,7 @@ test("check reports the file and line, relative to the journal directory", async
   await assert.rejects(ledger.check(join(dir, "main.journal")), (error: unknown) => {
     assert.ok(error instanceof ValidationError);
     assert.equal(error.details?.file, "2025.journal");
-    assert.equal(typeof error.details?.line, "number");
+    assert.equal(error.details?.line, 1);
     assert.doesNotMatch(error.message, new RegExp(dir));
     return true;
   });

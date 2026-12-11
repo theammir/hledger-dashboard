@@ -5,15 +5,20 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { dailyLogFiles, teeSinks } from "../src/adapters/logs/daily-files.ts";
-import { ConflictError, ValidationError } from "../src/domain/errors.ts";
 import { currentProcess, isProcessId, newProcessId, runProcess } from "../src/platform/context.ts";
 import { log, setLogSink } from "../src/platform/log.ts";
 import { captureLogs } from "./support/logs.ts";
 
-test("process ids are UUIDv7 and validated as such", () => {
-  const id = newProcessId();
-  assert.equal(isProcessId(id), true);
-  assert.equal(id[14], "7");
+test("process ids are unique UUIDv7s that sort in creation order", async () => {
+  const ids: string[] = [];
+  // UUIDv7 only orders ids across milliseconds, so wait between them.
+  for (let i = 0; i < 10; i++) {
+    ids.push(newProcessId());
+    await sleep(2);
+  }
+  for (const id of ids) assert.equal(isProcessId(id), true, id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.deepEqual([...ids].sort(), ids);
   assert.equal(isProcessId("6f1c2c4e-8a3b-4c1d-9e2f-0a1b2c3d4e5f"), false); // v4
   assert.equal(isProcessId("not-an-id"), false);
 });
@@ -49,13 +54,6 @@ test("every log line inside a process carries processId and kind", async () => {
   assert.equal(inside?.processId, "01a24e71-611d-7e1f-ac94-163827fb42b1");
   assert.equal(inside?.kind, "http");
   assert.equal(outside?.processId, undefined);
-});
-
-test("errors carry a stable code and field errors", () => {
-  const error = new ValidationError("bad", [{ path: "title", message: "required" }]);
-  assert.equal(error.code, "validation");
-  assert.deepEqual(error.errors, [{ path: "title", message: "required" }]);
-  assert.equal(new ConflictError("stale").name, "ConflictError");
 });
 
 test("log lines also go to one file per UTC day, and files older than the limit are deleted", async () => {
