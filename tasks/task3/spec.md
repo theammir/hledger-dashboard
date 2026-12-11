@@ -17,10 +17,14 @@ The project is bundled as a Docker image, which those tests run against.
   `encodedNumber`, in `server/test/format.test.ts`.
 - **Integration and E2E** against the Docker image, or a host process while tests
   are written ([ADR 0030](/adr/0030-integration-and-e2e-tests-against-the-docker-image.md)).
-  Only `pricehist` is faked; the model provider is not called.
-- **Mutation testing** with Stryker on `format.ts`; a report classifies each surviving
-  mutant as a real gap, equivalent, or acceptable.
-- **Later:** CI, tests in the hooks, prices from real sources in tests.
+  Only `pricehist` is faked. The assistant is left out: a fake model would test only
+  the fake ([tasks/task3/ai/03-mutation-scope-and-assistant-answers.md](/tasks/task3/ai/03-mutation-scope-and-assistant-answers.md)).
+- **Mutation testing** with Stryker on `format.ts` and on a critical module,
+  `server/src/domain/prices-journal.ts`, which decides what the server writes into the
+  journal; a report classifies each surviving mutant as a real gap, equivalent, or
+  acceptable.
+- **Later:** CI, tests in the hooks, prices from real sources in tests, the assistant
+  against a real model in tests (it has `pnpm eval`, ADR 0027).
 
 ## Components / modules
 
@@ -64,8 +68,8 @@ n/a for this assignment: no new entities. Tests use the generated fixture journa
 - [ ] AC4: Integration tests I1–I2 pass against the container; only `pricehist` is
       faked.
 - [ ] AC5: E2E tests E1–E4 pass in Chromium against the container.
-- [ ] AC6: `pnpm test:mutation` runs Stryker on `format.ts`; `tasks/task3/mutation.md`
-      lists the score and classifies every surviving mutant.
+- [ ] AC6: `pnpm test:mutation` runs Stryker on `format.ts` and `prices-journal.ts`;
+      `tasks/task3/mutation.md` lists the scores and classifies every surviving mutant.
 - [ ] AC7: ADRs [0030](/adr/0030-integration-and-e2e-tests-against-the-docker-image.md)–[0031](/adr/0031-coverage-reported-not-gated.md)
       exist; the diagram exists as `.mmd` and `.svg` in [tasks/task3/diagrams/](/tasks/task3/diagrams/).
 - [ ] AC8: `pnpm verify` passes.

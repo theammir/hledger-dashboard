@@ -81,8 +81,11 @@ switch keeps the fast loop that velocity asks for.
 migrations, git with a bare remote, hledger, the HTTP port, the built web app in
 Chromium. Faked at the process boundary only: `pricehist`, by a script set through
 `PRICEHIST_BIN` that prints fixed prices for any pair, since real sources are on the
-network. The model provider is not called (`AI_API_KEY` unset), unless the author
-decides to cover the assistant with a scripted OpenAI-compatible fake.
+network. The model provider is not called (`AI_API_KEY` unset), and the assistant is
+left out of E2E: a scripted fake model would test only the fake, not whether a
+model's widgets work (the author's call, in
+[tasks/task3/ai/03-mutation-scope-and-assistant-answers.md](/tasks/task3/ai/03-mutation-scope-and-assistant-answers.md)).
+The assistant against a real model is what `pnpm eval` measures (ADR 0027).
 
 **The image.** hledger ships no official Linux arm64 binary, and distribution
 packages lag behind the version the dev shell pins (1.52.4), so the image
