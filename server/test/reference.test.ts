@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createOptionDocs } from "../src/adapters/echarts-docs/option-docs.ts";
 import { createReference } from "../src/app/reference.ts";
+import { EXAMPLES } from "../src/presets/examples.ts";
 
 const reference = createReference({ docs: createOptionDocs() });
 
@@ -17,11 +18,14 @@ test("an example comes with the keys of the parts it uses", () => {
   assert.ok(text.length < 12_000, `${text.length} characters`);
 });
 
-test("an unknown kind lists the kinds", () => {
-  assert.match(
-    reference.example("pyramid"),
-    /There is no example "pyramid"\. Examples: line, bar,/,
-  );
+test("an unknown kind lists every kind", () => {
+  const reply = reference.example("pyramid");
+  assert.match(reply, /^There is no example "pyramid"\. Examples: /);
+  const listed = reply
+    .replace(/^.*Examples: /, "")
+    .replace(/\.?\s*$/, "")
+    .split(", ");
+  assert.deepEqual(listed.sort(), EXAMPLES.map((e) => e.kind).sort());
 });
 
 test("a path gives its full description, written as the option or as the reference", () => {

@@ -14,8 +14,11 @@ const prompt = systemPrompt({
   today: "2026-01-15",
 });
 
-test("the guide names every series type the view builds from rows itself", () => {
+test("the guide names every series type the view builds from rows itself, as a word", () => {
   const guide = prompt.toLowerCase();
-  const missing = Object.keys(SHAPED_SERIES).filter((type) => !guide.includes(type));
+  // A plain substring check would find "graph" in "graphic".
+  const missing = Object.keys(SHAPED_SERIES).filter(
+    (type) => !new RegExp(`\\b${type}\\b`).test(guide),
+  );
   assert.deepEqual(missing, []);
 });

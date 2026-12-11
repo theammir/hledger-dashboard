@@ -4,6 +4,7 @@ import { runChecks } from "../src/domain/checks/check.ts";
 import { DEFINITION_CHECKS, INPUT_CHECKS } from "../src/domain/checks/widget.ts";
 import {
   GridSchema,
+  RESERVED_PARAMS,
   referencedColumns,
   type WidgetDefinition,
   WidgetDefinitionSchema,
@@ -25,38 +26,62 @@ test("a minimal definition is valid and defaults window to inherit", () => {
   assert.equal(parsed.window, "inherit");
 });
 
-test("windows, choices, params and interactions are accepted", () => {
-  const parsed = WidgetDefinitionSchema.parse({
-    ...minimal,
+test("windows, choices, params, interactions and seriesFor are kept as given", () => {
+  const given = {
     window: { last: "12M" },
     windowChoices: ["inherit", "1W", "ytd", "5Y"],
     query: { sql: "SELECT 1", params: { prefix: "Expenses", depth: 2 } },
     interactions: { drilldown: { param: "prefix", from: "account", when: "has_children" } },
     view: { echarts: {}, seriesFor: { column: "commodity", template: { type: "line" } } },
-  });
-  assert.deepEqual(parsed.window, { last: "12M" });
+  };
+  const parsed = WidgetDefinitionSchema.parse({ ...minimal, ...given });
+  assert.deepEqual(
+    {
+      window: parsed.window,
+      windowChoices: parsed.windowChoices,
+      query: parsed.query,
+      interactions: parsed.interactions,
+      view: parsed.view,
+    },
+    given,
+  );
 });
 
+const issuePaths = (input: unknown) => {
+  const result = WidgetDefinitionSchema.safeParse(input);
+  return result.success ? [] : result.error.issues.map((i) => i.path.join("."));
+};
+
 test("reserved parameters cannot be redefined", () => {
-  const result = WidgetDefinitionSchema.safeParse({
-    ...minimal,
-    query: { sql: "SELECT 1", params: { from: "x" } },
-  });
-  assert.equal(result.success, false);
+  for (const name of RESERVED_PARAMS) {
+    const input = { ...minimal, query: { sql: "SELECT 1", params: { [name]: "x" } } };
+    assert.deepEqual(issuePaths(input), [`query.params.${name}`], name);
+  }
 });
 
 test("a drill-down parameter must be declared in query.params", () => {
-  const result = WidgetDefinitionSchema.safeParse({
-    ...minimal,
-    interactions: { drilldown: { param: "prefix", from: "account" } },
-  });
-  assert.equal(result.success, false);
+  const drilldown = { interactions: { drilldown: { param: "prefix", from: "account" } } };
+  assert.deepEqual(issuePaths({ ...minimal, ...drilldown }), ["interactions.drilldown.param"]);
+  const declared = { sql: "SELECT 1", params: { prefix: "Expenses" } };
+  assert.deepEqual(issuePaths({ ...minimal, ...drilldown, query: declared }), []);
 });
 
-test("the grid must fit 12 columns", () => {
-  assert.equal(GridSchema.safeParse({ x: 8, y: 0, w: 4, h: 2 }).success, true);
-  assert.equal(GridSchema.safeParse({ x: 9, y: 0, w: 4, h: 2 }).success, false);
-  assert.equal(GridSchema.safeParse({ x: 0, y: 0, w: 0, h: 2 }).success, false);
+test("the grid must fit 12 columns and have a positive size", () => {
+  const cases: Array<[Record<string, number>, boolean]> = [
+    [{ x: 8, y: 0, w: 4, h: 2 }, true],
+    [{ x: 0, y: 0, w: 12, h: 1 }, true],
+    [{ x: 11, y: 0, w: 1, h: 2 }, true],
+    [{ x: 9, y: 0, w: 4, h: 2 }, false],
+    [{ x: 0, y: 0, w: 13, h: 2 }, false],
+    [{ x: 0, y: 0, w: 0, h: 2 }, false],
+    [{ x: 0, y: 0, w: -1, h: 2 }, false],
+    [{ x: 0, y: 0, w: 4, h: 0 }, false],
+    [{ x: -1, y: 0, w: 4, h: 2 }, false],
+    [{ x: 0, y: -1, w: 4, h: 2 }, false],
+  ];
+  for (const [grid, ok] of cases) {
+    assert.equal(GridSchema.safeParse(grid).success, ok, JSON.stringify(grid));
+  }
 });
 
 test("view strings: unknown formatters, templates and label formats are problems", () => {

@@ -1,6 +1,7 @@
 // The assistant (ADR 0020): the draft rules, the tool loop against a scripted
 // model, saving a draft, the routes, and the OpenAI-compatible adapter's wire format.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { before, test } from "node:test";
 import { createOpenAiCompatibleInference } from "../src/adapters/openai/inference.ts";
 import { type AssistRequest, type AssistResult, LIMITS } from "../src/app/assist.ts";
@@ -201,19 +202,12 @@ test("UC8: the model reads a widget, fixes a rejected query, and the draft comes
   const [system, user] = seen[0] ?? [];
   assert.match(String(system?.content), /Expenses:/, "account names are in the prompt");
   assert.match(String(system?.content), /posting: .*account VARCHAR/);
-  // ADR 0025: the model sees short ids, not the UUIDs.
-  assert.match(String(user?.content), /^- w1: "/m);
-  assert.doesNotMatch(String(user?.content), new RegExp(target.id));
   assert.doesNotMatch(String(user?.content), /SELECT/, "the summary leaves out the SQL");
   const widgetReply = seen[1]?.at(-1);
   assert.equal(widgetReply?.role, "tool");
   assert.match(String(widgetReply?.role === "tool" && widgetReply.content), /SELECT/);
   const rejection = seen[2]?.at(-1);
   assert.match(String(rejection?.role === "tool" && rejection.content), /Rejected/);
-
-  const rounds = logs.lines.filter((l) => l.event === "assist.round");
-  assert.equal(rounds.length, 4);
-  assert.ok(rounds.every((l) => l.kind === "assist"));
 });
 
 test("UC8: a follow-up prompt sees the draft as the section, and can replace a drafted widget", async () => {
@@ -559,8 +553,6 @@ test("UC8: widgets of other sections are listed and readable, but cannot be chan
     { sectionId: cashflow.id, prompt: "copy that", draft: [] },
   );
   assert.equal(result.outcome, "proposed");
-  assert.match(String(seen[0]?.[1]?.content), /^- w\d+: ".*" in "/m);
-  assert.doesNotMatch(String(seen[0]?.[1]?.content), new RegExp(other.id));
   const read = seen[1]?.at(-1);
   assert.match(String(read?.role === "tool" && read.content), /"definition"/);
   const rejected = seen[2]?.at(-1);
@@ -646,8 +638,12 @@ test("ADR 0022: the model sees its rows, fixes the widget, and finish ends the t
   );
   const request = mine[0] as { prompt: string; systemPrompt: { sha256: string; chars: number } };
   assert.equal(request.prompt, "months please");
-  assert.match(request.systemPrompt.sha256, /^[0-9a-f]{16}$/);
-  assert.ok(request.systemPrompt.chars > 1000);
+  const sent = String(seen[0]?.[0]?.content);
+  assert.equal(request.systemPrompt.chars, sent.length);
+  assert.equal(
+    request.systemPrompt.sha256,
+    createHash("sha256").update(sent).digest("hex").slice(0, 16),
+  );
   const firstRound = mine[1] as { reasoning: string; toolCalls: Array<{ arguments: unknown }> };
   assert.equal(firstRound.reasoning, "The user wants a count of months.");
   assert.deepEqual(

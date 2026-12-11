@@ -29,3 +29,19 @@ test("a part lists its own keys, and a key the keys under it", () => {
   assert.ok(!heatmap.includes("series-heatmap.label.show"));
   assert.ok(docs.children("series-heatmap.label").some((e) => e.path.endsWith(".show")));
 });
+
+test("children are one level below their parent", () => {
+  for (const parent of [
+    "series-heatmap",
+    "series-heatmap.label",
+    "calendar",
+    "visualMap-continuous",
+  ]) {
+    const children = docs.children(parent);
+    assert.notDeepEqual(children, [], parent);
+    for (const { path } of children) {
+      assert.ok(path.startsWith(`${parent}.`), path);
+      assert.ok(!path.slice(parent.length + 1).includes("."), path);
+    }
+  }
+});
