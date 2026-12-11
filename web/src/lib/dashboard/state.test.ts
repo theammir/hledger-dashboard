@@ -42,9 +42,16 @@ test("the query round-trips ranges, range variables and value variables", () => 
   assert.deepEqual(fromQuery(toQuery({ range: "ytd", vars: {} })), { range: "ytd", vars: {} });
 });
 
-test("a broken query falls back to the defaults", () => {
-  assert.deepEqual(fromQuery("range=yesterday&v.x=&junk"), { range: "all", vars: {} });
-  assert.deepEqual(fromQuery(""), { range: "all", vars: {} });
+test("each malformed part of the query falls back on its own", () => {
+  const cases: [string, unknown][] = [
+    ["", { range: "all", vars: {} }],
+    ["range=yesterday&v.x=&junk", { range: "all", vars: {} }],
+    ["range=bad&v.x=1", { range: "all", vars: { x: "1" } }],
+    ["range=2025-01-01..2025-13", { range: "all", vars: {} }],
+    ["range=2025-01-01-2025-02-01", { range: "all", vars: {} }],
+    ["range=ytd&v.f=2025-01-01..x", { range: "ytd", vars: { f: "2025-01-01..x" } }],
+  ];
+  for (const [query, expected] of cases) assert.deepEqual(fromQuery(query), expected, query);
 });
 
 test("changing the range drops range variables but keeps value variables", () => {

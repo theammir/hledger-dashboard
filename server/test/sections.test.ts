@@ -5,7 +5,7 @@ import { createSections, movedPosition, type Sections } from "../src/app/section
 import { ConflictError, ValidationError } from "../src/domain/errors.ts";
 import type { Section } from "../src/domain/widget.ts";
 import type { Deps } from "../src/ports/deps.ts";
-import { PRESET_SECTIONS, PRESETS } from "../src/presets/widgets.ts";
+import { PRESETS } from "../src/presets/widgets.ts";
 import { createTestDeps, testUseCases } from "./support/deps.ts";
 
 let deps: Deps;
@@ -15,19 +15,25 @@ before(async () => {
   app = createSections(deps);
 });
 
-test("a new dashboard gets the preset sections, the rates one collapsed", async () => {
+test("a new dashboard gets exactly the preset sections in order, only the rates one collapsed", async () => {
   const sections = await app.list();
   assert.deepEqual(
-    sections.slice(0, 3).map((s) => [s.title, s.collapsed]),
-    PRESET_SECTIONS.map((s) => [s.title, s.collapsed]),
+    sections.map((s) => [s.title, s.collapsed]),
+    [
+      ["Overview", false],
+      ["Cash flow", false],
+      ["Exchange rates", true],
+    ],
   );
+  const widgets = await deps.state.listWidgets();
+  assert.equal(widgets.length, PRESETS.length);
+  const ids = new Set(sections.map((s) => s.id));
+  for (const w of widgets) assert.ok(ids.has(w.sectionId), `${w.definition.title} has no section`);
   const rates = sections.find((s) => s.title === "Exchange rates");
-  const inRates = (await deps.state.listWidgets()).filter((w) => w.sectionId === rates?.id);
   assert.deepEqual(
-    inRates.map((w) => w.definition.view.repeat?.column),
+    widgets.filter((w) => w.sectionId === rates?.id).map((w) => w.definition.view.repeat?.column),
     ["commodity"],
   );
-  assert.equal((await deps.state.listWidgets()).length, PRESETS.length);
 });
 
 test("moving writes a position between the new neighbours", () => {

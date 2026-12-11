@@ -158,6 +158,19 @@ const CASES: Record<string, () => unknown[]> = {
   ],
 };
 
+/** What the finding must say, for checks whose message tells the author how to fix it. */
+const MESSAGES: Record<string, RegExp> = {
+  // FEEDBACK(task2): the assistant's horizontal bar chart had no axes and drew nothing.
+  // See tasks/task2/ai/36-feedback-bar-without-axes.md
+  "definition.axes-missing": /^a bar series needs xAxis and yAxis/,
+  // yAxis is a value axis unless told otherwise: the names would draw nothing.
+  "rows.text-on-value-axis": /^"name" holds text \("A"\), but yAxis is a value axis/,
+  "rows.repeated-name": /"A" is in several rows/,
+  "rows.never-clickable": /no row can be clicked/,
+  "rows.empty-drill-value": /empty "name"/,
+  "drill.leads-nowhere": /offers "A" again/,
+};
+
 const propose = (changes: unknown[]) =>
   checks.proposal(
     { sectionId, stored: dashboard.filter((w) => w.sectionId === sectionId), dashboard, draft: [] },
@@ -171,6 +184,8 @@ for (const [id, changes] of Object.entries(CASES)) {
     assert.ok(found.length > 0, `${id}: ${JSON.stringify(report.findings, null, 1)}`);
     const warnOnly = ["draw.echarts-warning", "draft.dropped-keys", "draft.unset-variable"];
     assert.equal(found[0]?.severity, warnOnly.includes(id) ? "warn" : "reject");
+    const message = MESSAGES[id];
+    if (message) assert.match(found[0]?.message ?? "", message);
     if (warnOnly.includes(id)) assert.ok(report.accepted, `${id} should not reject`);
   });
 }
