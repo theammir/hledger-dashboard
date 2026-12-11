@@ -11,3 +11,7 @@ coverage/
 
 # Server data: state.duckdb, cache.duckdb and the journal working copy
 server/.data/
+
+# Mutation testing (Stryker): its sandbox and its reports
+server/.stryker-tmp/
+server/reports/

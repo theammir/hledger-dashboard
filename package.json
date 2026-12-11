@@ -13,7 +13,8 @@
     "test": "pnpm -r test",
     "build": "pnpm -r build",
     "verify": "pnpm check && pnpm typecheck && pnpm test && pnpm build",
-    "eval": "pnpm --dir server eval"
+    "eval": "pnpm --dir server eval",
+    "test:mutation": "pnpm --dir server test:mutation"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
