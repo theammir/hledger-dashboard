@@ -14,7 +14,10 @@
     "build": "pnpm -r build",
     "verify": "pnpm check && pnpm typecheck && pnpm test && pnpm build",
     "eval": "pnpm --dir server eval",
-    "test:mutation": "pnpm --dir server test:mutation"
+    "test:mutation": "pnpm --dir server test:mutation",
+    "test:integration": "pnpm --dir tests test:integration",
+    "test:e2e": "pnpm --dir tests test:e2e",
+    "test:all": "node tests/run.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
