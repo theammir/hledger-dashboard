@@ -1,0 +1,111 @@
+{
+  "$comment": "ADR 0027: requests run through the assistant by `pnpm eval`. `feature` is the ECharts feature a request exercises; `expect` is text the JSON of a drafted widget's definition should contain when the model used it. `section` and `widget` are titles from the presets; with `widget`, the prompt is opened on that widget.",
+  "requests": [
+    {
+      "id": "heatmap",
+      "feature": "heatmap",
+      "section": "Cash flow",
+      "prompt": "Add a heatmap of spending: weekdays down the side, months across, darker where I spent more.",
+      "expect": "\"type\":\"heatmap\""
+    },
+    {
+      "id": "calendar",
+      "feature": "calendar",
+      "section": "Cash flow",
+      "prompt": "Add a calendar of the last year with one square per day, coloured by how much I spent that day.",
+      "expect": "\"calendar\""
+    },
+    {
+      "id": "calendar-journal",
+      "feature": "calendar",
+      "section": "Overview",
+      "prompt": "add a calendar to the right of the Journal widget with highlighted dates scaled by the number of transactions",
+      "expect": "\"calendar\""
+    },
+    {
+      "id": "sankey",
+      "feature": "sankey",
+      "section": "Cash flow",
+      "prompt": "Add a sankey diagram of how my income flows into the expense categories.",
+      "expect": "\"type\":\"sankey\""
+    },
+    {
+      "id": "treemap",
+      "feature": "treemap",
+      "section": "Cash flow",
+      "prompt": "Add a treemap of expenses by category and subcategory.",
+      "expect": "\"type\":\"treemap\""
+    },
+    {
+      "id": "two-y-axes",
+      "feature": "two y axes",
+      "section": "Overview",
+      "prompt": "Add a chart with monthly spending as bars and the savings account balance as a line on its own axis on the right.",
+      "expect": "\"yAxisIndex\""
+    },
+    {
+      "id": "mark-line",
+      "feature": "markLine",
+      "section": "Cash flow",
+      "prompt": "Add a bar chart of monthly spending with a horizontal line at the average month.",
+      "expect": "\"markLine\""
+    },
+    {
+      "id": "data-zoom",
+      "feature": "dataZoom",
+      "section": "Overview",
+      "prompt": "Add a line of the checking account balance by day, with a slider under it to zoom into a period.",
+      "expect": "\"dataZoom\""
+    },
+    {
+      "id": "visual-map",
+      "feature": "visualMap",
+      "section": "Cash flow",
+      "prompt": "Add a bar chart of net cash flow by month, red for months I spent more than I earned and green otherwise.",
+      "expect": "\"visualMap\""
+    },
+    {
+      "id": "drilldown",
+      "feature": "drill-down",
+      "section": "Cash flow",
+      "prompt": "Add a pie of spending by top-level category. Clicking a slice should show that category's subcategories.",
+      "expect": "\"drilldown\""
+    },
+    {
+      "id": "repeat",
+      "feature": "repeated widget",
+      "section": "Cash flow",
+      "prompt": "Add one small line chart per top-level expense category, each with that category's monthly spending.",
+      "expect": "\"repeat\""
+    },
+    {
+      "id": "preset-line",
+      "feature": "line (preset kind)",
+      "section": "Overview",
+      "prompt": "Add a line chart of my net worth at the end of each month.",
+      "expect": "\"type\":\"line\""
+    },
+    {
+      "id": "preset-big-number",
+      "feature": "big number (preset kind)",
+      "section": "Overview",
+      "prompt": "Add a big number tile with my total income over the range.",
+      "expect": "\"graphic\""
+    },
+    {
+      "id": "preset-stacked-bar",
+      "feature": "stacked bar (preset kind)",
+      "section": "Cash flow",
+      "prompt": "Add a stacked bar chart of monthly spending, one stack per top-level category.",
+      "expect": "\"stack\""
+    },
+    {
+      "id": "preset-pie-edit",
+      "feature": "pie (preset kind), edited",
+      "section": "Cash flow",
+      "widget": "Spending",
+      "prompt": "Make this a donut and keep everything else as it is.",
+      "expect": "\"radius\""
+    }
+  ]
+}

@@ -8,3 +8,6 @@ coverage/
 
 # Private redaction terms for exported AI traces (see redact.example.json)
 .agents/skills/ai-trace/redact.local.json
+
+# Server data: state.duckdb, cache.duckdb and the journal working copy
+server/.data/

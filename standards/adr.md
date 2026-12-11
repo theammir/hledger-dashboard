@@ -15,10 +15,19 @@ Routine choices that follow from an existing ADR do not need their own.
 ## Numbering and lifecycle
 
 - Numbers are global and sequential across all assignments: `0001`, `0002`, …
-- `Status` is one of `proposed`, `accepted`, `deprecated`, `superseded by NNNN`.
-  An ADR is `accepted` only after the author agrees with it.
-- Accepted ADRs are not rewritten. A changed decision gets a new ADR, and the old
-  one's status becomes `superseded by NNNN`.
+- `Status` is one of `proposed`, `accepted`, `deprecated`, `superseded by NNNN`,
+  or `accepted, amended by NNNN`. An ADR is `accepted` only after the author agrees
+  with it.
+- Accepted ADRs are not rewritten. A changed decision gets a new ADR:
+  - if it replaces the whole decision, the old one's status becomes
+    `superseded by NNNN`;
+  - if it changes only part of it, the old one's status becomes
+    `accepted, amended by NNNN`, and the new ADR names the parts it changes.
+    The old ADR's status changes when the new one is accepted, not while it is
+    proposed. Fixing typos and broken links in place is fine.
+- ADRs record why. The current state of a design (for example the widget format)
+  lives in a reference document that is edited in place, and links to the ADRs
+  behind it.
 - Each ADR names the assignment it was made in.
 
 ## Required sections

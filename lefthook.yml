@@ -1,5 +1,7 @@
 # Git hooks, installed by `pnpm install` (lefthook's postinstall) or `lefthook install`.
-# Fast checks run on commit; the slower smoke test and build run on push.
+# Fast checks run on commit; typecheck and build run on push. Tests are not run by
+# hooks: they spawn hledger and take seconds, so they wait for CI (run `pnpm test`
+# or `pnpm verify` by hand until then).
 # The full list of checks and where each runs is in standards/checks.md.
 
 pre-commit:
@@ -17,7 +19,5 @@ pre-push:
       run: pnpm check
     - name: typecheck
       run: pnpm typecheck
-    - name: smoke test
-      run: pnpm test
     - name: build
       run: pnpm build

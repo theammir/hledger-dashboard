@@ -1,0 +1,48 @@
+sequenceDiagram
+  autonumber
+  actor U as Author (web)
+  participant H as http/ (context, routes, onError)
+  participant A as app/ use cases
+  participant J as jobs/ sync runner
+  participant L as Ledger + Repo adapters
+  participant C as Cache adapter
+  participant E as Events (SSE)
+
+  rect rgba(127,127,127,0.08)
+  note over U,E: UC1. Widget data. One processId per request.
+  U->>H: POST /api/widgets/:id/data {from, to, interval, currency, params}<br/>X-Process-Id: p1
+  H->>A: widgets.run(input)
+  A->>C: bound read-only SELECT (timeout)
+  C-->>A: rows
+  A-->>U: rows → ECharts dataset (X-Process-Id: p1)
+  end
+
+  rect rgba(127,127,127,0.08)
+  note over U,E: UC5. Save a journal file. p2 covers save, commit, ingest, SSE.
+  U->>H: PUT /api/journal/files/:path, If-Match: rev, X-Process-Id: p2
+  H->>A: journal.save(input)
+  A->>L: hledger check on the edited tree
+  alt check fails
+    A--xH: throw Validation (line, message)
+    H-->>U: 422 problem+json {code, processId: p2}
+  else base revision is stale
+    A--xH: throw Conflict
+    H-->>U: 409 problem+json
+  else ok
+    A->>L: commit (stage B: + pending prices, push)
+    A->>C: ingest new HEAD, switch in one transaction
+    A->>E: "revision" {sha, processId: p2}
+    H-->>U: 200 {revision}
+  end
+  end
+
+  rect rgba(127,127,127,0.08)
+  note over U,E: UC6. Sync. Triggers coalesce into one run.
+  L-->>J: webhook p3 / poll p4 / Sync now p5
+  J->>J: single-flight: one run p6, causedBy [p3, p4, p5]
+  J->>A: sync.once()
+  A->>L: fetch, fast-forward, commit new pending prices, push
+  A->>C: HEAD already in REVISION? skip : ingest
+  A->>E: "revision" (if changed)
+  J->>J: record SYNC_RUN p6: ok / skipped / failed
+  end

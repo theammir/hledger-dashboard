@@ -1,0 +1,100 @@
+erDiagram
+  %% Source of truth: journal files in git (stage A: fixture directory).
+  %% Cache (stage A in memory, stage B cache.duckdb): REVISION .. RATE; rebuilt per revision.
+  %% State (stage A in memory, stage B state.duckdb): SETTING, SECTION, WIDGET, PENDING_PRICE, PRICE_SOURCE, SYNC_RUN, ASSIST_RUN.
+  %% Column-level schema and formulas: tasks/task2/domain.md.
+
+  REVISION ||--o{ TXN : contains
+  TXN ||--|{ POSTING : has
+  ACCOUNT ||--o{ POSTING : "posted to"
+  ACCOUNT |o--o{ ACCOUNT : "parent of"
+  COMMODITY ||--o{ POSTING : "amount in"
+  COMMODITY ||--o{ PRICE : "base / quote"
+  COMMODITY ||--o{ RATE : "valued / in currency"
+  COMMODITY ||--o{ PENDING_PRICE : "base / quote"
+  COMMODITY ||--o| PRICE_SOURCE : "fetched by (ADR 0017)"
+  SETTING }o--|| COMMODITY : "main_currency (kind=currency)"
+  SECTION ||--o{ WIDGET : "holds (ADR 0019)"
+  SYNC_RUN }o--o| REVISION : "ingested"
+  SECTION ||--o{ ASSIST_RUN : "prompted on"
+
+  REVISION {
+    text sha PK "idempotency key of ingest"
+    timestamp ingested_at
+  }
+  TXN {
+    int id PK
+    date date
+    text status "unmarked, pending (!), cleared (*)"
+    text source "file:line"
+  }
+  POSTING {
+    int id PK
+    int txn_id FK
+    text account FK
+    text commodity FK
+    decimal amount
+  }
+  ACCOUNT {
+    text name PK
+    text type "hledger A L E R X C V"
+    list roles "from server/config/accounts.json"
+  }
+  COMMODITY {
+    text symbol PK
+    text kind "tag kind: currency (default asset)"
+  }
+  PRICE {
+    date date
+    decimal rate
+  }
+  RATE {
+    date date
+    decimal rate "from hledger -X probe"
+  }
+  SETTING {
+    text key PK
+    json value
+    int version "optimistic lock"
+  }
+  SECTION {
+    text id PK
+    text title
+    double position "order on the page"
+    bool collapsed "opens collapsed"
+    int version "optimistic lock"
+  }
+  WIDGET {
+    text id PK
+    text section_id FK
+    json definition "query, window, view, interactions (ADR 0013)"
+    json grid "inside its section"
+    int version "optimistic lock"
+  }
+  PENDING_PRICE {
+    date date
+    decimal rate
+    timestamp fetched_at
+  }
+  PRICE_SOURCE {
+    text commodity PK
+    text source "pricehist source or manual"
+    text quote
+    text ticker
+    int version "optimistic lock"
+  }
+  SYNC_RUN {
+    uuid process_id PK
+    json caused_by "absorbed trigger ids"
+    text outcome "ok, skipped, failed"
+    text error_code
+  }
+  ASSIST_RUN {
+    uuid process_id PK "one per prompt (ADR 0022)"
+    text model
+    text section_id
+    text outcome "proposed, answered, rejected, failed"
+    int prompt_tokens
+    int completion_tokens
+    double cost "provider's figure, nullable"
+  }

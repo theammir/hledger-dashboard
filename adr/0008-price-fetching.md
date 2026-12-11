@@ -2,7 +2,7 @@
 
 # 0008. Daily price fetching, committed on top of the user's edits
 
-- Status: accepted
+- Status: accepted, amended by [adr/0017-price-sources-in-the-dashboard.md](/adr/0017-price-sources-in-the-dashboard.md)
 - Date: 2026-12-06
 - Assignment: task1
 
