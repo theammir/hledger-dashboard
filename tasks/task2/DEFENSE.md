@@ -13,6 +13,8 @@ P. S. Я трохи затягнув з поняттям "прототип" і 1
 
 where do i even begin...
 
+<!-- References are filled in by Claude -->
+
 - Початкової реалізації асистента не було достатньо для отримання робочих
   віджетів, тому з десяток разів я просив агента дебажити помилки, з якими він
   стикався. Агент пропонував фіксити їх точковими рішеннями, але я наполягав на
@@ -40,6 +42,8 @@ where do i even begin...
   - Результат: [ADR 0021](/adr/0021-dashboard-variables-not-shown-as-chips.md) (змінює [ADR 0016](/adr/0016-widget-buckets-and-dashboard-variables.md));
     коміт [`d9e108d`](https://github.com/theammir/hledger-dashboard/commit/d9e108d).
 
+<!--  -->
+
 ## Ключове рішення — які альтернативи зважив і чому обрав цю (ADR):
 
 Основна проблема із сервісом -- AI-assistant, який має створювати юзабельні
@@ -59,6 +63,8 @@ where do i even begin...
 залежність, щоб перевірити, чи віджет взагалі рендериться.
 
 Чи я на правильному шляху це питання відкрите.
+
+<!-- This section is filled in by Claude -->
 
 Модель: `openai/gpt-oss-120b`, [41-feedback-guide-every-widget-kind.md:12](/tasks/task2/ai/41-feedback-guide-every-widget-kind.md?plain=1#L12).
 
@@ -88,7 +94,11 @@ where do i even begin...
   [server/evals/requests.json](/server/evals/requests.json) ([ADR 0027](/adr/0027-one-check-pipeline-for-widgets-and-drafts.md)); результати в таблиці нижче.
   Читабельність віджета автоматично не перевіряється (ADR 0027, Option E).
 
-## Перевірка (на реально запущеній системі): make \<ціль> → результат; версія /version: <sha>.
+<!--  -->
+
+## Перевірка (на реально запущеній системі)
+
+<!-- This section is filled in by Claude -->
 
 Перевірено на коміті `1392f00` (ендпоінта `/version` немає). Сервер запущено зі
 збірки на чистому `DATA_DIR`, тобто на тестовому журналі з
