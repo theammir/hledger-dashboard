@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ValidationError } from "../src/domain/errors.ts";
-import { foreignLine, mergePrices, parsePriceLine } from "../src/domain/prices-journal.ts";
+import {
+  foreignLine,
+  formatPriceRecord,
+  mergePrices,
+  type PriceRecord,
+  parsePriceLine,
+} from "../src/domain/prices-journal.ts";
 
 const usd = (date: string, rate: string) => ({ date, base: "USD", quote: "UAH", rate });
 
@@ -140,27 +146,110 @@ test("a header's trailing lines of spaces are dropped like empty ones", () => {
   );
 });
 
-test("records of one day and one commodity are sorted by their quote", () => {
-  const rows = ["PLN", "UAH", "EUR"].map((quote) => ({
-    date: "2025-01-01",
-    base: "USD",
-    quote,
-    rate: "1",
-  }));
-  assert.equal(
-    mergePrices("", rows).text,
-    "P 2025-01-01 USD 1 EUR\nP 2025-01-01 USD 1 PLN\nP 2025-01-01 USD 1 UAH\n",
-  );
+// The rules below are checked over many records and orders, not over the one input
+// each was found with: a test that pins one order lets through a sort that only
+// works for that order.
+
+/** Symbols hledger accepts, plain and quoted; `;` cannot be in a symbol at all. */
+const SYMBOLS = [
+  "USD",
+  "$",
+  "€",
+  "UAH",
+  "VWCE 2",
+  "BRK.B",
+  "S&P500",
+  "A-B",
+  "x y z",
+  "Ab=c",
+  "a(b)",
+  "USD2",
+];
+const RATES = ["39.46", "1,000.50", "-1", "0.0001", "+2", "100"];
+
+test("every record the dashboard writes is read back as the same record", () => {
+  for (const base of SYMBOLS) {
+    for (const quote of SYMBOLS) {
+      for (const rate of RATES) {
+        const record = { date: "2025-01-01", base, quote, rate };
+        assert.deepEqual(
+          parsePriceLine(formatPriceRecord(record)),
+          record,
+          formatPriceRecord(record),
+        );
+      }
+    }
+  }
 });
 
-test("records of one day are sorted by commodity before their quote", () => {
-  const rows = [
-    { date: "2025-01-01", base: "USD", quote: "EUR", rate: "0.9" },
-    { date: "2025-01-01", base: "EUR", quote: "UAH", rate: "45" },
-    { date: "2025-01-01", base: "AAPL", quote: "USD", rate: "200" },
-  ];
-  assert.equal(
-    mergePrices("", rows).text,
-    "P 2025-01-01 AAPL 200 USD\nP 2025-01-01 EUR 45 UAH\nP 2025-01-01 USD 0.9 EUR\n",
-  );
+/** A fixed-seed shuffle, so a failing order repeats. */
+function shuffled<T>(items: readonly T[], seed: number): T[] {
+  const out = [...items];
+  let state = seed;
+  for (let i = out.length - 1; i > 0; i--) {
+    state = (state * 1103515245 + 12345) % 2 ** 31;
+    const j = state % (i + 1);
+    [out[i], out[j]] = [out[j] as T, out[i] as T];
+  }
+  return out;
+}
+
+const ROWS: PriceRecord[] = ["2025-01-03", "2025-01-01", "2025-01-02"].flatMap((date) =>
+  ["USD", "EUR", "AAPL", "VWCE 2"].flatMap((base) =>
+    ["UAH", "EUR", "PLN"]
+      .filter((quote) => quote !== base)
+      .map((quote) => ({
+        date,
+        base,
+        quote,
+        rate: `${date.slice(-1)}.${base.length}${quote.length}`,
+      })),
+  ),
+);
+
+test("the merged file does not depend on the order of the new records", () => {
+  const expected = mergePrices("", ROWS).text;
+  for (let seed = 1; seed <= 30; seed++) {
+    assert.equal(mergePrices("", shuffled(ROWS, seed)).text, expected, `seed ${seed}`);
+  }
+});
+
+test("records are sorted by day, commodity and quote, with one blank line between days", () => {
+  const lines = mergePrices("", shuffled(ROWS, 7)).text.trimEnd().split("\n");
+  const records = lines.map(parsePriceLine);
+  const sortKey = (r: PriceRecord) => [r.date, r.base, r.quote];
+  let previous: PriceRecord | null = null;
+  for (const [i, record] of records.entries()) {
+    if (record === null) {
+      assert.equal(lines[i], "", `line ${i + 1}`);
+      const [before, after] = [records[i - 1], records[i + 1]];
+      assert.ok(
+        before && after && before.date !== after.date,
+        `blank line ${i + 1} is between days`,
+      );
+      continue;
+    }
+    if (previous) {
+      const [a, b] = [sortKey(previous), sortKey(record)];
+      const order = a.findIndex((part, k) => part !== b[k]);
+      assert.ok(
+        order >= 0 && (a[order] as string) < (b[order] as string),
+        `line ${i + 1} is in order`,
+      );
+      if (previous.date !== record.date)
+        assert.equal(lines[i - 1], "", `a blank line before ${record.date}`);
+    }
+    previous = record;
+  }
+  assert.equal(records.filter(Boolean).length, ROWS.length);
+});
+
+test("merging in several steps gives the same file as merging once", () => {
+  const once = mergePrices("; prices\n", ROWS).text;
+  for (let seed = 1; seed <= 10; seed++) {
+    const rows = shuffled(ROWS, seed);
+    const cut = seed % rows.length;
+    const first = mergePrices("; prices\n", rows.slice(0, cut)).text;
+    assert.equal(mergePrices(first, rows.slice(cut)).text, once, `seed ${seed}`);
+  }
 });
