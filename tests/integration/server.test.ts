@@ -38,6 +38,8 @@ interface Dashboard {
 interface SyncRun {
   processId: string;
   causedBy: string[];
+  startedAt: string;
+  finishedAt: string;
   outcome: "ok" | "skipped" | "failed";
   revision: string | null;
 }
@@ -81,7 +83,7 @@ test("I1: widgets and settings survive a restart, and the same revision is not i
   assert.equal(stale.body.code, "conflict");
 });
 
-test("I2: a save is pushed to the remote, and syncs triggered together run once more, not three times", async () => {
+test("I2: a save is pushed to the remote, and syncs triggered while one runs share one more run", async () => {
   // A save from the editor: committed, pushed, ingested, all under the request's id.
   const file = await api<{ content: string; revision: string }>("/journal/files/2025.journal");
   const saveId = randomUUIDv7();
@@ -101,44 +103,56 @@ test("I2: a save is pushed to the remote, and syncs triggered together run once 
   assert.ok(events.includes("journal.save.done"), `save logged under its id: ${events}`);
   assert.ok(events.includes("ingest.done"), `the ingest it caused logged under its id: ${events}`);
 
-  // Another device pushes; three syncs are triggered at once.
-  const pushed = await server.remote.push(
-    "2025.journal",
-    (content) => content + TRANSACTION("2025-12-31", "Phone: coffee", 80),
-    "Coffee, from the phone",
-  );
-  const ids: string[] = [randomUUIDv7(), randomUUIDv7(), randomUUIDv7()];
-  const answers = await Promise.all(
-    ids.map((processId) =>
-      api<{ running: boolean }>("/sync", { method: "POST", processId }).then((r) => ({
-        processId,
-        running: r.body.running,
-      })),
-    ),
-  );
-
-  // Every trigger is a cause of exactly one recorded run.
-  const runs = await waitFor(async () => {
-    const all = (await api<SyncRun[]>("/sync/runs")).body;
-    const mine = all.filter((run) => run.causedBy.some((id) => ids.includes(id)));
-    const causes = mine.flatMap((run) => run.causedBy).filter((id) => ids.includes(id));
-    return causes.length === ids.length ? mine : null;
-  });
-  const started = answers.filter((a) => !a.running).map((a) => a.processId);
-  const queued = answers.filter((a) => a.running).map((a) => a.processId);
-  // One run per trigger that found no run in progress, plus one for all the triggers
-  // that came while a run was in progress (ADR 0014).
-  assert.equal(runs.length, started.length + (queued.length > 0 ? 1 : 0), JSON.stringify(answers));
-  if (queued.length > 0) {
-    assert.ok(
-      runs.some((run) => [...run.causedBy].sort().join() === [...queued].sort().join()),
-      "the queued triggers share one run",
+  // Another device pushes; three syncs are triggered at once. A trigger that comes
+  // while a run is in progress is queued, and all queued triggers share one more run
+  // (ADR 0014). Whether a trigger finds a run in progress depends on timing, so the
+  // burst is repeated until one does: a server that never queues fails here.
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    const pushed = await server.remote.push(
+      "2025.journal",
+      (content) => content + TRANSACTION("2025-12-31", `Phone: coffee ${attempt}`, 80),
+      `Coffee ${attempt}, from the phone`,
     );
-  }
-  assert.ok(runs.every((run) => run.outcome !== "failed"));
+    const ids: string[] = [randomUUIDv7(), randomUUIDv7(), randomUUIDv7()];
+    const answers = await Promise.all(
+      ids.map((processId) =>
+        api<{ running: boolean }>("/sync", { method: "POST", processId }).then((r) => ({
+          processId,
+          running: r.body.running,
+        })),
+      ),
+    );
+    const runs = await waitFor(async () => {
+      const all = (await api<SyncRun[]>("/sync/runs")).body;
+      const mine = all.filter((run) => run.causedBy.some((id) => ids.includes(id)));
+      const causes = mine.flatMap((run) => run.causedBy).filter((id) => ids.includes(id));
+      return causes.length >= ids.length ? mine : null;
+    });
 
-  const dashboard = await api<Dashboard>("/dashboard");
-  assert.equal(dashboard.body.revision, pushed);
+    // Checked on the runs themselves, whatever the triggers were answered:
+    // every trigger is the cause of exactly one run, and no two runs overlap.
+    const causes = runs.flatMap((run) => run.causedBy).filter((id) => ids.includes(id));
+    assert.deepEqual([...causes].sort(), [...ids].sort(), "each trigger causes one run");
+    const byStart = [...runs].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+    for (const [i, run] of byStart.slice(1).entries()) {
+      const before = byStart[i] as SyncRun;
+      assert.ok(before.finishedAt <= run.startedAt, `runs overlap: ${JSON.stringify(byStart)}`);
+    }
+    assert.ok(
+      runs.every((run) => run.outcome !== "failed"),
+      JSON.stringify(runs),
+    );
+    assert.equal((await api<Dashboard>("/dashboard")).body.revision, pushed);
+
+    const queued = answers.filter((a) => a.running).map((a) => a.processId);
+    if (queued.length === 0) continue;
+    const shared = runs.filter((run) => run.causedBy.some((id) => queued.includes(id)));
+    assert.equal(shared.length, 1, `the queued triggers share one run: ${JSON.stringify(runs)}`);
+    assert.deepEqual([...(shared[0] as SyncRun).causedBy].sort(), [...queued].sort());
+    assert.equal(runs.length, ids.length - queued.length + 1, JSON.stringify(answers));
+    return;
+  }
+  assert.fail("in 5 bursts of 3 triggers, none found a run in progress, so none was queued");
 });
 
 async function waitFor<T>(check: () => Promise<T | null>, timeoutMs = 60_000): Promise<T> {
