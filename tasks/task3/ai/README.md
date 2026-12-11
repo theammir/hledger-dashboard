@@ -12,3 +12,4 @@ before the spec was drafted; the exported chat turns are added at the end of the
 | [04-accept-0030-0031.md](/tasks/task3/ai/04-accept-0030-0031.md) | 4 | Author accepts ADRs 0030 and 0031 and the spec |
 | [05-test-audit.md](/tasks/task3/ai/05-test-audit.md) | 5–7 | Author asks for the coverage and mutation results, then for an audit of tests that pin one case or cannot fail; agent reports, author says go ahead |
 | [06-pln-valuation-and-older-tests.md](/tasks/task3/ai/06-pln-valuation-and-older-tests.md) | 8–10 | Author asks how PLN is valued before its first price (unconverted, as hledger does; accepted), then asks to fix the older test findings |
+| [07-check-the-reasoning.md](/tasks/task3/ai/07-check-the-reasoning.md) | 11 | Author asks to check that the strengthened tests that were only reasoned about really fail on the bugs they guard against |
