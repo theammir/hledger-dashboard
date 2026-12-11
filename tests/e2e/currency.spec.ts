@@ -3,7 +3,7 @@
 // and it can then be the main currency.
 import { expect, test } from "./fixtures.ts";
 
-test("a new currency gets a price source, and can then be the main currency", async ({
+test("a new currency gets a price source, and its fetched price values the journal in it", async ({
   page,
   api,
 }) => {
@@ -33,10 +33,29 @@ test("a new currency gets a price source, and can then be the main currency", as
   const pln = prices.commodities.find((c: { commodity: string }) => c.commodity === "PLN");
   expect(pln.config).toMatchObject({ source: "yahoo", quote: "UAH", ticker: "PLNUAH=X" });
 
-  // PLN is now a main currency to choose, and the tiles draw in it.
+  // With PLN as the main currency, the fetched price values the journal in it: the
+  // rates tile's query gives UAH at 1/15 PLN, the inverse of the fake price of
+  // PLNUAH=X (tests/support/fake-pricehist.mjs gives 15 for that ticker). The price
+  // history starts a few days ago, as PLN has no postings, so only recent days
+  // have a rate.
   await page.getByRole("link", { name: "dashboard" }).click();
   await page.getByLabel("Currency").selectOption("PLN");
   await expect.poll(async () => (await api.get("/dashboard")).settings.mainCurrency).toBe("PLN");
   await page.waitForLoadState("networkidle");
   await expect(page.locator(".tile .error")).toHaveCount(0);
+
+  const { widgets } = await api.get("/dashboard");
+  const rates = widgets.find((w: { definition: { title: string } }) =>
+    w.definition.title.startsWith("{{repeat}}"),
+  );
+  const today = new Date();
+  const day = (offset: number) =>
+    new Date(today.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
+  const { rows } = await api.post(`/widgets/${rates.id}/data`, { from: day(-3), to: day(1) });
+  const uah = rows.filter((r: { commodity: string }) => r.commodity === "UAH");
+  expect(uah.length).toBeGreaterThan(0);
+  for (const row of uah) {
+    expect(row.currency).toBe("PLN");
+    expect(row.rate).toBeCloseTo(1 / 15, 6);
+  }
 });

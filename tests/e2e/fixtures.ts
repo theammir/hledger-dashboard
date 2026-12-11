@@ -19,6 +19,7 @@ export const test = base.extend<{ remote: JournalRemote; api: ApiHelper }>({
     use({
       get: async (path) => (await request.get(`/api${path}`)).json(),
       put: async (path, body, headers = {}) => request.put(`/api${path}`, { data: body, headers }),
+      post: async (path, body) => (await request.post(`/api${path}`, { data: body })).json(),
     }),
 });
 export { expect };
@@ -27,6 +28,8 @@ export interface ApiHelper {
   // biome-ignore lint/suspicious/noExplicitAny: JSON answers, checked by the specs.
   get(path: string): Promise<any>;
   put(path: string, body: unknown, headers?: Record<string, string>): Promise<{ status(): number }>;
+  // biome-ignore lint/suspicious/noExplicitAny: JSON answers, checked by the specs.
+  post(path: string, body: unknown): Promise<any>;
 }
 
 /** A transaction to append to a journal file. */
