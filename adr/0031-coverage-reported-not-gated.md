@@ -2,7 +2,7 @@
 
 # 0031. Coverage is reported, not gated
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-11
 - Assignment: task3
 

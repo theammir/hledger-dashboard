@@ -2,7 +2,7 @@
 
 # 0030. Integration and E2E tests run against the Docker image
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-11
 - Assignment: task3
 
