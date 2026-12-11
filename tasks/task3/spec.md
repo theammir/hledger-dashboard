@@ -38,7 +38,7 @@ The project is bundled as a Docker image, which those tests run against.
 - `tests/support/`: starts the container (or a host process) on a temporary data
   directory with a bare journal remote and the fake `pricehist`, and waits for
   `/api/health`.
-- `stryker.config.json` and `tasks/task3/mutation.md`: the run and its report.
+- `server/stryker.config.json` and `tasks/task3/mutation.md`: the run and its report.
 
 ## Data
 

@@ -26,6 +26,24 @@ JSON line per request to `DATA_DIR/evals/`: the outcome, the check ids that reje
 proposals, the rounds and the cost. It calls a model and takes minutes, so it is
 never part of `pnpm verify`, the hooks or CI.
 
+## Tests by layer
+
+Task 3 ([tasks/task3/spec.md](/tasks/task3/spec.md)) adds the layers above the
+in-process tests. None of them is in the hooks or `pnpm verify`: they start servers
+and a browser and take minutes.
+
+| Layer       | Command                 | Catches                                                                                                                                                                       |
+| ----------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Coverage    | part of `pnpm test`     | Branches no test reaches: totals and the files below 80% of branches, lowest first; written to `server/coverage/lcov.info`. A report to fix from, never a gate (ADR 0031)     |
+| Integration | `pnpm test:integration` | Wiring in `main.ts`, migrations on files, a restart losing data, a save not reaching the git remote, sync running more than once for triggers that came together (ADR 0030)   |
+| E2E         | `pnpm test:e2e`         | The web app against the server: tiles that fail to draw, drill-down, the currency switch, editor saves, Sync now, a new currency's price source, the save conflict            |
+| All         | `pnpm test:all`         | All of the above, with integration and E2E against the Docker image, so a broken Dockerfile fails too                                                                         |
+| Mutation    | `pnpm test:mutation`    | Code the unit tests run but do not check, in `view/format.ts` and `domain/prices-journal.ts`; survivors are classified in [tasks/task3/mutation.md](/tasks/task3/mutation.md) |
+
+Only `pricehist` is faked in integration and E2E tests
+([tests/support/fake-pricehist.mjs](/tests/support/fake-pricehist.mjs)); the
+assistant is not called.
+
 ## Tests are not in the hooks
 
 Tests spawn `hledger` and ingest the test journal, so they take seconds. Until CI

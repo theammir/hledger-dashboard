@@ -44,6 +44,31 @@ pnpm --filter @hledger-dashboard/server dev   # API on :8787
 pnpm --filter @hledger-dashboard/web dev      # UI on :5173, proxies /api
                                               # (to another API: API_URL=http://localhost:8788)
 pnpm verify          # everything the hooks check: format, lint, types, tests, build
+pnpm test:all        # every test against the Docker image: unit, integration, E2E
+```
+
+Tests ([standards/checks.md](/standards/checks.md#tests-by-layer), ADR 0030):
+
+| Command                 | Runs                                                                                  | Needs                     |
+| ----------------------- | ------------------------------------------------------------------------------------- | ------------------------- |
+| `pnpm test`             | unit and in-process tests, with the coverage report (ADR 0031)                        | the dev shell             |
+| `pnpm test:integration` | `tests/integration/` over HTTP against a started server                               | the dev shell; `web/dist` |
+| `pnpm test:e2e`         | `tests/e2e/`: Playwright in Chromium against a started server                         | as above, and Chromium    |
+| `pnpm test:all`         | all of the above, with the integration and E2E tests against the Docker image         | Docker                    |
+| `pnpm test:mutation`    | Stryker on two modules; report in [tasks/task3/mutation.md](/tasks/task3/mutation.md) | the dev shell             |
+
+`test:integration` and `test:e2e` start the server from `server/src/main.ts`
+(`TEST_TARGET=host`, the default), or a container from the image
+(`TEST_TARGET=docker`, as `test:all` does). Each run gets its own data and journal
+remote under `.test-run/`, where the server's logs and Playwright's report stay.
+
+**Docker.** The [Dockerfile](/Dockerfile) builds the whole app into one image: the
+API and the web app on one port, and hledger, pricehist and git from the project's
+Nix flake.
+
+```sh
+docker build -t hledger-dashboard .
+docker run -p 8787:8787 -v dashboard-data:/data -e JOURNAL_REMOTE=… hledger-dashboard
 ```
 
 The server keeps its data in `DATA_DIR`: `state.duckdb` (widgets, settings, pending
@@ -71,6 +96,7 @@ and the default currency are in `server/config/accounts.json`.
 | `AI_BASE_URL`          | OpenRouter            | Any OpenAI-compatible API, e.g. `http://localhost:11434/v1` for Ollama       |
 | `LOG_LEVEL`            | `info`                | pino log level                                                               |
 | `PORT`                 | `8787`                | API port                                                                     |
+| `WEB_DIR`              | none (API only)       | Built web app to serve next to the API (the Docker image sets it)            |
 
 **Push webhook.** Point a webhook at `https://<host>/api/sync/webhook`, for push
 events, with content type `application/json` and the same secret as

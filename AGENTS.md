@@ -19,6 +19,8 @@ README.md               project idea, dev setup, index table: assignment → DEF
 AGENTS.md               this file
 server/                 backend: Node + Hono (src/, test/)
 web/                    frontend: Svelte SPA built with Vite
+tests/                  integration (node:test) and E2E (Playwright) suites, run against a started server (ADR 0030)
+Dockerfile              the whole app in one image; `pnpm test:all` tests it
 adr/NNNN-<slug>.md      architecture decisions, numbered across the whole project (MADR)
 standards/              spec format, ADR rules + template, Definition of Done, list of checks
 tasks/taskN/
