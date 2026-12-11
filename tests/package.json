@@ -1,0 +1,14 @@
+{
+  "name": "@hledger-dashboard/tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:integration": "node --test --test-concurrency=1 \"integration/**/*.test.ts\"",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^24.19.4"
+  }
+}

@@ -15,3 +15,4 @@ server/.data/
 # Mutation testing (Stryker): its sandbox and its reports
 server/.stryker-tmp/
 server/reports/
+.test-run/

@@ -1,0 +1,16 @@
+# Only the sources the image builds from; see Dockerfile.
+**/node_modules
+**/dist
+.git
+.direnv
+.agents
+adr
+tasks
+standards
+tests
+coverage
+server/.data
+server/reports
+server/.stryker-tmp
+server/evals
+.test-run

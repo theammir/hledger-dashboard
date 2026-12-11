@@ -13,7 +13,7 @@
     "dev": "node --watch src/main.ts | pino-pretty",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-isolation=none \"test/**/*.test.ts\"",
+    "test": "mkdir -p coverage && node --test --test-isolation=none --experimental-test-coverage --test-coverage-include=\"src/**\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"test/**/*.test.ts\" && node scripts/coverage-gaps.ts",
     "build": "tsc -p tsconfig.build.json",
     "eval": "node evals/run.ts",
     "echarts-docs": "node scripts/echarts-docs.ts",
