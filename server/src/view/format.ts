@@ -34,17 +34,29 @@ export function encodedNumber(v: unknown): unknown {
   return undefined;
 }
 
+// signDisplay "negative": an amount that rounds to zero shows "0", not "-0". Intl also
+// rounds halves away from zero, so -2.5 and 2.5 show as -3 and 3 (Math.round gave -2).
+const wholeNumber = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 0,
+  signDisplay: "negative",
+});
+const compactNumber = new Intl.NumberFormat("en", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+  signDisplay: "negative",
+});
+const percentage = new Intl.NumberFormat("en-US", {
+  style: "percent",
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  signDisplay: "negative",
+});
+
 export function formatters(currency: string): Record<FormatName, (value: unknown) => string> {
   const formats: Record<FormatName, (v: unknown) => string> = {
-    money: (v) =>
-      isMissing(v) ? "—" : `${Math.round(Number(v)).toLocaleString("en-US")} ${currency}`,
-    compact: (v) =>
-      isMissing(v)
-        ? "—"
-        : new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(
-            Number(v),
-          ),
-    percent: (v) => (isMissing(v) ? "—" : `${(Number(v) * 100).toFixed(1)}%`),
+    money: (v) => (isMissing(v) ? "—" : `${wholeNumber.format(Number(v))} ${currency}`),
+    compact: (v) => (isMissing(v) ? "—" : compactNumber.format(Number(v))),
+    percent: (v) => (isMissing(v) ? "—" : percentage.format(Number(v))),
   };
   return {
     money: (v) => formats.money(encodedNumber(v)),

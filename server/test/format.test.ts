@@ -27,16 +27,12 @@ describe("money", () => {
     assert.equal(formatters("USD").money(7), "7 USD");
   });
 
-  test("halves round away from zero, the same for spending and income", {
-    todo: "found by this test; fixed in the next commit",
-  }, () => {
+  test("halves round away from zero, the same for spending and income", () => {
     assert.equal(money(2.5), "3 UAH");
     assert.equal(money(-2.5), "-3 UAH");
   });
 
-  test("a small negative amount rounds to 0, not -0", {
-    todo: "found by this test; fixed in the next commit",
-  }, () => {
+  test("a small negative amount rounds to 0, not -0", () => {
     assert.equal(money(-0.4), "0 UAH");
   });
 
@@ -53,9 +49,7 @@ describe("compact", () => {
     assert.equal(compact(-1234), "-1.2K");
   });
 
-  test("a small negative value is 0, not -0", {
-    todo: "found by this test; fixed in the next commit",
-  }, () => {
+  test("a small negative value is 0, not -0", () => {
     assert.equal(compact(-0.04), "0");
   });
 });
@@ -68,9 +62,7 @@ describe("percent", () => {
     assert.equal(percent("0.5"), "50.0%");
   });
 
-  test("a tiny negative ratio is 0.0%, not -0.0%", {
-    todo: "found by this test; fixed in the next commit",
-  }, () => {
+  test("a tiny negative ratio is 0.0%, not -0.0%", () => {
     assert.equal(percent(-0.0004), "0.0%");
   });
 });
