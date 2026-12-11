@@ -29,7 +29,7 @@ test("a missing binary is Unavailable", async () => {
   );
 });
 
-test("snapshot maps transactions, exact amounts, tags and kinds", async () => {
+test("snapshot maps transactions, amounts, tags and kinds", async () => {
   const snap = await ledger.snapshot(MAIN);
   // 170 transactions in 2024.journal and 169 in 2025.journal.
   assert.equal(snap.txns.length, 339);
@@ -50,6 +50,30 @@ test("snapshot maps transactions, exact amounts, tags and kinds", async () => {
   const types = Object.fromEntries(snap.accounts.map((a) => [a.name, a.type]));
   assert.equal(types["Assets:Bank:Savings"], "C");
   assert.equal(types["Liabilities:Card"], "L");
+});
+
+test("amounts are copied as exact decimal strings, as hledger wrote them", async () => {
+  // The fixture's transactions are whole numbers; these are not. A float on the way
+  // would lose the cents of the large amount and the trailing zero of 0.10.
+  const cases = [
+    ["0.10 USD", "0.10", "USD"],
+    ["10000000000000000.01 UAH", "10000000000000000.01", "UAH"],
+    ["0.005 VOO", "0.005", "VOO"],
+    ["-12.5 EUR", "-12.5", "EUR"],
+  ] as const;
+  const dir = mkdtempSync(join(tmpdir(), "amounts-"));
+  const journal = cases
+    .map(([amount], i) => `2025-01-0${i + 1} Case ${i}\n    Assets:Bank  ${amount}\n    Equity\n`)
+    .join("\n");
+  writeFileSync(join(dir, "main.journal"), journal);
+  const snap = await ledger.snapshot(join(dir, "main.journal"));
+  assert.deepEqual(
+    snap.txns.map((t) => t.postings.map((p) => [p.amount, p.commodity])),
+    cases.map(([, amount, commodity]) => [
+      [amount, commodity],
+      [amount.startsWith("-") ? amount.slice(1) : `-${amount}`, commodity],
+    ]),
+  );
 });
 
 test("rates come from hledger's valuation, one row per day", async () => {

@@ -17,10 +17,13 @@ import { captureLogs } from "./support/logs.ts";
 
 const ID = "01a24e71-611d-7e1f-ac94-163827fb42b1";
 
+// A field error from the check pipeline names its check; the editor shows it.
+const FIELD_ERROR = { path: "x", message: "nope", check: "rows.query-failed" };
+
 function app() {
   return createBaseApp()
     .get("/validation", () => {
-      throw new ValidationError("bad content", [{ path: "x", message: "nope" }]);
+      throw new ValidationError("bad content", [FIELD_ERROR], { file: "2025.journal", line: 3 });
     })
     .get("/not-found", () => {
       throw new NotFoundError("no such widget");
@@ -61,7 +64,10 @@ for (const [path, status, code] of cases) {
     assert.equal(body.code, code);
     assert.equal(body.status, status);
     assert.equal(body.processId, ID);
-    if (code === "validation") assert.deepEqual(body.errors, [{ path: "x", message: "nope" }]);
+    if (code === "validation") {
+      assert.deepEqual(body.errors, [FIELD_ERROR]);
+      assert.deepEqual(body.details, { file: "2025.journal", line: 3 });
+    }
   });
 }
 
