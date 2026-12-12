@@ -25,7 +25,7 @@ adr/NNNN-<slug>.md      architecture decisions, numbered across the whole projec
 standards/              spec format, ADR rules + template, Definition of Done, list of checks
 tasks/taskN/
   DEFENSE.md            1 page, written by the author after the work is done — agents never write it
-  spec.md               ≤1 page, drafted by the agent from the author's input (standards/spec-format.md)
+  spec.md               ≤1 page, written from the author's intent and acceptance criteria (standards/spec-format.md)
   domain.md             optional: domain rules, formulas and schema that do not fit the spec's page
   ai/                   prompt trace, verbatim and redacted (excluded from the formatter)
     README.md           index: file → turns → one-line summary
@@ -46,10 +46,10 @@ AI's. Keep that boundary visible:
 - `DEFENSE.md` is the author's own writing, filled in after the assignment's
   work is done. Agents must not write or rewrite it; they may point out missing
   items or supply facts on request (commit hashes, file links).
-- `spec.md` is drafted by the agent. Its source is the author's input (the
-  assignment text, notes, answers to questions), which is saved verbatim in
-  `tasks/taskN/ai/` before the spec is written, and linked from the spec header. The author
-  reviews the draft; their corrections go into the feedback trail, not silently
+- `spec.md` is written from the author's intent and acceptance criteria: the
+  assignment text, notes and answers to questions, saved verbatim in
+  `tasks/taskN/ai/` before the spec is written and linked from the spec header. The
+  author reviews the spec; their corrections go into the feedback trail, not silently
   into the spec.
 - Files written by hand start with `> ✍️ Written by the author.`; AI-drafted
   documents start with `> 🤖 Drafted by AI from <root-relative link to input>; reviewed by the author.`

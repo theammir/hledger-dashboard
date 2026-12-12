@@ -14,3 +14,4 @@ before the spec was drafted; the exported chat turns are added at the end of the
 | [06-pln-valuation-and-older-tests.md](/tasks/task3/ai/06-pln-valuation-and-older-tests.md) | 8–10 | Author asks how PLN is valued before its first price (unconverted, as hledger does; accepted), then asks to fix the older test findings |
 | [07-check-the-reasoning.md](/tasks/task3/ai/07-check-the-reasoning.md) | 11 | Author asks to check that the strengthened tests that were only reasoned about really fail on the bugs they guard against |
 | [08-feedback-tmp-symlink.md](/tasks/task3/ai/08-feedback-tmp-symlink.md) | 12 | **Feedback:** with the journal under `/tmp`, only `main.journal` could be opened; `/tmp` is a symlink on macOS |
+| [09-spec-authorship-wording.md](/tasks/task3/ai/09-spec-authorship-wording.md) | 13 | Author asks that the agent instructions describe the spec as written from the author's intent and acceptance criteria |
