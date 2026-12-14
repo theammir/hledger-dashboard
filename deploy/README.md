@@ -11,10 +11,12 @@ until `/version` returns the commit.
 CI never connects to the VPS another way: no SSH, no database access. The VPS needs
 no GitHub credentials, because the package is public.
 
-| File                                    | What it is                                                                                                           |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| [deploy/hooks.yaml](/deploy/hooks.yaml) | The hook for [adnanh/webhook](https://github.com/adnanh/webhook): checks the signature, passes `sha` and `sentAt` on |
-| [deploy/deploy.sh](/deploy/deploy.sh)   | Pull, stop, back up `state.duckdb`, start, wait for `/api/ready`, roll back on failure                               |
+| File                                              | What it is                                                                                                           |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| [deploy/hooks.yaml](/deploy/hooks.yaml)           | The hook for [adnanh/webhook](https://github.com/adnanh/webhook): checks the signature, passes `sha` and `sentAt` on |
+| [deploy/deploy.sh](/deploy/deploy.sh)             | Pull, stop, back up `state.duckdb`, start, wait for `/api/ready`, roll back on failure                               |
+| [deploy/setup-vps.sh](/deploy/setup-vps.sh)       | The one-time setup below, safe to run again                                                                          |
+| [deploy/teardown-vps.sh](/deploy/teardown-vps.sh) | Undoes the setup and every deploy (see the end of this file)                                                         |
 
 ## What staging runs
 
@@ -65,3 +67,17 @@ The VPS's address is never written in the repository or in a workflow.
 The first deploy creates the container and the volume. To check the hook without
 deploying, send a request with a wrong signature: webhook refuses it (`500` for a
 wrong signature, `403` for none) and runs nothing.
+
+## Removing staging
+
+[deploy/teardown-vps.sh](/deploy/teardown-vps.sh) undoes the setup and every deploy:
+the service, the secret, `/opt/hledger-dashboard`, the `hledger-deploy` user, the
+container and its images.
+
+```sh
+ssh -t <vps> sudo hledger-deploy/teardown-vps.sh [--data] [--package]
+```
+
+The data volume stays unless `--data` is given, and the `webhook` package unless
+`--package` is. The GitHub secrets, the proxy host and the DNS record are removed by
+hand.
