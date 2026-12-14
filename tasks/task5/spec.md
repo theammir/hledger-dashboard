@@ -13,7 +13,9 @@ from one `make` target and names the commit it measured (`/version`).
 
 - **Large journal:** a deterministic generator writes years of transactions in real
   commodities (stocks, ETFs, crypto, fiat). Their prices are fetched once through
-  pricehist, paced, and cached outside git; the generator then works offline.
+  pricehist, once per commodity, and cached outside git; the generator then works
+  offline. No pause between requests for now; each request's time is logged, so a
+  rate limit would show.
 - **`Makefile`** with the usual scenarios: generate the journal, run the image on it,
   load test, profile, query plans, Lighthouse. Tools come from a separate dev shell
   (`nix develop .#perf`). Nothing here runs in CI or in the git hooks.
@@ -29,9 +31,11 @@ from one `make` target and names the commit it measured (`/version`).
 
 ![Measurement setup](/tasks/task5/diagrams/perf.svg)
 
-- `server/fixtures/generate.ts`: a `--large` profile next to the test journal.
-- `perf/`: price fetching with its cache, k6 scenarios, profiling and plan scripts,
-  results as JSON and Markdown, named by commit and journal size.
+- `perf/journal/`: the commodity list, the price fetcher with its cache, and the
+  generator of the large journal.
+- `perf/`: k6 replay of the page's own requests (recorded in Chromium), profiling,
+  query plans and Lighthouse; results as JSON and Markdown in `perf/results/`, named
+  by commit and journal.
 - The server runs from the same Docker image as staging; pricehist is faked during
   runs, so no request leaves the machine.
 

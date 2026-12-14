@@ -1,7 +1,7 @@
 flowchart LR
   subgraph Make["Makefile, nix develop .#perf (never in CI)"]
     direction TB
-    Prices["make prices<br/>pricehist, paced, once per commodity"]
+    Prices["make prices<br/>pricehist, once per commodity"]
     Journal["make journal<br/>generate.ts --large, fixed seed"]
     Load["make load<br/>k6 scenarios L1–L6"]
     Profile["make profile<br/>node --cpu-prof, RAM, CPU vs wait"]
