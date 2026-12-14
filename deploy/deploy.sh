@@ -62,9 +62,11 @@ in_volume() {
   docker run --rm --volume "$VOLUME:/data" --entrypoint sh "$image" -c "$1"
 }
 
+# Only the reverse proxy on the same host reaches the app (ADR 0033: TLS and the
+# public name come from it and Cloudflare); nothing listens on a public port.
 start() {
   docker run --detach --name "$CONTAINER" --restart unless-stopped \
-    --publish "$PORT:8787" --volume "$VOLUME:/data" "$1" >/dev/null
+    --publish "127.0.0.1:$PORT:8787" --volume "$VOLUME:/data" "$1" >/dev/null
 }
 
 wait_ready() {

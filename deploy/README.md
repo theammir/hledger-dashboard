@@ -18,85 +18,50 @@ no GitHub credentials, because the package is public.
 
 ## What staging runs
 
-- The container `hledger-dashboard-staging`, port `18787` on the host, data in the
-  Docker volume `hledger-dashboard-staging-data`.
+- The container `hledger-dashboard-staging` on `127.0.0.1:18787`, data in the Docker
+  volume `hledger-dashboard-staging-data`.
 - The test journal built into the image: no `JOURNAL_REMOTE`, so the server seeds a
   git remote inside the volume, and edits made on staging survive deploys.
 - No `AI_API_KEY` (the assistant is off) and no `SYNC_WEBHOOK_SECRET`.
 - Backups of `state.duckdb` from before each deploy in the volume's `backups/`
   folder, the last 10 kept.
+- The webhook on `127.0.0.1:9000`, as the user `hledger-deploy`.
+
+Neither port is public. The reverse proxy already on the VPS serves both under one
+name, behind Cloudflare (set up outside this repository,
+[tasks/task4/ai/09-cloudflare.md](/tasks/task4/ai/09-cloudflare.md)):
+
+| Public URL                      | Forwarded to                   |
+| ------------------------------- | ------------------------------ |
+| `https://<staging host>/`       | `http://127.0.0.1:18787`       |
+| `https://<staging host>/hooks/` | `http://127.0.0.1:9000/hooks/` |
 
 ## One-time setup on the VPS
 
-Done by hand, once. It needs Docker, `curl`, `flock` and adnanh/webhook (packaged as
-`webhook` in Debian and Ubuntu).
+[deploy/setup-vps.sh](/deploy/setup-vps.sh) does it, as root, from a copy of this
+folder: it installs adnanh/webhook (Debian's `webhook` package), creates the
+`hledger-deploy` user in the `docker` group, installs `hooks.yaml` and `deploy.sh`
+under `/opt/hledger-dashboard/deploy/` owned by root, writes the secret to
+`/etc/hledger-deploy.env`, and starts the `hledger-deploy-webhook` service.
 
-1. A user for deploys, allowed to run Docker:
+```sh
+scp -r deploy <vps>:hledger-deploy
+ssh -t <vps> sudo hledger-deploy/setup-vps.sh [secret-file]
+```
 
-   ```sh
-   sudo useradd --system --create-home --groups docker hledger-deploy
-   ```
+Run it again whenever `deploy/` changes; it keeps the secret. The deploy's output
+goes to the service's journal: `journalctl -u hledger-deploy-webhook`.
 
-2. The two files from this folder, owned by root so that the hook cannot rewrite
-   them:
+Then, in the GitHub repository (Settings → Secrets and variables → Actions):
 
-   ```sh
-   sudo install -d /opt/hledger-dashboard/deploy
-   sudo install -m 0644 deploy/hooks.yaml /opt/hledger-dashboard/deploy/
-   sudo install -m 0755 deploy/deploy.sh /opt/hledger-dashboard/deploy/
-   ```
+| Secret               | Value                                                   |
+| -------------------- | ------------------------------------------------------- |
+| `DEPLOY_HOOK_URL`    | `https://<staging host>`, without `/hooks/deploy`       |
+| `DEPLOY_HOOK_SECRET` | The secret in `/etc/hledger-deploy.env`                 |
+| `STAGING_URL`        | `https://<staging host>`, which CI polls for `/version` |
 
-   Copy them again whenever they change in the repository.
+The VPS's address is never written in the repository or in a workflow.
 
-3. A shared secret, for the webhook and for GitHub:
-
-   ```sh
-   openssl rand -hex 32
-   sudo install -m 0600 /dev/null /etc/hledger-deploy.env
-   sudoedit /etc/hledger-deploy.env   # DEPLOY_HOOK_SECRET=<the secret>
-   ```
-
-4. The webhook as a systemd service, `/etc/systemd/system/hledger-deploy-webhook.service`:
-
-   ```ini
-   [Unit]
-   Description=hledger-dashboard deploy webhook
-   After=network-online.target docker.service
-   Wants=network-online.target
-
-   [Service]
-   User=hledger-deploy
-   EnvironmentFile=/etc/hledger-deploy.env
-   ExecStart=/usr/bin/webhook -hooks /opt/hledger-dashboard/deploy/hooks.yaml -template -port 9000 -verbose
-   Restart=on-failure
-
-   [Install]
-   WantedBy=multi-user.target
-   ```
-
-   ```sh
-   sudo systemctl daemon-reload
-   sudo systemctl enable --now hledger-deploy-webhook
-   ```
-
-   The deploy's output goes to the service's journal:
-   `journalctl -u hledger-deploy-webhook`.
-
-5. Cloudflare in front of both ports (set up outside this repository,
-   [tasks/task4/ai/09-cloudflare.md](/tasks/task4/ai/09-cloudflare.md)): one
-   hostname for the app on `18787`, one for the hook on `9000`. Only Cloudflare
-   should reach the two ports.
-
-6. In the GitHub repository, under Settings → Secrets and variables → Actions:
-
-   | Secret               | Value                                               |
-   | -------------------- | --------------------------------------------------- |
-   | `DEPLOY_HOOK_URL`    | The hook's public URL, without `/hooks/deploy`      |
-   | `DEPLOY_HOOK_SECRET` | The secret from step 3                              |
-   | `STAGING_URL`        | The app's public URL, which CI polls for `/version` |
-
-   The VPS's address is never written in the repository or in a workflow.
-
-The first deploy creates the container and the volume. To check the hook by hand
-without deploying, send a request with a wrong signature: webhook refuses it (`500`
-for a wrong signature, `403` for none) and runs nothing.
+The first deploy creates the container and the volume. To check the hook without
+deploying, send a request with a wrong signature: webhook refuses it (`500` for a
+wrong signature, `403` for none) and runs nothing.
