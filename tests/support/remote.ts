@@ -31,7 +31,11 @@ export interface JournalRemote {
   push(file: string, change: (content: string) => string, message: string): Promise<string>;
 }
 
-export async function createRemote(dir: string): Promise<JournalRemote> {
+/**
+ * `journal` is the directory the remote starts from: the test journal by default, or
+ * a generated one for the measurements (perf/journal/generate.ts).
+ */
+export async function createRemote(dir: string, journal = FIXTURES): Promise<JournalRemote> {
   const path = join(dir, "remote.git");
   // Shared 0777: the server in a container runs as another user than these tests,
   // and both write to this repository.
@@ -39,7 +43,7 @@ export async function createRemote(dir: string): Promise<JournalRemote> {
   const seed = join(dir, "seed");
   mkdirSync(seed, { recursive: true });
   await git(["init", "--quiet", `--initial-branch=${BRANCH}`], seed);
-  cpSync(FIXTURES, seed, { recursive: true });
+  cpSync(journal, seed, { recursive: true });
   await git(["add", "--all"], seed);
   await git([...author, "commit", "--quiet", "-m", "Test journal"], seed);
   await git(["push", "--quiet", path, BRANCH], seed);
