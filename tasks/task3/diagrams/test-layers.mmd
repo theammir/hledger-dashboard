@@ -1,0 +1,51 @@
+flowchart TB
+  All["pnpm test:all<br/>(tests/run.ts)"]
+
+  subgraph Unit["pnpm test (also in pnpm verify)"]
+    direction TB
+    ServerTests["server/test/<br/>unit and in-process tests<br/>app.request(), in-memory adapters"]
+    Format["format.test.ts<br/>every case of view/format.ts"]
+    Coverage["coverage report<br/>coverage/lcov.info +<br/>files below 80% of branches<br/>(ADR 0031, not a gate)"]
+    ServerTests --> Coverage
+    Format --> Coverage
+  end
+
+  subgraph Mutation["pnpm test:mutation (by hand)"]
+    Stryker["Stryker, tap runner<br/>format.ts, prices-journal.ts<br/>→ tasks/task3/mutation.md"]
+  end
+
+  Image["docker build<br/>Dockerfile: Nix stage (hledger,<br/>pricehist, git) + Node stage<br/>(server dist, web/dist)"]
+
+  subgraph Harness["tests/support/server.ts"]
+    direction TB
+    Start["startServer()<br/>TEST_TARGET=docker: a container<br/>TEST_TARGET=host: node server/src/main.ts"]
+    Remote["bare git remote<br/>seeded from server/fixtures/journal"]
+    Fake["fake pricehist<br/>(the only fake)"]
+    Start --> Remote
+    Start --> Fake
+  end
+
+  subgraph Container["container from the image"]
+    direction TB
+    API["API + web/dist on :8787"]
+    Volume[("volume /data<br/>state.duckdb, cache.duckdb<br/>migrations, journal clone, logs")]
+    Tools["hledger, git"]
+    API --> Volume
+    API --> Tools
+  end
+
+  Integration["tests/integration/<br/>node:test over HTTP<br/>I1 restart, I2 save + sync"]
+  E2E["tests/e2e/<br/>Playwright, Chromium<br/>E1 dashboard, E2 editor + sync,<br/>E3 currency + price source, E4 conflict"]
+
+  All --> Unit
+  All --> Image
+  All --> Integration
+  All --> E2E
+  Integration --> Start
+  E2E --> Start
+  Start -->|docker run| Container
+  Image --> Container
+  Integration -->|HTTP| API
+  E2E -->|browser| API
+  API -->|push, fetch| Remote
+  API -->|PRICEHIST_BIN| Fake

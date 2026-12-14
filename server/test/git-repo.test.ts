@@ -174,10 +174,11 @@ test("a save that conflicts with the remote is refused and nothing is pushed", a
 test("reopening an existing working copy resets files left half-written", async () => {
   const { repo, options } = await setup();
   const head = await repo.head();
+  const before = await repo.readFile("2025.journal");
   await writeFile(join(options.dir, "2025.journal"), "half-written");
   await writeFile(join(options.dir, "stray.tmp"), "x");
   const reopened = await createGitRepo(options);
   assert.equal(await reopened.head(), head);
-  assert.notEqual(await reopened.readFile("2025.journal"), "half-written");
+  assert.equal(await reopened.readFile("2025.journal"), before);
   await assert.rejects(reopened.readFile("stray.tmp"), NotFoundError);
 });

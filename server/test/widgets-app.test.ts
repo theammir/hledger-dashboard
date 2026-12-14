@@ -20,7 +20,8 @@ const grid = { x: 0, y: 20, w: 6, h: 3 };
 const view = { echarts: { graphic: [{ type: "text", style: { text: "tile" } }] } };
 const base = { from: "2025-01-01", to: "2025-12-31" };
 
-test("a new widget's SQL is dry-run before it is stored", async () => {
+test("a widget whose SQL fails the dry-run is not stored", async () => {
+  const before = (await deps.state.listWidgets()).length;
   await assert.rejects(
     widgets.create({
       sectionId,
@@ -30,14 +31,7 @@ test("a new widget's SQL is dry-run before it is stored", async () => {
     (error: unknown) =>
       error instanceof ValidationError && error.errors[0]?.check === "rows.query-failed",
   );
-  await assert.rejects(
-    widgets.create({
-      sectionId,
-      definition: { title: "", query: { sql: "SELECT 1" }, view },
-      grid,
-    }),
-    ValidationError,
-  );
+  assert.equal((await deps.state.listWidgets()).length, before);
   const ok = await widgets.create({
     sectionId,
     definition: {
@@ -48,6 +42,22 @@ test("a new widget's SQL is dry-run before it is stored", async () => {
     grid,
   });
   assert.equal(ok.origin, "user");
+  assert.equal((await deps.state.getWidget(ok.id))?.definition.title, "Count");
+  assert.equal((await deps.state.listWidgets()).length, before + 1);
+});
+
+test("a widget with an empty title fails the schema check and is not stored", async () => {
+  const before = (await deps.state.listWidgets()).length;
+  await assert.rejects(
+    widgets.create({
+      sectionId,
+      definition: { title: "", query: { sql: "SELECT 1" }, view },
+      grid,
+    }),
+    (error: unknown) =>
+      error instanceof ValidationError && error.errors[0]?.check === "definition.schema",
+  );
+  assert.equal((await deps.state.listWidgets()).length, before);
 });
 
 test("a stale version is a conflict", async () => {
@@ -174,7 +184,7 @@ test("a repeated widget's column must be in the dry-run result (ADR 0018)", asyn
     },
     grid: { ...grid, hidden: ["EUR"] },
   });
-  assert.deepEqual(saved.grid.hidden, ["EUR"]);
+  assert.deepEqual((await deps.state.getWidget(saved.id))?.grid.hidden, ["EUR"]);
 });
 
 test("followed values must be declared; a widget cannot set and follow one variable", async () => {
@@ -247,104 +257,31 @@ test("UC3: only a currency can be the main currency", async () => {
   assert.equal(next.mainCurrency, "USD");
 });
 
-test("a drill-down must lead to new values: a level that repeats or blanks the clicked value is rejected", async () => {
-  const pie = {
-    echarts: { series: [{ type: "pie", encode: { itemName: "name", value: "amount" } }] },
-  };
-  const drill = (sql: string) =>
-    widgets.create({
-      sectionId,
-      definition: {
-        title: "Drill",
-        query: { sql, params: { category: "" } },
-        view: pie,
-        interactions: { drilldown: { param: "category", from: "name" } },
-      },
-      grid,
-    });
-  const expenses = `FROM valued_postings($currency) WHERE list_contains(roles, 'expense') AND date BETWEEN $from AND $to`;
-  const messages = (e: ValidationError) => e.errors.map((x) => x.message).join("; ");
-  // The assistant's widget: the second level read the wrong part of the account name.
-  await assert.rejects(
-    drill(`SELECT CASE WHEN $category = '' THEN split_part(account, ':', 2) ELSE split_part(account, ':', 4) END AS name,
-             sum(value) AS amount ${expenses}
-             AND ($category = '' OR account LIKE concat('Expenses:', $category, ':%')) GROUP BY 1`),
-    (e: unknown) => e instanceof ValidationError && /empty "name"/.test(messages(e)),
-  );
-  // A level that offers the clicked value again.
-  await assert.rejects(
-    drill(
-      `SELECT split_part(account, ':', 2) AS name, sum(value) AS amount ${expenses} GROUP BY 1`,
-    ),
-    (e: unknown) => e instanceof ValidationError && /offers ".+" again/.test(messages(e)),
-  );
-});
-
-test("a pie with a name in several rows, or a drill-down with no clickable row, is rejected", async () => {
-  const expenses = `FROM valued_postings($currency) WHERE list_contains(roles, 'expense') AND date BETWEEN $from AND $to`;
-  const pie = (sql: string, extra: Record<string, unknown> = {}) =>
-    widgets.create({
-      sectionId,
-      definition: {
-        title: "Pie",
-        query: { sql, params: { category: "" } },
-        view: {
-          echarts: { series: [{ type: "pie", encode: { itemName: "name", value: "amount" } }] },
-        },
-        ...extra,
-      },
-      grid,
-    });
-  const messages = (e: ValidationError) => e.errors.map((x) => x.message).join("; ");
-  // The assistant's query: grouped by category and account, so a category repeats.
-  await assert.rejects(
-    pie(
-      `SELECT split_part(account, ':', 2) AS name, sum(value) AS amount ${expenses} GROUP BY 1, account`,
-    ),
-    (e: unknown) => e instanceof ValidationError && /is in several rows/.test(messages(e)),
-  );
-  await assert.rejects(
-    pie(
-      `SELECT split_part(account, ':', 2) AS name, sum(value) AS amount, false AS has_children ${expenses} GROUP BY 1`,
-      { interactions: { drilldown: { param: "category", from: "name", when: "has_children" } } },
-    ),
-    (e: unknown) => e instanceof ValidationError && /no row can be clicked/.test(messages(e)),
-  );
-});
-
-// FEEDBACK(task2): the assistant's horizontal bar chart had no axes and drew nothing.
-// See tasks/task2/ai/36-feedback-bar-without-axes.md
-test("a bar series without axes, or with names on a value axis, is rejected", async () => {
+// Each check has its own case in server/test/checks.test.ts; this only shows that create runs them.
+test("create turns a reject-level check into a ValidationError and stores nothing", async () => {
+  const before = (await deps.state.listWidgets()).length;
   const bars = (echarts: Record<string, unknown>) =>
     widgets.create({
       sectionId,
       definition: {
         title: "Bars",
-        query: {
-          sql: "SELECT 'Housing' AS name, 100 AS amount UNION ALL SELECT 'Food', 50",
-        },
+        query: { sql: "SELECT 'Housing' AS name, 100 AS amount UNION ALL SELECT 'Food', 50" },
         view: {
           echarts: { ...echarts, series: [{ type: "bar", encode: { x: "amount", y: "name" } }] },
         },
       },
       grid,
     });
-  const messages = (e: ValidationError) =>
-    e.errors.map((x) => `${x.path}: ${x.message}`).join("; ");
-  await assert.rejects(bars({}), (e: unknown) => {
-    assert.ok(e instanceof ValidationError);
-    assert.match(messages(e), /view\.echarts\.series\.0: a bar series needs xAxis and yAxis/);
-    return true;
-  });
-  // yAxis is a value axis unless told otherwise: the names would draw nothing.
-  await assert.rejects(bars({ xAxis: { type: "value" }, yAxis: {} }), (e: unknown) => {
-    assert.ok(e instanceof ValidationError);
-    assert.match(
-      messages(e),
-      /encode\.y: "name" holds text \("Housing"\), but yAxis is a value axis/,
-    );
-    return true;
-  });
+  await assert.rejects(
+    bars({}),
+    (e: unknown) =>
+      e instanceof ValidationError &&
+      e.errors.some(
+        (x) => x.check === "definition.axes-missing" && x.path === "view.echarts.series.0",
+      ),
+  );
+  assert.equal((await deps.state.listWidgets()).length, before);
   const saved = await bars({ xAxis: { type: "value" }, yAxis: { type: "category" } });
-  assert.equal(saved.definition.title, "Bars");
+  assert.deepEqual(saved.warnings, []);
+  assert.equal((await deps.state.listWidgets()).length, before + 1);
 });

@@ -2,6 +2,7 @@
 // can reach hledger, which every feature of the backend depends on.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createHledgerLedger } from "../src/adapters/hledger/ledger.ts";
 import { createTestApp } from "./support/app.ts";
 import { createTestDeps } from "./support/deps.ts";
 
@@ -10,5 +11,5 @@ test("GET /api/health reports the hledger version", async () => {
   const body = await res.json();
   assert.equal(res.status, 200, JSON.stringify(body));
   assert.equal(body.ok, true);
-  assert.match(body.hledger, /^\d+\.\d+/);
+  assert.equal(body.hledger, await createHledgerLedger().version());
 });

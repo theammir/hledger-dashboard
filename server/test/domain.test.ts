@@ -49,10 +49,22 @@ test("decimal strings are exact", () => {
   assert.equal(decimalString(5n, 3), "0.005");
   assert.equal(decimalString(12345678901234567890n, 0), "12345678901234567890");
   assert.equal(decimalString(-5n, 1), "-0.5");
-  assert.equal(
-    multiplyDecimals({ mantissa: 3n, places: 0 }, { mantissa: 38587n, places: 2 }),
-    "1157.61",
-  );
+  const cases: [bigint, number, bigint, number, string][] = [
+    [3n, 0, 38587n, 2, "1157.61"],
+    [3n, 0, 50n, 2, "1.5"], // trailing zero dropped
+    [4n, 0, 50n, 2, "2"], // lone dot dropped
+    [0n, 0, 50n, 2, "0"],
+    [-3n, 0, 50n, 2, "-1.5"],
+    [25n, 1, 4n, 1, "1"],
+    [25n, 0, 4n, 0, "100"], // zeros of a whole number stay
+  ];
+  for (const [a, ap, b, bp, expected] of cases) {
+    assert.equal(
+      multiplyDecimals({ mantissa: a, places: ap }, { mantissa: b, places: bp }),
+      expected,
+      `${a}e-${ap} × ${b}e-${bp}`,
+    );
+  }
 });
 
 test("windows resolve against the end of the range", () => {

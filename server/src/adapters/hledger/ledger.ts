@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { decimalString, multiplyDecimals } from "../../domain/amount.ts";
@@ -42,6 +42,16 @@ function costOf(a: HAmount): { costCommodity: string | null; costAmount: string 
         );
   return { costCommodity: cost.acommodity, costAmount: total };
 }
+
+/**
+ * The main file by its real path. hledger names included files by their real path,
+ * and paths are made relative to the main file's directory, so a journal reached
+ * through a symlink (/tmp and the temp directory on macOS) would otherwise get
+ * "../private/…" paths and error messages.
+ */
+// FEEDBACK(task3): with DATA_DIR under /tmp, only main.journal could be opened.
+// See tasks/task3/ai/08-feedback-tmp-symlink.md
+const realMain = (file: string) => realpath(file);
 
 function toTxns(json: HTransaction[], root: string): LedgerTxn[] {
   return json.map((t) => ({
@@ -119,16 +129,19 @@ export function createHledgerLedger(options: { bin?: string | undefined } = {}):
       return /hledger (\S+?),?\s/.exec(out)?.[1] ?? out.trim();
     },
 
-    async check(mainFile) {
+    async check(given) {
+      const mainFile = await realMain(given);
       await runHledger(bin, ["-f", mainFile, "check"], dirname(mainFile));
     },
 
-    async files(mainFile) {
+    async files(given) {
+      const mainFile = await realMain(given);
       const out = await runHledger(bin, ["-f", mainFile, "files"], dirname(mainFile));
       return out.split("\n").filter((line) => line.trim() !== "");
     },
 
-    async prices(mainFile) {
+    async prices(given) {
+      const mainFile = await realMain(given);
       // `hledger prices` has no JSON output; its lines are P directives.
       const out = await runHledger(bin, ["-f", mainFile, "prices"], dirname(mainFile));
       return out.split("\n").flatMap((line) => {
@@ -137,7 +150,8 @@ export function createHledgerLedger(options: { bin?: string | undefined } = {}):
       });
     },
 
-    async snapshot(mainFile) {
+    async snapshot(given) {
+      const mainFile = await realMain(given);
       const root = dirname(mainFile);
       const [printed, accounts, commodities] = await Promise.all([
         runHledger(bin, ["-f", mainFile, "print", "-O", "json"], root),
@@ -184,7 +198,8 @@ export function createHledgerLedger(options: { bin?: string | undefined } = {}):
       };
     },
 
-    async rates(mainFile, request) {
+    async rates(given, request) {
+      const mainFile = await realMain(given);
       const root = dirname(mainFile);
       const end = new Date(`${request.to}T00:00:00Z`);
       end.setUTCDate(end.getUTCDate() + 1);

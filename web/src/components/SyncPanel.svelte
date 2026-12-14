@@ -24,7 +24,22 @@
     note = result.running
       ? `Queued after the current run (process ${processId})`
       : `Started (process ${processId})`;
-    setTimeout(refreshRuns, 1500);
+    await refreshUntilRecorded(processId);
+  }
+
+  /**
+   * A run is listed once it has finished. A sync takes from under a second to
+   * minutes, so the list is read again until the run this click caused is in it.
+   */
+  // A single refresh after 1.5 s missed runs that took longer; the E2E test of
+  // Sync now (tests/e2e/journal.spec.ts) found it once ingest took 1.8 s.
+  async function refreshUntilRecorded(processId: string) {
+    const deadline = Date.now() + 120_000;
+    for (let wait = 500; Date.now() < deadline; wait = Math.min(wait * 2, 10_000)) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      await refreshRuns();
+      if (runs.some((run) => run.causedBy.includes(processId))) return;
+    }
   }
 
   $effect(() => {

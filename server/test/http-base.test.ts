@@ -17,10 +17,13 @@ import { captureLogs } from "./support/logs.ts";
 
 const ID = "01a24e71-611d-7e1f-ac94-163827fb42b1";
 
+// A field error from the check pipeline names its check; the editor shows it.
+const FIELD_ERROR = { path: "x", message: "nope", check: "rows.query-failed" };
+
 function app() {
   return createBaseApp()
     .get("/validation", () => {
-      throw new ValidationError("bad content", [{ path: "x", message: "nope" }]);
+      throw new ValidationError("bad content", [FIELD_ERROR], { file: "2025.journal", line: 3 });
     })
     .get("/not-found", () => {
       throw new NotFoundError("no such widget");
@@ -61,13 +64,12 @@ for (const [path, status, code] of cases) {
     assert.equal(body.code, code);
     assert.equal(body.status, status);
     assert.equal(body.processId, ID);
+    if (code === "validation") {
+      assert.deepEqual(body.errors, [FIELD_ERROR]);
+      assert.deepEqual(body.details, { file: "2025.journal", line: 3 });
+    }
   });
 }
-
-test("field errors are returned for validation problems", async () => {
-  const body = await (await app().request("/api/validation")).json();
-  assert.deepEqual(body.errors, [{ path: "x", message: "nope" }]);
-});
 
 test("an unknown error is a generic 500 and the stack stays in the log", async () => {
   const logs = captureLogs();
@@ -103,12 +105,18 @@ test("an invalid body is a 400 with per-field errors", async () => {
 });
 
 test("a missing or invalid X-Process-Id gets a fresh UUIDv7", async () => {
-  for (const headers of [{}, { "X-Process-Id": "../../etc" }]) {
+  const ids: string[] = [];
+  for (const headers of [
+    {},
+    {},
+    { "X-Process-Id": "../../etc" },
+    { "X-Process-Id": "../../etc" },
+  ]) {
     const res = await app().request("/api/not-found", { headers });
-    const id = res.headers.get("x-process-id") ?? "";
-    assert.equal(isProcessId(id), true);
-    assert.notEqual(id, "../../etc");
+    ids.push(res.headers.get("x-process-id") ?? "");
   }
+  for (const id of ids) assert.equal(isProcessId(id), true, id);
+  assert.equal(new Set(ids).size, ids.length);
 });
 
 test("unknown routes are 404 problems", async () => {

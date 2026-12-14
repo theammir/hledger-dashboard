@@ -92,18 +92,60 @@ test("replace, revision and typed rows from the w1 views", async () => {
   ]);
 });
 
-test("valued_postings values amounts in the requested currency", async () => {
+function txn(
+  id: number,
+  date: string,
+  commodity: string,
+  amount: string,
+): CacheSnapshot["txns"][number] {
+  const leg = (account: string, value: string) => ({
+    account,
+    date,
+    status: "pending" as const,
+    commodity,
+    amount: value,
+    costCommodity: null,
+    costAmount: null,
+    tags: [],
+  });
+  return {
+    id,
+    date,
+    date2: null,
+    status: "pending",
+    code: "",
+    description: "Probe",
+    comment: "",
+    sourceFile: "2025.journal",
+    sourceLine: id,
+    postings: [leg("Assets:Bank:Checking", amount), leg("Income:Salary", `-${amount}`)],
+  };
+}
+
+test("valued_postings multiplies by the rate of the posting's own date and drops postings without one", async () => {
   const cache = await createDuckDbCache();
-  await cache.replace(snapshot);
+  await cache.replace({
+    ...snapshot,
+    txns: [
+      ...snapshot.txns,
+      txn(2, "2025-01-03", "EUR", "2"),
+      // USD has a rate only on 2025-01-03, so this posting has no value and is left out.
+      txn(3, "2025-01-04", "USD", "7"),
+    ],
+    rates: [...snapshot.rates, { date: "2025-01-03", commodity: "EUR", currency: "UAH", rate: 45 }],
+  });
   const { rows } = await cache.query(
-    "SELECT account, value, roles FROM valued_postings($currency) ORDER BY account",
+    "SELECT account, commodity, value, roles FROM valued_postings($currency) ORDER BY account, commodity",
     { currency: "UAH" },
   );
-  assert.deepEqual(rows[0], {
-    account: "Assets:Bank:Checking",
-    value: 4020,
-    roles: ["asset", "cash"],
-  });
+  assert.deepEqual(rows, [
+    { account: "Assets:Bank:Checking", commodity: "EUR", value: 90, roles: ["asset", "cash"] },
+    { account: "Assets:Bank:Checking", commodity: "USD", value: 4020, roles: ["asset", "cash"] },
+    { account: "Income:Salary", commodity: "EUR", value: -90, roles: ["income"] },
+    { account: "Income:Salary", commodity: "USD", value: -4020, roles: ["income"] },
+  ]);
+  const none = await cache.query("SELECT count(*) AS n FROM valued_postings('EUR')", {});
+  assert.deepEqual(none.rows, [{ n: 0 }]);
 });
 
 test("a second replace swaps the data atomically", async () => {
@@ -114,22 +156,27 @@ test("a second replace swaps the data atomically", async () => {
   assert.deepEqual((await cache.query("SELECT count(*) AS n FROM posting", {})).rows, [{ n: 0 }]);
 });
 
-for (const [name, sql] of [
-  ["two statements", "SELECT 1; SELECT 2"],
+for (const [name, sql, message] of [
+  ["two statements", "SELECT 1; SELECT 2", /exactly one statement/],
   [
     "a write",
-    "INSERT INTO store.txn VALUES (9, DATE '2025-01-01', NULL, 'cleared', '', '', '', '', 1)",
+    "INSERT INTO store.rate VALUES (DATE '2025-01-01', 'USD', 'UAH', 1)",
+    /must be a SELECT/,
   ],
-  ["a DDL statement", "CREATE TABLE x (y INT)"],
-  ["a file read", "SELECT * FROM read_text('/etc/hosts')"],
-  ["a syntax error", "SELEC 1"],
-  ["a missing parameter", "SELECT $nope AS x"],
+  ["a DDL statement", "CREATE TABLE x (y INT)", /must be a SELECT/],
+  ["a file read", "SELECT * FROM read_text('/etc/hosts')", /file system operations are disabled/],
+  ["a syntax error", "SELEC 1", /syntax error/i],
+  ["a missing parameter", "SELECT $nope AS x", /nope/],
 ] as const) {
   test(`${name} is rejected with QueryFailed`, async () => {
     const cache = await createDuckDbCache();
     await cache.replace(snapshot);
-    await assert.rejects(cache.query(sql, {}), QueryFailedError);
-    assert.ok("error" in (await cache.describe(sql, {})));
+    await assert.rejects(
+      cache.query(sql, {}),
+      (error: unknown) => error instanceof QueryFailedError && message.test(error.message),
+    );
+    const described = await cache.describe(sql, {});
+    assert.match("error" in described ? described.error : "", message);
     assert.equal(await cache.revision(), "r1");
   });
 }

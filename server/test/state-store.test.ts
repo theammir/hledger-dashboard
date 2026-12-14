@@ -195,7 +195,7 @@ for (const [name, create] of Object.entries(stores)) {
       await s.recordSyncRun(run(2, "failed"));
       const runs = await s.syncRuns(10);
       assert.deepEqual(runs, [run(2, "failed"), run(1)]);
-      assert.equal((await s.syncRuns(1)).length, 1);
+      assert.deepEqual(await s.syncRuns(1), [run(2, "failed")]);
     });
 
     test("assist runs come back newest first, with a missing cost as null", async () => {
@@ -226,6 +226,7 @@ for (const [name, create] of Object.entries(stores)) {
       await s.recordAssistRun(first);
       await s.recordAssistRun(second);
       assert.deepEqual(await s.assistRuns(10), [second, first]);
+      assert.deepEqual(await s.assistRuns(1), [second]);
     });
   });
 }
@@ -241,7 +242,8 @@ describe("state.duckdb across restarts", () => {
       origin: "user",
     });
     await first.saveSettings({ mainCurrency: "EUR" }, 1);
-    await first.addPendingPrices([{ date: "2026-01-15", base: "USD", quote: "UAH", rate: "41" }]);
+    const price = { date: "2026-01-15", base: "USD", quote: "UAH", rate: "41" };
+    await first.addPendingPrices([price]);
     first.close();
 
     const second = await createDuckDbState({ ...options, path });
@@ -251,7 +253,7 @@ describe("state.duckdb across restarts", () => {
       pricesFile: "prices.journal",
       version: 2,
     });
-    assert.equal((await second.pendingPrices()).length, 1);
+    assert.deepEqual(await second.pendingPrices(), [price]);
     second.close();
   });
 
