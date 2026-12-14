@@ -5,6 +5,7 @@ import { Hono } from "hono";
 export interface Version {   sha : string
 }
 
+// The commit as git prints it.
 const SHA = /^[0-9a-fA-F]{40}$/;
 
 /**
