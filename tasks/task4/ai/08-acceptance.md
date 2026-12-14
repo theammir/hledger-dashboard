@@ -56,3 +56,16 @@ First trace 08 and ADR acceptance.
 
 - 🔧 `bash` — Turns and statuses
 - 🔧 `bash` — Export traces 07 (full) and 08, review
+
+Meanwhile, accept ADRs.
+
+- 🔧 `bash` — Set ADR statuses
+- 🔧 `bash` — README task4 row
+- 🔧 `bg` — Wait review
+- 🔧 `edit` `README.md` — README task4 row
+- 🔧 `bash` — Commit trace and ADR acceptance
+
+Meanwhile, look at the HTTP app and health route.
+
+- 🔧 `bash` — Read app wiring
+- 🔧 `bg` — Wait commits
