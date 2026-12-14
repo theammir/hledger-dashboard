@@ -1,0 +1,26 @@
+# The deploy hook for adnanh/webhook (ADR 0033), started with `-template` so the
+# secret comes from the environment instead of this file:
+#
+#   webhook -hooks deploy/hooks.yaml -template -port 9000
+#
+# CI posts {"sha": "<40 hex>", "sentAt": <unix seconds>} with
+# `X-Signature: sha256=<HMAC-SHA256 of the body>`. A request without a valid signature
+# is refused here; deploy.sh refuses a bad SHA or an old sentAt. The answer is sent
+# before the deploy finishes; CI then polls /version.
+- id: deploy
+  execute-command: /opt/hledger-dashboard/deploy/deploy.sh
+  command-working-directory: /opt/hledger-dashboard
+  pass-arguments-to-command:
+    - source: payload
+      name: sha
+    - source: payload
+      name: sentAt
+  response-message: "Deploy accepted.\n"
+  trigger-rule:
+    match:
+      type: payload-hmac-sha256
+      secret: '{{ getenv "DEPLOY_HOOK_SECRET" }}'
+      parameter:
+        source: header
+        name: X-Signature
+  trigger-rule-mismatch-http-response-code: 403
