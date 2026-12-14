@@ -21,3 +21,17 @@ older versions.
 > This is a system-wide security change that I put in place recently to prevent supply chain attacks, so seeing that the versions we use are already in place, let's commit with no verify. I will argue in the defense md that it is a necessary change that doesn't justify adjusting dependency versions.
 
 The commit is made with `--no-verify`, after `pnpm verify` and biome passed by hand.
+
+## 🧑 Human (author), 2026-12-14 07:55 UTC
+
+> this is troublesome as we have no way of enforcing any checks for today. should we roll back dependencies instead?
+
+The agent proposed moving only the two flagged entries back to the newest versions
+older than the policy's cutoff, `electron-to-chromium@1.5.504` and
+`node-releases@2.0.67`. Both are data tables that `browserslist` reads inside
+Stryker, and both fit its declared ranges. The change is to the lockfile only, so it
+adds no override and no exception to the policy.
+
+## 🧑 Human (author), 2026-12-14 08:00 UTC
+
+> yes, go ahead
