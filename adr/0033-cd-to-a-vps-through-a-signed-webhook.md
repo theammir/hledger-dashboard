@@ -119,8 +119,10 @@ in the webhook's config on the VPS. Nothing else from the VPS is known to GitHub
   `master`.
 - Negative / trade-off: each deploy stops the old container before the new one
   starts (one writer to `state.duckdb`, ADR 0034); staging is down for those seconds.
-- Negative / trade-off: plain HTTP: the signature protects the deploy hook, but the
-  app's traffic is readable on the wire. Acceptable for a test journal; TLS is the
-  author's follow-up.
+- Negative / trade-off: the containers serve plain HTTP. TLS, and keeping the VPS's
+  address out of public view, come from the author's Cloudflare proxy in front of the
+  port, set up outside this repository
+  ([tasks/task4/ai/09-cloudflare.md](/tasks/task4/ai/09-cloudflare.md)). The
+  signature still protects the deploy hook if a request reaches it some other way.
 - Follow-up: `deploy/README.md` describes the one-time setup (webhook service,
   secret, volume, ports), done by hand on the author's instruction.
