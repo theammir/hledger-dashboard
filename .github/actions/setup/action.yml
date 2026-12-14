@@ -1,0 +1,25 @@
+# Every job runs its commands in the project's dev shell (ADR 0032), so CI uses the
+# same Node, pnpm, hledger and pricehist as the author's machine and the image.
+name: Dev shell and dependencies
+description: Install Nix, restore the Nix store cache, and install the pnpm workspace.
+
+runs:
+  using: composite
+  steps:
+    - uses: nixbuild/nix-quick-install-action@v36
+    # The whole store, keyed by the flake: the dev shell takes minutes to download
+    # from cache.nixos.org and seconds to restore. Jobs share one key; whichever
+    # saves first wins, and the others only restore.
+    - uses: nix-community/cache-nix-action@v7
+      with:
+        primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+        restore-prefixes-first-match: nix-${{ runner.os }}-${{ runner.arch }}-
+    - name: Enter the dev shell once
+      shell: bash
+      run: nix develop --command true
+    - name: pnpm install
+      shell: bash
+      # lefthook's postinstall would install git hooks in the runner's checkout.
+      env:
+        LEFTHOOK: "0"
+      run: nix develop --command pnpm install --frozen-lockfile

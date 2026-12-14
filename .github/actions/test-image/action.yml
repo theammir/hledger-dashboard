@@ -1,0 +1,33 @@
+# Builds the image with the commit for /version and runs integration and E2E tests
+# against it (`pnpm test:all` without the unit tests, which have their own job).
+# Used by test-all on pull requests and by publish on master, which differ only in
+# what the token may do (ADR 0033). Expects .github/actions/setup to have run.
+name: Build and test the image
+description: Build hledger-dashboard:test with the layer cache and test it.
+
+inputs:
+  git-sha:
+    description: The commit to build into the image (GIT_SHA, served by /version).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: docker/setup-buildx-action@v4
+    # GIT_SHA is the Dockerfile's last instruction, so every layer above it comes
+    # from the layer cache when only the commit differs.
+    - name: Build the image
+      uses: docker/build-push-action@v7
+      with:
+        context: .
+        load: true
+        tags: hledger-dashboard:test
+        build-args: GIT_SHA=${{ inputs.git-sha }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+    - name: Integration and E2E tests against the image
+      shell: bash
+      env:
+        # Integration test I3 checks that the image serves this SHA on /version.
+        GIT_SHA: ${{ inputs.git-sha }}
+      run: nix develop --command node tests/run.ts --prebuilt-image --skip-unit
