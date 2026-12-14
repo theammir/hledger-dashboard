@@ -103,18 +103,33 @@ for (const s of steps) {
   }
 }
 
-const saves: Array<{ ms: number; usage: Usage; openAfterMs: number }> = [];
-for (let r = 0; r < repeats; r++) {
-  const { result, usage } = await measured(server, () => save(server, r));
-  const openAfter = await k6(server, recordingFile, "open", 1, 1);
-  saves.push({ ms: result, usage, openAfterMs: openAfter.action.p50 });
-  console.log(`L5 save: ${ms(result)} ms`);
+// A write runs a whole ingest, which may need more memory than the container has.
+// The kernel then kills the server; that is a result too, so it is reported, not thrown.
+let writeFailure: string | null = null;
+async function failure(error: unknown, on: PerfServer): Promise<string> {
+  const state = await on.state();
+  if (state.oomKilled) return `the server was killed for running out of memory (limit ${MEMORY})`;
+  if (!state.running) return `the server exited with code ${state.exitCode}`;
+  return error instanceof Error ? error.message : String(error);
 }
+const saves: Array<{ ms: number; usage: Usage; openAfterMs: number }> = [];
 const syncs: Array<{ ms: number; usage: Usage }> = [];
-for (let r = 0; r < repeats; r++) {
-  const { result, usage } = await measured(server, () => sync(server, r));
-  syncs.push({ ms: result, usage });
-  console.log(`L6 sync: ${ms(result)} ms`);
+// Caught: reports — a failed write ends the write scenarios; the failure goes in the report.
+try {
+  for (let r = 0; r < repeats; r++) {
+    const { result, usage } = await measured(server, () => save(server, r));
+    const openAfter = await k6(server, recordingFile, "open", 1, 1);
+    saves.push({ ms: result, usage, openAfterMs: openAfter.action.p50 });
+    console.log(`L5 save: ${ms(result)} ms`);
+  }
+  for (let r = 0; r < repeats; r++) {
+    const { result, usage } = await measured(server, () => sync(server, r));
+    syncs.push({ ms: result, usage });
+    console.log(`L6 sync: ${ms(result)} ms`);
+  }
+} catch (error) {
+  writeFailure = await failure(error, server);
+  console.log(`write scenarios stopped: ${writeFailure}`);
 }
 
 const logs = fromLogs(await server.logs(), titles);
@@ -134,13 +149,16 @@ const result = {
   read,
   saves,
   syncs,
+  writeFailure,
   logs,
 };
 mkdirSync(RESULTS_DIR, { recursive: true });
-const name = resultName(version.sha, args.journal, "load");
+// Runs with another memory limit than the default keep their own report.
+const name = resultName(version.sha, args.journal, MEMORY === "4g" ? "load" : `load-${MEMORY}`);
 writeFileSync(join(RESULTS_DIR, `${name}.json`), `${JSON.stringify(result, null, 1)}\n`);
 
 const cpuShare = (u: Usage[]) => {
+  if (u.length === 0) return "–";
   const wall = u.reduce((s, x) => s + x.wallMs, 0);
   const cpu = u.reduce((s, x) => s + x.containerCpuMs, 0);
   const node = u.reduce((s, x) => s + x.nodeCpuMs, 0);
@@ -148,8 +166,13 @@ const cpuShare = (u: Usage[]) => {
   return `${((cpu / wall) * 100).toFixed(0)}% (node ${((node / wall) * 100).toFixed(0)}%, hledger/git ${((child / wall) * 100).toFixed(0)}%)`;
 };
 const peak = (u: Usage[]) =>
-  `${mb(Math.max(...u.map((x) => x.peakBytes)))} / ${mb(Math.max(...u.map((x) => x.peakRssBytes)))}`;
+  u.length === 0
+    ? "–"
+    : `${mb(Math.max(...u.map((x) => x.peakBytes)))} / ${mb(Math.max(...u.map((x) => x.peakRssBytes)))}`;
 const row = (cols: Array<string | number>) => `| ${cols.join(" | ")} |`;
+/** The spread of `values`, or why there are none. */
+const cellOf = (values: number[]) =>
+  values.length > 0 ? cell(spread(values)) : `failed: ${writeFailure ?? "no runs"}`;
 const p = (runs: K6Run[], k: "p50" | "p95" | "p99"): Spread => spread(runs.map((x) => x.action[k]));
 const lines = [
   `# Load: ${args.journal} journal, commit ${version.sha.slice(0, 7)}`,
@@ -192,21 +215,21 @@ const lines = [
   row([
     "L5",
     "Save a journal file",
-    cell(spread(saves.map((s) => s.ms))),
+    cellOf(saves.map((s) => s.ms)),
     cpuShare(saves.map((s) => s.usage)),
     peak(saves.map((s) => s.usage)),
   ]),
   row([
     "L5",
     "Open the dashboard right after a save",
-    cell(spread(saves.map((s) => s.openAfterMs))),
+    cellOf(saves.map((s) => s.openAfterMs)),
     "",
     "",
   ]),
   row([
     "L6",
     "Sync now after a push",
-    cell(spread(syncs.map((s) => s.ms))),
+    cellOf(syncs.map((s) => s.ms)),
     cpuShare(syncs.map((s) => s.usage)),
     peak(syncs.map((s) => s.usage)),
   ]),

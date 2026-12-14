@@ -50,6 +50,8 @@ export interface PerfServer {
     stop(): Promise<{ containerBytes: number; nodeRssBytes: number }>;
   };
   logs(): Promise<Array<Record<string, unknown>>>;
+  /** Whether the container still runs, and if not, whether the kernel killed it for memory. */
+  state(): Promise<{ running: boolean; oomKilled: boolean; exitCode: number }>;
   /** Copies a file out of the data volume, e.g. cache.duckdb for EXPLAIN ANALYZE. */
   copyOut(path: string, to: string): Promise<void>;
   stop(): Promise<void>;
@@ -193,17 +195,29 @@ export async function startPerfServer(options: {
       };
     },
     async logs() {
-      const text = await docker([
-        "exec",
-        container,
-        "/bin/sh",
-        "-c",
-        "/bin/cat /data/logs/*.jsonl",
-      ]);
-      return text
+      // The container's output, not the log files in the volume: it can still be read
+      // after the server was killed (for running out of memory, say).
+      const { stdout } = await exec("docker", ["logs", container], {
+        maxBuffer: 256 * 1024 * 1024,
+      });
+      return stdout
         .split("\n")
         .filter((line) => line.startsWith("{"))
         .map((line) => JSON.parse(line) as Record<string, unknown>);
+    },
+    async state() {
+      const out = await docker([
+        "inspect",
+        "--format",
+        "{{.State.Running}} {{.State.OOMKilled}} {{.State.ExitCode}}",
+        container,
+      ]);
+      const [running, oomKilled, exitCode] = out.split(" ");
+      return {
+        running: running === "true",
+        oomKilled: oomKilled === "true",
+        exitCode: Number(exitCode),
+      };
     },
     async copyOut(path, to) {
       await docker(["cp", `${container}:${path}`, to]);

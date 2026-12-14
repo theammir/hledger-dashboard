@@ -132,12 +132,29 @@ const scenarios: Array<{ id: string; label: string; run: () => Promise<unknown> 
   { id: "L5", label: "Save a journal file", run: () => save(server, 0) },
   { id: "L6", label: "Sync now after a push", run: () => sync(server, 0) },
 ];
+// A save or a sync runs a whole ingest, which may need more memory than the container
+// has; the kernel then kills the server. That ends the run and goes in the report.
+let failure: string | null = null;
 for (const [i, s] of scenarios.entries()) {
-  await cdp.send("Profiler.start");
-  const { usage } = await measured(server, s.run);
-  const profile = await stopProfile(`${i + 1}-${s.id}`);
-  results.push({ id: s.id, label: s.label, usage, heapUsedBytes: await heapUsed(), profile });
-  console.log(`${s.id} ${s.label}: ${ms(usage.wallMs)} ms`);
+  // Caught: reports — a scenario that kills the server ends the run; the report says why.
+  try {
+    await cdp.send("Profiler.start");
+    const { usage } = await measured(server, s.run);
+    const profile = await stopProfile(`${i + 1}-${s.id}`);
+    results.push({ id: s.id, label: s.label, usage, heapUsedBytes: await heapUsed(), profile });
+    console.log(`${s.id} ${s.label}: ${ms(usage.wallMs)} ms`);
+  } catch (error) {
+    const state = await server.state();
+    failure = `${s.id} ${s.label}: ${
+      state.oomKilled
+        ? `the server was killed for running out of memory (limit ${MEMORY})`
+        : error instanceof Error
+          ? error.message
+          : String(error)
+    }`;
+    console.log(failure);
+    break;
+  }
 }
 cdp.close();
 await server.stop();
@@ -145,10 +162,14 @@ await server.stop();
 // ---- Report ----
 
 mkdirSync(RESULTS_DIR, { recursive: true });
-const name = resultName(version.sha, args.journal, "profile");
+const name = resultName(
+  version.sha,
+  args.journal,
+  MEMORY === "4g" ? "profile" : `profile-${MEMORY}`,
+);
 writeFileSync(
   join(RESULTS_DIR, `${name}.json`),
-  `${JSON.stringify({ sha: version.sha, journal: args.journal, measuredAt: new Date().toISOString(), limits: { cpus: CPUS, memory: MEMORY }, results }, null, 1)}\n`,
+  `${JSON.stringify({ sha: version.sha, journal: args.journal, measuredAt: new Date().toISOString(), limits: { cpus: CPUS, memory: MEMORY }, failure, results }, null, 1)}\n`,
 );
 const pct = (n: number) => `${(n * 100).toFixed(0)}%`;
 const row = (cols: Array<string | number>) => `| ${cols.join(" | ")} |`;
@@ -161,6 +182,7 @@ const lines = [
   "",
   "## CPU against waiting",
   "",
+  ...(failure ? [`Stopped early: ${failure}.`, ""] : []),
   row([
     "#",
     "Scenario",
