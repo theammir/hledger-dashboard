@@ -32,9 +32,11 @@ commit it runs, and migrations change its data on start without long downtime.
 
 ![CI and CD](/tasks/task4/diagrams/ci-cd.svg)
 
-- `.github/workflows/ci.yml`: jobs `check`, `test`, `test-all`, `commits`.
-- `.github/workflows/deploy.yml`: on `master`, image to GHCR, webhook, wait for
-  `/version`.
+- `.github/workflows/ci.yml`: jobs `check`, `test`, `test-all`, `commits` on PRs;
+  on `master`, `test-all` pushes the image it tested to GHCR, and `deploy` calls the
+  webhook and waits for `/version`.
+- `Dockerfile`, `flake.nix`: the image's Node and its build stage come from the flake
+  too (ADR 0032).
 - `commitlint.config.js`: the conventional commits rule.
 - `deploy/`: `hooks.json` and `deploy.sh` for the webhook service, and `README.md`
   with the one-time setup of the VPS.

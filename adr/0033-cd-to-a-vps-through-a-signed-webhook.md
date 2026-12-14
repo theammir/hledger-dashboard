@@ -24,6 +24,9 @@ into the machine. Migrations run when the container starts, the same way everywh
 - Deploy right after the image exists, not on a timer
   ([tasks/task4/ai/05-deploy-webhook.md](/tasks/task4/ai/05-deploy-webhook.md)).
 - The same image and start-up path on staging as on a future production.
+- The image that is deployed is the image that passed the tests, not a second build
+  of the same commit
+  ([tasks/task4/ai/06-environment-parity.md](/tasks/task4/ai/06-environment-parity.md)).
 - Little to run on the VPS; the one-time setup is done by hand.
 
 ## Considered Options
@@ -61,16 +64,20 @@ Chosen: **Option B**, because it deploys right after the build, keeps every
 connection going from GitHub to the VPS over HTTP (no SSH), and keeps the runner away
 from the data.
 
-**Build.** A `deploy` workflow runs on every push to `master` after the CI jobs pass.
-It builds the image on GitHub's ARM runner (`ubuntu-24.04-arm`), passing the commit
-SHA as a build argument, and pushes it to GHCR as
-`ghcr.io/theammir/hledger-dashboard:sha-<sha>` and `:staging`. The package is public,
-so the VPS needs no registry credentials.
+**Build once.** The deploy is part of the CI workflow (ADR 0032), on a push to
+`master` only. There the `test-all` job builds the image on GitHub's ARM runner
+(`ubuntu-24.04-arm`) with the commit SHA as a build argument, runs `pnpm test:all`
+against that image, and only if it passes pushes the same image to GHCR as
+`ghcr.io/theammir/hledger-dashboard:sha-<sha>` and `:staging`. Nothing builds the
+image a second time, so staging runs the exact image the tests ran. The `deploy` job
+waits for `check`, `test` and `test-all`. The package is public, so the VPS needs no
+registry credentials; only the `test-all` job on `master` gets the token that may
+write packages.
 
 **`/version`.** The image sets `GIT_SHA` from the build argument; `GET /version`
 returns `{ "sha": "<40 hex>" }`, and `unknown` for a local build.
 
-**Deploy.** The workflow then sends `POST http://<vps>:<hook port>/hooks/deploy` with
+**Deploy.** The `deploy` job then sends `POST http://<vps>:<hook port>/hooks/deploy` with
 `{ "sha", "sentAt" }` and an `X-Signature: sha256=<hmac>` header. On the VPS,
 [adnanh/webhook](https://github.com/adnanh/webhook) (a systemd service) checks the
 signature and runs `deploy/deploy.sh`, which:
@@ -82,7 +89,7 @@ signature and runs `deploy/deploy.sh`, which:
 4. if it does not get ready in time, stops it, restores the backup and starts the
    previous image again.
 
-The workflow finally polls `http://<vps>:<port>/version` until it returns the pushed
+The `deploy` job finally polls `http://<vps>:<port>/version` until it returns the pushed
 SHA, so a green deploy run is the proof that staging serves the commit.
 
 **Secrets.** `DEPLOY_HOOK_URL` and `DEPLOY_HOOK_SECRET` in GitHub; the same secret
@@ -94,6 +101,9 @@ in the webhook's config on the VPS. Nothing else from the VPS is known to GitHub
   `/version` gives task 5 the deployed SHA.
 - Positive: a failed start does not leave staging down: the previous image and data
   come back.
+- Negative / trade-off: the image a PR's run tested is not the one deployed: the
+  merge commit has its own SHA, so `master` builds and tests its own image. The tests
+  run twice per change, once on the PR and once on `master`.
 - Negative / trade-off: each deploy stops the old container before the new one
   starts (one writer to `state.duckdb`, ADR 0034); staging is down for those seconds.
 - Negative / trade-off: plain HTTP: the signature protects the deploy hook, but the

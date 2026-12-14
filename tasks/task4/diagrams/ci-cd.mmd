@@ -11,9 +11,9 @@ flowchart LR
     end
     Protect{"branch protection<br/>4 required checks"}
     Master["master"]
-    subgraph CD["deploy.yml (ADR 0033)"]
+    subgraph CD["ci.yml on push to master (ADR 0033)"]
       direction TB
-      Build["ARM image, GIT_SHA baked in<br/>→ GHCR :sha-&lt;sha&gt;, :staging"]
+      Build["test-all: build the ARM image once,<br/>GIT_SHA baked in, run test:all on it<br/>→ push that image to GHCR<br/>:sha-&lt;sha&gt;, :staging"]
       Hook["POST /hooks/deploy<br/>{sha, sentAt} + HMAC"]
       Wait["poll /version until it is &lt;sha&gt;"]
     end
