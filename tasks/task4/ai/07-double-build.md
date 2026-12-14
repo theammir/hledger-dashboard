@@ -90,3 +90,31 @@ Honestly just C looks good enough.
 - 🔧 `bash` — Locate sections, check turns
 - 🔧 `edit` `adr/0033-cd-to-a-vps-through-a-signed-webhook.md` — Record option C in ADR 0033
 - 🔧 `bash` — Export trace 07 and inspect tail
+- 🔧 `edit` `adr/0033-cd-to-a-vps-through-a-signed-webhook.md` — Remove contradiction
+- 🔧 `bash` — Format, review trace 07
+- 🔧 `bg` — Wait review
+- 🔧 `bash` — Commit and push
+- 🔧 `bg` — Wait
+- 🔧 `bash` — See push error
+- 🔧 `bg` — Wait push
+- 🔧 `bash` — Find failing file
+
+ADR 0033 now uses option C, but the push is blocked. The last two commits are local only:
+- `d685080`: trace 07 plus its README row.
+- `3b282f9`: the ADR change.
+
+**Push blocked:** the pre-push hook runs `biome check .`, which also checks untracked files. Its only failure is your new, untracked `tasks/task4/DEFENSE.md`, which isn't formatted yet. The typecheck and build steps passed. It's your file, so I haven't touched it. You can:
+- run `biome format --write tasks/task4/DEFENSE.md` yourself, or tell me to;
+- or OK a one-off `git push --no-verify`.
+
+**What ADR 0033 now says:**
+- `ARG GIT_SHA` moves to the last instruction of the Dockerfile, and the build uses GitHub's build cache (`type=gha`). The master build reuses every layer from the PR's build and adds only the small layer with the SHA.
+- Within one master run, the image is built once and tested, and that same image is pushed and deployed.
+- Reusing the PR's image (tagged by tree hash) and a merge queue are recorded as rejected.
+- **Trade-off:** `test:all` still runs twice per change, once on the PR and once on master.
+
+I checked the merge queue claim before writing it into the ADR. GitHub's docs say merge queues are available "in any public repository owned by an organization, or in private repositories owned by organizations using GitHub Enterprise Cloud." One report conflicts: a personal-repo owner "sees the 'Require merge queue' option". The ADR follows the docs.
+
+The trace review found only weak candidates (timestamps, the VPS and Nix setup), and I kept them all.
+
+Still open: accept ADRs 0032–0034, your own acceptance criteria for the spec, making the GHCR package public, and commitlint's two dev dependencies.
