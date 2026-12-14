@@ -1,6 +1,7 @@
 // Integration tests (ADR 0030): the started server, over HTTP, with its real
 // dependencies — DuckDB files and their migrations, a git remote, hledger. Only
-// pricehist is faked. Scenarios I1 and I2 of tasks/task3/spec.md.
+// pricehist is faked. Scenarios I1 and I2 of tasks/task3/spec.md, and I3 for the
+// start-up of ADR 0034 and the /version of ADR 0033.
 import assert from "node:assert/strict";
 import { randomUUIDv7 } from "node:crypto";
 import { after, before, test } from "node:test";
@@ -153,6 +154,24 @@ test("I2: a save is pushed to the remote, and syncs triggered while one runs sha
     return;
   }
   assert.fail("in 5 bursts of 3 triggers, none found a run in progress, so none was queued");
+});
+
+test("I3: the server is ready, its deferred migrations finish, and /version names the build", async () => {
+  const ready = await api<{ ready: boolean; steps: Record<string, string> }>("/ready");
+  assert.equal(ready.status, 200);
+  assert.equal(ready.body.steps.ingest, "done");
+  const steps = await waitFor(async () => {
+    const { body } = await api<{ steps: Record<string, string> }>("/ready");
+    return body.steps.data === "running" || body.steps.index === "running" ? null : body.steps;
+  });
+  assert.deepEqual(steps, { ingest: "done", data: "done", index: "done" });
+
+  // `pnpm test:all` and CI bake GIT_SHA into the image; a build without it says so.
+  const sha = process.env.GIT_SHA;
+  const expected = sha && /^[0-9a-f]{40}$/.test(sha) ? sha : "unknown";
+  const version = await fetch(`${server.baseUrl}/version`);
+  assert.equal(version.status, 200);
+  assert.deepEqual(await version.json(), { sha: expected });
 });
 
 async function waitFor<T>(check: () => Promise<T | null>, timeoutMs = 60_000): Promise<T> {

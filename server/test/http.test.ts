@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
+import { createReadiness } from "../src/jobs/readiness.ts";
 import { createSyncRunner } from "../src/jobs/sync-runner.ts";
 import type { Deps } from "../src/ports/deps.ts";
 import { createTestApp } from "./support/app.ts";
@@ -212,4 +213,35 @@ test("UC7: saving a price source fetches its prices and notifies SSE subscribers
   const chunk = new TextDecoder().decode((await reader?.read())?.value);
   assert.match(chunk, /event: rates/);
   await reader?.cancel();
+});
+
+test("until the first ingest is done, only health and readiness answer; then all routes do", async () => {
+  const readiness = createReadiness();
+  const starting = createTestApp(deps, { sync, readiness });
+
+  const notReady = await starting.request("/api/ready");
+  assert.equal(notReady.status, 503);
+  assert.deepEqual(await notReady.json(), {
+    ready: false,
+    steps: { ingest: "pending", data: "pending", index: "pending" },
+  });
+  assert.equal((await starting.request("/api/health")).status, 200);
+  const dashboard = await starting.request("/api/dashboard");
+  assert.equal(dashboard.status, 503);
+  assert.equal((await dashboard.json()).code, "unavailable");
+  const triggered = await starting.request("/api/sync", { method: "POST" });
+  assert.equal(triggered.status, 503, "no sync may start while the ingest writes the cache");
+
+  readiness.set("ingest", "done");
+  readiness.set("data", "running");
+  const ready = await starting.request("/api/ready");
+  assert.equal(ready.status, 200, "a running data step does not hold readiness");
+  assert.deepEqual((await ready.json()).steps, {
+    ingest: "done",
+    data: "running",
+    index: "pending",
+  });
+  assert.equal((await starting.request("/api/dashboard")).status, 200);
+  readiness.set("index", "failed");
+  assert.equal((await starting.request("/api/ready")).status, 200, "nor does a failed one");
 });

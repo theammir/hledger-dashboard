@@ -1,5 +1,5 @@
 // Starts the server under test (ADR 0030) on a fresh data directory, with a fresh
-// journal remote and the fake pricehist, and waits until /api/health answers.
+// journal remote and the fake pricehist, and waits until /api/ready answers (ADR 0034).
 //
 // TEST_TARGET=docker runs the Docker image (TEST_IMAGE, built by `pnpm test:all`);
 // TEST_TARGET=host (the default) runs server/src/main.ts with this machine's Node,
@@ -95,7 +95,7 @@ function hostTarget(dir: string, remote: JournalRemote): Target {
         stdio: ["ignore", out, out],
       });
       const baseUrl = `http://127.0.0.1:${port}`;
-      await waitForHealth(baseUrl, async () =>
+      await waitForReady(baseUrl, async () =>
         child.exitCode === null ? null : `exited with ${child.exitCode}, see ${dir}/server.log`,
       );
       return {
@@ -152,7 +152,7 @@ function dockerTarget(dir: string, remote: JournalRemote): Target {
       ]);
       const address = (await docker(["port", container, "8787/tcp"])).split("\n")[0];
       const baseUrl = `http://${address}`;
-      await waitForHealth(baseUrl, async () => {
+      await waitForReady(baseUrl, async () => {
         const state = await docker(["inspect", "--format", "{{.State.Status}}", container]);
         if (state === "running") return null;
         return `${state}:\n${await docker(["logs", "--tail", "40", container])}`;
@@ -181,8 +181,8 @@ async function docker(args: string[]): Promise<string> {
   return stdout.trim();
 }
 
-/** Polls /api/health until it answers 200; `failed` says why to stop waiting. */
-async function waitForHealth(
+/** Polls /api/ready until it answers 200; `failed` says why to stop waiting. */
+async function waitForReady(
   baseUrl: string,
   failed: () => Promise<string | null>,
   timeoutMs = 120_000,
@@ -191,7 +191,7 @@ async function waitForHealth(
   while (Date.now() < deadline) {
     const reason = await failed();
     if (reason) throw new Error(`The server did not start: ${reason}`);
-    const ok = await fetch(`${baseUrl}/api/health`).then(
+    const ok = await fetch(`${baseUrl}/api/ready`).then(
       (response) => response.ok,
       // Caught: the server is not listening yet; try again.
       () => false,
@@ -199,7 +199,7 @@ async function waitForHealth(
     if (ok) return;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  throw new Error(`The server at ${baseUrl} did not answer /api/health in ${timeoutMs} ms`);
+  throw new Error(`The server at ${baseUrl} did not get ready (/api/ready) in ${timeoutMs} ms`);
 }
 
 function freePort(): Promise<number> {
