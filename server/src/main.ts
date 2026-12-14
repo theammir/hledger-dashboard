@@ -120,9 +120,21 @@ const api = createApp(app, { events: deps.events, sync, readiness, webhook });
 const webDir = process.env.WEB_DIR;
 const version = versionFrom(process.env.GIT_SHA);
 const handler = createServerApp({ api, version, webDir });
-serve({ fetch: handler.fetch, port }, (info) => {
+const server = serve({ fetch: handler.fetch, port }, (info) => {
   log.info({ event: "server.listening", port: info.port, web: webDir ?? null, sha: version.sha });
 });
+// Docker stops a container with SIGTERM, and Node running as PID 1 ignores it unless
+// there is a handler: `docker stop` would wait out its timeout and kill the process.
+// A deploy (deploy/deploy.sh) stops the old container and then copies state.duckdb,
+// so the store is closed here first, with its write-ahead log checkpointed.
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.once(signal, () => {
+    log.info({ event: "server.stopping", signal });
+    server.close();
+    state.close();
+    process.exit(0);
+  });
+}
 
 readiness.set("ingest", "running");
 await runProcess("startup", () => app.ingest.run());
