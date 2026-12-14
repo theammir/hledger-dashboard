@@ -28,12 +28,13 @@
           ];
         };
 
-        # The binaries the server shells out to, for the Docker image (ADR 0030):
-        # the Dockerfile builds this in a Nix stage and copies its closure, so the
-        # image runs the same hledger and pricehist as the dev shell.
+        # What the Docker image runs (ADR 0030, amended by ADR 0032): Node and the
+        # binaries the server shells out to. The Dockerfile builds this in a Nix stage
+        # and copies its closure, so the image runs the same versions as the dev shell.
         packages.runtime-tools = pkgs.buildEnv {
           name = "hledger-dashboard-runtime-tools";
           paths = with pkgs; [
+            nodejs_24
             hledger
             pricehist
             git

@@ -8,33 +8,46 @@
 # Without JOURNAL_REMOTE the server seeds a local remote from the test journal.
 # The variables are listed in README.md.
 
-# hledger publishes no Linux arm64 binary and distribution packages lag behind, so
-# hledger, pricehist and git come from the project's flake (packages.runtime-tools),
-# the same versions as the dev shell. Their Nix store closure is copied as a whole.
-FROM nixos/nix:2.31.2 AS tools
+# Every tool comes from the project's flake, the same versions as the dev shell
+# (ADR 0030, amended by ADR 0032): hledger publishes no Linux arm64 binary and
+# distribution packages lag behind, and a Node base image would bring whichever 24.x
+# its tag points to on the day of the build.
+ARG NIX_IMAGE=nixos/nix:2.31.2
+
+# The run-time tools (packages.runtime-tools): Node, hledger, pricehist and git.
+# Their Nix store closure is copied into the last stage as a whole.
+FROM ${NIX_IMAGE} AS tools
+ENV NIX_CONFIG="experimental-features = nix-command flakes"
 WORKDIR /flake
 COPY flake.nix flake.lock ./
-RUN nix --extra-experimental-features "nix-command flakes" build .#runtime-tools \
-      --out-link /result \
+RUN nix build .#runtime-tools --out-link /result \
  && mkdir -p /out/nix/store \
  && cp -a $(nix-store --query --requisites /result) /out/nix/store/ \
  && ln -s "$(readlink /result)" /out/tools
 
-FROM node:24-slim AS build
+# The build runs in the dev shell itself, so pnpm and Node are the ones the author
+# and CI use. The first RUN only fetches the shell, so that layer stays cached until
+# the flake changes.
+FROM ${NIX_IMAGE} AS build
+ENV NIX_CONFIG="experimental-features = nix-command flakes"
 WORKDIR /src
-RUN npm install --global pnpm@12.9.0
+COPY flake.nix flake.lock ./
+RUN nix develop --command true
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY server/package.json server/
 COPY web/package.json web/
-RUN pnpm install --frozen-lockfile --ignore-scripts
+RUN nix develop --command pnpm install --frozen-lockfile --ignore-scripts
 COPY tsconfig.base.json ./
 COPY server server
 COPY web web
-RUN pnpm build \
- && pnpm --filter @hledger-dashboard/server deploy --prod --legacy /out/server \
- && cp -r server/dist /out/server/dist
+RUN nix develop --command sh -c '\
+      pnpm build \
+   && pnpm --filter @hledger-dashboard/server deploy --prod --legacy /out/server \
+   && cp -r server/dist /out/server/dist'
 
-FROM node:24-slim
+# Debian only for a shell and `docker exec` when something goes wrong; nothing the
+# app runs comes from it.
+FROM debian:bookworm-slim
 COPY --from=tools /out/ /
 # GHC programs such as hledger read the journal in the locale's encoding.
 ENV PATH=/tools/bin:$PATH \
@@ -46,10 +59,18 @@ ENV PATH=/tools/bin:$PATH \
 WORKDIR /app
 COPY --from=build /out/server server
 COPY --from=build /src/web/dist web
-RUN mkdir /data && chown node:node /data
+RUN groupadd --gid 1000 node \
+ && useradd --uid 1000 --gid node --create-home node \
+ && mkdir /data && chown node:node /data
 USER node
 VOLUME /data
 EXPOSE 8787
+# Ready, not just alive: the server listens before its first ingest is done
+# (ADR 0034), and the deploy waits for this.
 HEALTHCHECK --interval=10s --timeout=5s --start-period=30s \
-  CMD node -e "fetch('http://localhost:8787/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+  CMD node -e "fetch('http://localhost:8787/api/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+# The commit, for /version (ADR 0033). Last, so that a build of the same tree with
+# another commit reuses every layer above from the cache.
+ARG GIT_SHA=""
+ENV GIT_SHA=${GIT_SHA}
 CMD ["node", "server/dist/main.js"]
