@@ -5,7 +5,7 @@ import { Hono } from "hono";
 export interface Version {   sha : string
 }
 
-const SHA = /^[0-9a-f]{40}$/;
+const SHA = /^[0-9a-fA-F]{40}$/;
 
 /**
  * The image bakes the commit into `GIT_SHA` (ADR 0033). A build without it, such as
