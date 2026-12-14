@@ -68,11 +68,23 @@ from the data.
 `master` only. There the `test-all` job builds the image on GitHub's ARM runner
 (`ubuntu-24.04-arm`) with the commit SHA as a build argument, runs `pnpm test:all`
 against that image, and only if it passes pushes the same image to GHCR as
-`ghcr.io/theammir/hledger-dashboard:sha-<sha>` and `:staging`. Nothing builds the
-image a second time, so staging runs the exact image the tests ran. The `deploy` job
-waits for `check`, `test` and `test-all`. The package is public, so the VPS needs no
-registry credentials; only the `test-all` job on `master` gets the token that may
-write packages.
+`ghcr.io/theammir/hledger-dashboard:sha-<sha>` and `:staging`. Within the `master`
+run the image is built once, so staging runs the exact image the tests ran. The
+`deploy` job waits for `check`, `test` and `test-all`. The package is public, so the
+VPS needs no registry credentials; only the `test-all` job on `master` gets the token
+that may write packages.
+
+**Cheap rebuild on `master`.** A PR's run builds the same tree once already, but
+the merge commit has a new SHA, so `master` builds again. To keep that build short,
+`ARG GIT_SHA` is the last instruction of the Dockerfile and the build uses the GitHub
+Actions layer cache (`cache-from`/`cache-to: type=gha`): on `master` every layer comes
+from the PR's build and only the layer with the SHA is new. Reusing the PR's image
+instead (tagging it by tree hash, with "branches must be up to date") was weighed
+and left out: it moves the SHA from the image to run time and needs PR runs to
+push packages, for a few minutes saved per merge
+([tasks/task4/ai/07-double-build.md](/tasks/task4/ai/07-double-build.md)). A merge
+queue would test the exact merge commit, but GitHub offers it only to repositories
+owned by an organization.
 
 **`/version`.** The image sets `GIT_SHA` from the build argument; `GET /version`
 returns `{ "sha": "<40 hex>" }`, and `unknown` for a local build.
@@ -102,8 +114,9 @@ in the webhook's config on the VPS. Nothing else from the VPS is known to GitHub
 - Positive: a failed start does not leave staging down: the previous image and data
   come back.
 - Negative / trade-off: the image a PR's run tested is not the one deployed: the
-  merge commit has its own SHA, so `master` builds and tests its own image. The tests
-  run twice per change, once on the PR and once on `master`.
+  merge commit has its own SHA, so `master` builds its own image, mostly from the
+  layer cache, and `test:all` runs twice per change, once on the PR and once on
+  `master`.
 - Negative / trade-off: each deploy stops the old container before the new one
   starts (one writer to `state.duckdb`, ADR 0034); staging is down for those seconds.
 - Negative / trade-off: plain HTTP: the signature protects the deploy hook, but the
