@@ -1,0 +1,90 @@
+{
+  "sha": "7ea8fd0e8a2600f3e20c6abc435c03363322b5af",
+  "journal": "test",
+  "measuredAt": "2026-12-14T21:58:14.310Z",
+  "labs": [
+    {
+      "score": 100,
+      "first-contentful-paint": 392.608,
+      "largest-contentful-paint": 392.608,
+      "total-blocking-time": 0,
+      "cumulative-layout-shift": 0,
+      "speed-index": 671.5837107733267,
+      "interactive": 392.608,
+      "total-byte-weight": 1372455
+    },
+    {
+      "score": 100,
+      "first-contentful-paint": 406.192,
+      "largest-contentful-paint": 406.192,
+      "total-blocking-time": 0,
+      "cumulative-layout-shift": 0,
+      "speed-index": 723.9075517456987,
+      "interactive": 406.192,
+      "total-byte-weight": 1372455
+    },
+    {
+      "score": 100,
+      "first-contentful-paint": 389.428,
+      "largest-contentful-paint": 389.428,
+      "total-blocking-time": 0,
+      "cumulative-layout-shift": 0,
+      "speed-index": 665.9988613265816,
+      "interactive": 389.428,
+      "total-byte-weight": 1372455
+    },
+    {
+      "score": 100,
+      "first-contentful-paint": 389.602,
+      "largest-contentful-paint": 389.602,
+      "total-blocking-time": 0,
+      "cumulative-layout-shift": 0,
+      "speed-index": 675.5299657165499,
+      "interactive": 389.602,
+      "total-byte-weight": 1372455
+    },
+    {
+      "score": 100,
+      "first-contentful-paint": 388.922,
+      "largest-contentful-paint": 388.922,
+      "total-blocking-time": 0,
+      "cumulative-layout-shift": 0,
+      "speed-index": 643.8433222332753,
+      "interactive": 388.922,
+      "total-byte-weight": 1372455
+    }
+  ],
+  "vitals": [
+    {
+      "LCP": 32,
+      "CLS": 0,
+      "INP": 48,
+      "inpTarget": "div.cell.svelte-1ctu6qg>div.svelte-1ctu6qg.tile>div.chart.svelte-17cch6k>div>canvas"
+    },
+    {
+      "LCP": 36,
+      "CLS": 0,
+      "INP": 48,
+      "inpTarget": "div.cell.svelte-1ctu6qg>div.svelte-1ctu6qg.tile>div.chart.svelte-17cch6k>div>canvas"
+    },
+    {
+      "LCP": 32,
+      "CLS": 0,
+      "INP": 48,
+      "inpTarget": "div.cell.svelte-1ctu6qg>div.svelte-1ctu6qg.tile>div.chart.svelte-17cch6k>div>canvas"
+    },
+    {
+      "LCP": 36,
+      "CLS": 0,
+      "INP": 48,
+      "inpTarget": "div.cell.svelte-1ctu6qg>div.svelte-1ctu6qg.tile>div.chart.svelte-17cch6k>div>canvas"
+    },
+    {
+      "LCP": 32,
+      "CLS": 0,
+      "INP": 48,
+      "inpTarget": "div.cell.svelte-1ctu6qg>div.svelte-1ctu6qg.tile>div.chart.svelte-17cch6k>div>canvas"
+    }
+  ],
+  "staging": null
+}

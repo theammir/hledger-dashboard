@@ -1,0 +1,1494 @@
+{
+  "sha": "7ea8fd0e8a2600f3e20c6abc435c03363322b5af",
+  "journal": "10y",
+  "measuredAt": "2026-12-14T22:27:07.651Z",
+  "limits": {
+    "cpus": "2",
+    "memory": "4g"
+  },
+  "failure": "L5 Save a journal file: the server was killed for running out of memory (limit 4g)",
+  "results": [
+    {
+      "id": "L6",
+      "label": "Start-up to ready (first ingest)",
+      "usage": {
+        "wallMs": 131247.73258399998,
+        "containerCpuMs": 249451.13,
+        "nodeCpuMs": 23460,
+        "childCpuMs": 225950,
+        "peakBytes": 3593134080,
+        "peakRssBytes": 1894129664
+      },
+      "heapUsedBytes": 148223712,
+      "profile": {
+        "totalMs": 131081.538,
+        "areas": [
+          {
+            "area": "idle (waiting for I/O, child processes, DuckDB threads)",
+            "ms": 111640.411,
+            "share": 0.8516867646151665
+          },
+          {
+            "area": "server adapters/hledger",
+            "ms": 8893.161,
+            "share": 0.06784449691153303
+          },
+          {
+            "area": "garbage collection",
+            "ms": 4233.059,
+            "share": 0.03229332722659998
+          },
+          {
+            "area": "package @duckdb/node-api",
+            "ms": 1706.996,
+            "share": 0.013022398318213203
+          },
+          {
+            "area": "node built-ins",
+            "ms": 1600.536,
+            "share": 0.012210232077075568
+          },
+          {
+            "area": "native code",
+            "ms": 1430.634,
+            "share": 0.010914077007549301
+          },
+          {
+            "area": "V8 and native code",
+            "ms": 1058.233,
+            "share": 0.008073089590999458
+          },
+          {
+            "area": "package hono",
+            "ms": 132.879,
+            "share": 0.0010137125489021956
+          },
+          {
+            "area": "server adapters/duckdb",
+            "ms": 74.588,
+            "share": 0.0005690198721958847
+          },
+          {
+            "area": "server domain/prices-journal",
+            "ms": 72.179,
+            "share": 0.0005506419981126556
+          },
+          {
+            "area": "package pino",
+            "ms": 68.267,
+            "share": 0.0005207979784307993
+          },
+          {
+            "area": "server app/ingest",
+            "ms": 46.76,
+            "share": 0.0003567245297350722
+          },
+          {
+            "area": "package @hono/node-server",
+            "ms": 24.51,
+            "share": 0.0001869828533748208
+          },
+          {
+            "area": "package zod",
+            "ms": 21.515,
+            "share": 0.00016413447941082291
+          },
+          {
+            "area": "server domain/amount",
+            "ms": 17.408,
+            "share": 0.00013280283604850593
+          },
+          {
+            "area": "package echarts",
+            "ms": 14.239,
+            "share": 0.00010862704403117395
+          },
+          {
+            "area": "server view/format",
+            "ms": 13.487,
+            "share": 0.0001028901568121668
+          },
+          {
+            "area": "server adapters/logs",
+            "ms": 9.807,
+            "share": 0.00007481602786808925
+          },
+          {
+            "area": "package zrender",
+            "ms": 5.425,
+            "share": 0.00004138645367435344
+          },
+          {
+            "area": "server http/process-context",
+            "ms": 5.003,
+            "share": 0.0000381670834530489
+          },
+          {
+            "area": "server platform/log",
+            "ms": 2.762,
+            "share": 0.00002107085438683211
+          },
+          {
+            "area": "server main",
+            "ms": 1.924,
+            "share": 0.000014677886980544888
+          },
+          {
+            "area": "server domain/accounts",
+            "ms": 1.843,
+            "share": 0.000014059950990199704
+          },
+          {
+            "area": "server platform/context",
+            "ms": 1.545,
+            "share": 0.000011786556852880381
+          },
+          {
+            "area": "server adapters/git",
+            "ms": 1.38,
+            "share": 0.000010527798354029078
+          },
+          {
+            "area": "server app/prices",
+            "ms": 0.972,
+            "share": 0.00000741523188414222
+          },
+          {
+            "area": "package tslib",
+            "ms": 0.715,
+            "share": 0.000005454620161688978
+          },
+          {
+            "area": "server app/assist-prompt",
+            "ms": 0.711,
+            "share": 0.000005424104804141069
+          },
+          {
+            "area": "server domain/roles",
+            "ms": 0.589,
+            "share": 0.000004493386398929802
+          }
+        ],
+        "functions": [
+          {
+            "name": "parseHledgerJson",
+            "where": "server/dist/adapters/hledger/json.js:2",
+            "ms": 8438.971,
+            "share": 0.06437955435036168
+          },
+          {
+            "name": "(garbage collector)",
+            "where": "",
+            "ms": 4233.059,
+            "share": 0.03229332722659998
+          },
+          {
+            "name": "(program)",
+            "where": "",
+            "ms": 1058.233,
+            "share": 0.008073089590999458
+          },
+          {
+            "name": "writeUtf8String",
+            "where": "",
+            "ms": 894.304,
+            "share": 0.006822501579131609
+          },
+          {
+            "name": "appendVarchar",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBAppender.js:114",
+            "ms": 451.83,
+            "share": 0.003446938500218086
+          },
+          {
+            "name": "createValue",
+            "where": "node_modules/@duckdb/node-api/lib/createValue.js:11",
+            "ms": 258.194,
+            "share": 0.0019697205566812925
+          },
+          {
+            "name": "closeSync",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBAppender.js:20",
+            "ms": 235.299,
+            "share": 0.0017950582789164405
+          },
+          {
+            "name": "exithandler",
+            "where": "node:child_process:378",
+            "ms": 232.184,
+            "share": 0.0017712944442260052
+          },
+          {
+            "name": "createStruct",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBLogicalType.js:46",
+            "ms": 209.42,
+            "share": 0.0015976315444208473
+          },
+          {
+            "name": "(anonymous)",
+            "where": "server/dist/adapters/hledger/json.js:3",
+            "ms": 198.675,
+            "share": 0.0015156596652077731
+          },
+          {
+            "name": "write",
+            "where": "node:string_decoder:76",
+            "ms": 158.555,
+            "share": 0.0012095906290022322
+          },
+          {
+            "name": "endRow",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBAppender.js:35",
+            "ms": 150.684,
+            "share": 0.0011495440341873315
+          },
+          {
+            "name": "(anonymous)",
+            "where": "server/dist/adapters/hledger/ledger.js:185",
+            "ms": 140.743,
+            "share": 0.0010737057418413872
+          },
+          {
+            "name": "compileSourceTextModule",
+            "where": "node:internal/modules/esm/utils:317",
+            "ms": 115.226,
+            "share": 0.0008790406472038801
+          },
+          {
+            "name": "toLogicalType",
+            "where": "node_modules/@duckdb/node-api/lib/types/BaseDuckDBType.js:20",
+            "ms": 109.949,
+            "share": 0.0008387832617587993
+          },
+          {
+            "name": "read",
+            "where": "",
+            "ms": 100.265,
+            "share": 0.0007649055811353084
+          },
+          {
+            "name": "(anonymous)",
+            "where": "",
+            "ms": 95.018,
+            "share": 0.0007248770608718368
+          },
+          {
+            "name": "internalModuleStat",
+            "where": "",
+            "ms": 78.27,
+            "share": 0.0005971092588187362
+          },
+          {
+            "name": "(anonymous)",
+            "where": "node:internal/fs/utils:917",
+            "ms": 66.471,
+            "share": 0.0005070965828917875
+          },
+          {
+            "name": "ok",
+            "where": "node:assert:216",
+            "ms": 63.01,
+            "share": 0.0004806931697734581
+          },
+          {
+            "name": "headersListSortAndCombine",
+            "where": "node:internal/deps/undici/undici:11267",
+            "ms": 62.923,
+            "share": 0.00048002946074679107
+          },
+          {
+            "name": "header",
+            "where": "node_modules/hono/dist/request.js:70",
+            "ms": 62.514,
+            "share": 0.0004769092654375172
+          },
+          {
+            "name": "create",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBLogicalType.js:15",
+            "ms": 60.832,
+            "share": 0.0004640775575886209
+          },
+          {
+            "name": "write",
+            "where": "node_modules/pino/lib/proto.js:206",
+            "ms": 60.065,
+            "share": 0.0004582262377788091
+          },
+          {
+            "name": "parsePriceLine",
+            "where": "server/dist/domain/prices-journal.js:27",
+            "ms": 60.054,
+            "share": 0.0004581423205455523
+          }
+        ]
+      }
+    },
+    {
+      "id": "L1",
+      "label": "Open the dashboard (all time) ×10",
+      "usage": {
+        "wallMs": 1987.838334,
+        "containerCpuMs": 2989.579999999987,
+        "nodeCpuMs": 2800,
+        "childCpuMs": 0,
+        "peakBytes": 1818963968,
+        "peakRssBytes": 1694527488
+      },
+      "heapUsedBytes": 228422152,
+      "profile": {
+        "totalMs": 2179.818,
+        "areas": [
+          {
+            "area": "idle (waiting for I/O, child processes, DuckDB threads)",
+            "ms": 1827.025,
+            "share": 0.8381548367799514
+          },
+          {
+            "area": "native code",
+            "ms": 150.634,
+            "share": 0.0691039343651626
+          },
+          {
+            "area": "package @duckdb/node-api",
+            "ms": 48.785,
+            "share": 0.02238030881477261
+          },
+          {
+            "area": "V8 and native code",
+            "ms": 39.894,
+            "share": 0.01830152792572591
+          },
+          {
+            "area": "server adapters/duckdb",
+            "ms": 33.341,
+            "share": 0.015295313645451133
+          },
+          {
+            "area": "package hono",
+            "ms": 32.053,
+            "share": 0.014704438627445044
+          },
+          {
+            "area": "node built-ins",
+            "ms": 24.174,
+            "share": 0.011089916681117414
+          },
+          {
+            "area": "package zod",
+            "ms": 8.736,
+            "share": 0.004007674035171744
+          },
+          {
+            "area": "garbage collection",
+            "ms": 7.304,
+            "share": 0.003350738456146339
+          },
+          {
+            "area": "package @hono/node-server",
+            "ms": 1.584,
+            "share": 0.000726666171212459
+          },
+          {
+            "area": "package pino",
+            "ms": 1.287,
+            "share": 0.000590416264110123
+          },
+          {
+            "area": "server app/dashboard",
+            "ms": 1.276,
+            "share": 0.0005853699712544809
+          },
+          {
+            "area": "server domain/widget",
+            "ms": 0.653,
+            "share": 0.00029956629406675236
+          },
+          {
+            "area": "server app/widgets",
+            "ms": 0.636,
+            "share": 0.0002917674778353055
+          },
+          {
+            "area": "server platform/log",
+            "ms": 0.624,
+            "share": 0.000286262431083696
+          },
+          {
+            "area": "server domain/period",
+            "ms": 0.615,
+            "share": 0.0002821336460199888
+          },
+          {
+            "area": "server http/routes",
+            "ms": 0.602,
+            "share": 0.0002761698453724118
+          },
+          {
+            "area": "server adapters/logs",
+            "ms": 0.595,
+            "share": 0.0002729585681006396
+          }
+        ],
+        "functions": [
+          {
+            "name": "(anonymous)",
+            "where": "",
+            "ms": 135.799,
+            "share": 0.062298320318485305
+          },
+          {
+            "name": "(program)",
+            "where": "",
+            "ms": 39.894,
+            "share": 0.01830152792572591
+          },
+          {
+            "name": "json",
+            "where": "node_modules/hono/dist/context.js:336",
+            "ms": 24.946,
+            "share": 0.011444074688804295
+          },
+          {
+            "name": "plain",
+            "where": "server/dist/adapters/duckdb/cache.js:23",
+            "ms": 22.708,
+            "share": 0.010417383469629116
+          },
+          {
+            "name": "writeUtf8String",
+            "where": "",
+            "ms": 8.653,
+            "share": 0.003969597461806445
+          },
+          {
+            "name": "(garbage collector)",
+            "where": "",
+            "ms": 7.304,
+            "share": 0.003350738456146339
+          },
+          {
+            "name": "convertRowObjectsFromChunks",
+            "where": "node_modules/@duckdb/node-api/lib/convertRowObjectsFromChunks.js:4",
+            "ms": 5.058,
+            "share": 0.00232037720580342
+          },
+          {
+            "name": "(anonymous)",
+            "where": "node_modules/@duckdb/node-api/lib/convertRowObjectsFromChunks.js:10",
+            "ms": 4.561,
+            "share": 0.002092376519507592
+          },
+          {
+            "name": "convertRowObjects",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBResultReader.js:200",
+            "ms": 4.544,
+            "share": 0.002084577703276145
+          },
+          {
+            "name": "(anonymous)",
+            "where": "server/dist/adapters/duckdb/state.js:16",
+            "ms": 4.281,
+            "share": 0.0019639254286367026
+          },
+          {
+            "name": "writeString",
+            "where": "",
+            "ms": 4.201,
+            "share": 0.0019272251169593058
+          },
+          {
+            "name": "visitRowValues",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBDataChunk.js:205",
+            "ms": 3.571,
+            "share": 0.001638210162499805
+          },
+          {
+            "name": "get type",
+            "where": "node_modules/@duckdb/node-api/lib/vectors/DuckDBDoubleVector.js:28",
+            "ms": 3.431,
+            "share": 0.0015739846170643604
+          },
+          {
+            "name": "fetchChunk",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBResult.js:186",
+            "ms": 2.63,
+            "share": 0.0012065227463944237
+          },
+          {
+            "name": "(anonymous)",
+            "where": "server/dist/adapters/duckdb/cache.js:117",
+            "ms": 2.471,
+            "share": 0.0011335808769355974
+          },
+          {
+            "name": "inst._zod.parse",
+            "where": "node_modules/zod/v4/core/schemas.js:1199",
+            "ms": 2.003,
+            "share": 0.0009188840536228254
+          },
+          {
+            "name": "decodeUTF8",
+            "where": "",
+            "ms": 1.981,
+            "share": 0.0009087914679115413
+          },
+          {
+            "name": "run",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBPreparedStatement.js:193",
+            "ms": 1.874,
+            "share": 0.0008597048010430229
+          },
+          {
+            "name": "vectorData",
+            "where": "node_modules/@duckdb/node-api/lib/vectors/dataAccessors.js:342",
+            "ms": 1.857,
+            "share": 0.0008519059848115761
+          },
+          {
+            "name": "runChecks",
+            "where": "node_modules/zod/v4/core/schemas.js:34",
+            "ms": 1.81,
+            "share": 0.0008303445517011053
+          },
+          {
+            "name": "stringFromValue",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBValueConverters.js:81",
+            "ms": 1.443,
+            "share": 0.0006619818718810469
+          },
+          {
+            "name": "onFinish",
+            "where": "node:_http_outgoing:1158",
+            "ms": 1.426,
+            "share": 0.0006541830556496001
+          },
+          {
+            "name": "numberFromValue",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBValueConverters.js:66",
+            "ms": 1.376,
+            "share": 0.000631245360851227
+          },
+          {
+            "name": "get columnCount",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBDataChunk.js:34",
+            "ms": 1.374,
+            "share": 0.0006303278530592921
+          },
+          {
+            "name": "get type",
+            "where": "node_modules/@duckdb/node-api/lib/vectors/DuckDBVarCharVector.js:36",
+            "ms": 1.368,
+            "share": 0.0006275753296834873
+          }
+        ]
+      }
+    },
+    {
+      "id": "L3",
+      "label": "Open the dashboard (last year) ×10",
+      "usage": {
+        "wallMs": 1177.169790999993,
+        "containerCpuMs": 1546.1349999999802,
+        "nodeCpuMs": 1370,
+        "childCpuMs": 0,
+        "peakBytes": 1828343808,
+        "peakRssBytes": 1702440960
+      },
+      "heapUsedBytes": 201068448,
+      "profile": {
+        "totalMs": 1300.588,
+        "areas": [
+          {
+            "area": "idle (waiting for I/O, child processes, DuckDB threads)",
+            "ms": 1015.338,
+            "share": 0.7806761249527137
+          },
+          {
+            "area": "native code",
+            "ms": 150.519,
+            "share": 0.11573149990619627
+          },
+          {
+            "area": "package @duckdb/node-api",
+            "ms": 72.551,
+            "share": 0.05578323035427053
+          },
+          {
+            "area": "V8 and native code",
+            "ms": 14.35,
+            "share": 0.01103347101464876
+          },
+          {
+            "area": "node built-ins",
+            "ms": 14.058,
+            "share": 0.010808957179368101
+          },
+          {
+            "area": "server adapters/duckdb",
+            "ms": 11.793,
+            "share": 0.009067437189947932
+          },
+          {
+            "area": "package hono",
+            "ms": 7.329,
+            "share": 0.005635143488945
+          },
+          {
+            "area": "garbage collection",
+            "ms": 4.458,
+            "share": 0.003427680403017712
+          },
+          {
+            "area": "package zod",
+            "ms": 3.323,
+            "share": 0.002554998200813786
+          },
+          {
+            "area": "package @hono/node-server",
+            "ms": 2.494,
+            "share": 0.0019175941958560281
+          },
+          {
+            "area": "server app/widgets",
+            "ms": 1.929,
+            "share": 0.0014831753022479064
+          },
+          {
+            "area": "package pino",
+            "ms": 1.135,
+            "share": 0.0008726822022039262
+          },
+          {
+            "area": "server domain/period",
+            "ms": 0.662,
+            "share": 0.0005090005443691623
+          },
+          {
+            "area": "server adapters/logs",
+            "ms": 0.649,
+            "share": 0.0004990050654011878
+          }
+        ],
+        "functions": [
+          {
+            "name": "(anonymous)",
+            "where": "",
+            "ms": 138.228,
+            "share": 0.10628115898347516
+          },
+          {
+            "name": "getItem",
+            "where": "node_modules/@duckdb/node-api/lib/vectors/DuckDBVarCharVector.js:42",
+            "ms": 50.024,
+            "share": 0.03846260306876582
+          },
+          {
+            "name": "(program)",
+            "where": "",
+            "ms": 14.35,
+            "share": 0.01103347101464876
+          },
+          {
+            "name": "writeUtf8String",
+            "where": "",
+            "ms": 9.152,
+            "share": 0.007036817193454037
+          },
+          {
+            "name": "plain",
+            "where": "server/dist/adapters/duckdb/cache.js:23",
+            "ms": 5.074,
+            "share": 0.0039013123295001955
+          },
+          {
+            "name": "(garbage collector)",
+            "where": "",
+            "ms": 4.458,
+            "share": 0.003427680403017712
+          },
+          {
+            "name": "json",
+            "where": "node_modules/hono/dist/context.js:336",
+            "ms": 3.654,
+            "share": 0.0028094984729983667
+          },
+          {
+            "name": "convertRowObjects",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBResultReader.js:200",
+            "ms": 3.633,
+            "share": 0.0027933519300501
+          },
+          {
+            "name": "fetchChunk",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBResult.js:186",
+            "ms": 2.572,
+            "share": 0.0019775670696638753
+          },
+          {
+            "name": "(anonymous)",
+            "where": "server/dist/adapters/duckdb/state.js:16",
+            "ms": 2.397,
+            "share": 0.0018430125450949878
+          },
+          {
+            "name": "createVector",
+            "where": "node_modules/@duckdb/node-api/lib/vectors/createVector.js:56",
+            "ms": 2.346,
+            "share": 0.0018037995122206264
+          },
+          {
+            "name": "(anonymous)",
+            "where": "node_modules/@duckdb/node-api/lib/convertRowObjectsFromChunks.js:10",
+            "ms": 2.149,
+            "share": 0.001652329561705936
+          },
+          {
+            "name": "getStringBytes",
+            "where": "node_modules/@duckdb/node-api/lib/vectors/dataAccessors.js:89",
+            "ms": 2.107,
+            "share": 0.0016200364758094032
+          },
+          {
+            "name": "referencedParams",
+            "where": "server/dist/adapters/duckdb/cache.js:37",
+            "ms": 1.938,
+            "share": 0.0014900952492257348
+          },
+          {
+            "name": "runDefinition",
+            "where": "server/dist/app/widgets.js:54",
+            "ms": 1.929,
+            "share": 0.0014831753022479064
+          },
+          {
+            "name": "writeString",
+            "where": "",
+            "ms": 1.871,
+            "share": 0.0014385800883907893
+          },
+          {
+            "name": "getString",
+            "where": "node_modules/@duckdb/node-api/lib/vectors/dataAccessors.js:99",
+            "ms": 1.584,
+            "share": 0.0012179106680978143
+          },
+          {
+            "name": "visitRowValues",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBDataChunk.js:205",
+            "ms": 1.32,
+            "share": 0.0010149255567481784
+          },
+          {
+            "name": "parserOnHeadersComplete",
+            "where": "node:_http_common:77",
+            "ms": 1.319,
+            "share": 0.001014156673750642
+          },
+          {
+            "name": "decodeUTF8",
+            "where": "",
+            "ms": 1.268,
+            "share": 0.0009749436408762806
+          },
+          {
+            "name": "resOnFinish",
+            "where": "node:_http_server:1096",
+            "ms": 1.242,
+            "share": 0.0009549526829403316
+          },
+          {
+            "name": "run",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBConnection.js:49",
+            "ms": 1.189,
+            "share": 0.0009142018840708971
+          },
+          {
+            "name": "bind",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBPreparedStatement.js:179",
+            "ms": 0.725,
+            "share": 0.0005574401732139617
+          },
+          {
+            "name": "DuckDBVarCharType",
+            "where": "node_modules/@duckdb/node-api/lib/types/DuckDBVarCharType.js:7",
+            "ms": 0.717,
+            "share": 0.0005512891092336697
+          },
+          {
+            "name": "cleanup",
+            "where": "node_modules/@hono/node-server/dist/index.mjs:466",
+            "ms": 0.717,
+            "share": 0.0005512891092336697
+          }
+        ]
+      }
+    },
+    {
+      "id": "L3",
+      "label": "Unfold Exchange rates ×10",
+      "usage": {
+        "wallMs": 3166.345874999999,
+        "containerCpuMs": 3815.051999999996,
+        "nodeCpuMs": 3040,
+        "childCpuMs": 0,
+        "peakBytes": 1962921984,
+        "peakRssBytes": 1846468608
+      },
+      "heapUsedBytes": 542274272,
+      "profile": {
+        "totalMs": 3295.712,
+        "areas": [
+          {
+            "area": "idle (waiting for I/O, child processes, DuckDB threads)",
+            "ms": 1211.089,
+            "share": 0.3674741603635269
+          },
+          {
+            "area": "package @duckdb/node-api",
+            "ms": 622.023,
+            "share": 0.1887370619762892
+          },
+          {
+            "area": "server adapters/duckdb",
+            "ms": 458.497,
+            "share": 0.13911925556602034
+          },
+          {
+            "area": "native code",
+            "ms": 338.41,
+            "share": 0.1026819090988533
+          },
+          {
+            "area": "garbage collection",
+            "ms": 282.838,
+            "share": 0.08581999883484964
+          },
+          {
+            "area": "package hono",
+            "ms": 263.519,
+            "share": 0.07995813954617394
+          },
+          {
+            "area": "node built-ins",
+            "ms": 91.227,
+            "share": 0.027680513345826333
+          },
+          {
+            "area": "V8 and native code",
+            "ms": 25.529,
+            "share": 0.007746125875076463
+          },
+          {
+            "area": "package pino",
+            "ms": 1.211,
+            "share": 0.0003674471555767009
+          },
+          {
+            "area": "server adapters/logs",
+            "ms": 0.7,
+            "share": 0.00021239719975531843
+          },
+          {
+            "area": "server app/widgets",
+            "ms": 0.669,
+            "share": 0.00020299103805186862
+          }
+        ],
+        "functions": [
+          {
+            "name": "plain",
+            "where": "server/dist/adapters/duckdb/cache.js:23",
+            "ms": 395.398,
+            "share": 0.11997346855550485
+          },
+          {
+            "name": "(garbage collector)",
+            "where": "",
+            "ms": 282.838,
+            "share": 0.08581999883484964
+          },
+          {
+            "name": "json",
+            "where": "node_modules/hono/dist/context.js:336",
+            "ms": 262.801,
+            "share": 0.0797402807041392
+          },
+          {
+            "name": "decodeUTF8",
+            "where": "",
+            "ms": 175.296,
+            "share": 0.053189113611868996
+          },
+          {
+            "name": "(anonymous)",
+            "where": "",
+            "ms": 111.347,
+            "share": 0.033785415715936344
+          },
+          {
+            "name": "visitRowValues",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBDataChunk.js:205",
+            "ms": 88.067,
+            "share": 0.02672169170121661
+          },
+          {
+            "name": "decode",
+            "where": "node:internal/encoding:482",
+            "ms": 80.047,
+            "share": 0.02428822664116282
+          },
+          {
+            "name": "convertRowObjects",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBResultReader.js:200",
+            "ms": 78.866,
+            "share": 0.02392988222271849
+          },
+          {
+            "name": "convertRowObjectsFromChunks",
+            "where": "node_modules/@duckdb/node-api/lib/convertRowObjectsFromChunks.js:4",
+            "ms": 70.005,
+            "share": 0.02124123709838724
+          },
+          {
+            "name": "get type",
+            "where": "node_modules/@duckdb/node-api/lib/vectors/DuckDBVarCharVector.js:36",
+            "ms": 63.617,
+            "share": 0.019302960938334418
+          },
+          {
+            "name": "getItem",
+            "where": "node_modules/@duckdb/node-api/lib/vectors/DuckDBVarCharVector.js:42",
+            "ms": 59.711,
+            "share": 0.01811778456369974
+          },
+          {
+            "name": "getStringBytes",
+            "where": "node_modules/@duckdb/node-api/lib/vectors/dataAccessors.js:89",
+            "ms": 58.812,
+            "share": 0.017845005874299696
+          },
+          {
+            "name": "(anonymous)",
+            "where": "node_modules/@duckdb/node-api/lib/convertRowObjectsFromChunks.js:10",
+            "ms": 50.985,
+            "share": 0.015470101756464157
+          },
+          {
+            "name": "writeUtf8String",
+            "where": "",
+            "ms": 50.098,
+            "share": 0.01520096416191706
+          },
+          {
+            "name": "(anonymous)",
+            "where": "server/dist/adapters/duckdb/cache.js:131",
+            "ms": 48.538,
+            "share": 0.01472762183103378
+          },
+          {
+            "name": "stringFromValue",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBValueConverters.js:81",
+            "ms": 35.833,
+            "share": 0.01087261265547475
+          },
+          {
+            "name": "(program)",
+            "where": "",
+            "ms": 25.529,
+            "share": 0.007746125875076463
+          },
+          {
+            "name": "get type",
+            "where": "node_modules/@duckdb/node-api/lib/vectors/DuckDBDoubleVector.js:28",
+            "ms": 23.026,
+            "share": 0.00698665417366566
+          },
+          {
+            "name": "getString",
+            "where": "node_modules/@duckdb/node-api/lib/vectors/dataAccessors.js:99",
+            "ms": 23.015,
+            "share": 0.006983316503383791
+          },
+          {
+            "name": "(anonymous)",
+            "where": "node_modules/@duckdb/node-api/lib/createDuckDBValueConverter.js:5",
+            "ms": 17.58,
+            "share": 0.005334203959569283
+          },
+          {
+            "name": "(anonymous)",
+            "where": "server/dist/adapters/duckdb/cache.js:117",
+            "ms": 13.213,
+            "share": 0.004009148857667175
+          },
+          {
+            "name": "getItem",
+            "where": "node_modules/@duckdb/node-api/lib/vectors/DuckDBDoubleVector.js:34",
+            "ms": 11.739,
+            "share": 0.00356190103989669
+          },
+          {
+            "name": "get columnCount",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBDataChunk.js:34",
+            "ms": 10.69,
+            "share": 0.003243608664834791
+          },
+          {
+            "name": "get",
+            "where": "node_modules/@duckdb/node-api/lib/types/index.js:6",
+            "ms": 9.977,
+            "share": 0.0030272669456554457
+          },
+          {
+            "name": "numberFromValue",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBValueConverters.js:66",
+            "ms": 8.596,
+            "share": 0.00260823761299531
+          }
+        ]
+      }
+    },
+    {
+      "id": "L4",
+      "label": "Drill into Spending ×10",
+      "usage": {
+        "wallMs": 677.081291999988,
+        "containerCpuMs": 447.24400000000605,
+        "nodeCpuMs": 240,
+        "childCpuMs": 0,
+        "peakBytes": 1956298752,
+        "peakRssBytes": 1835147264
+      },
+      "heapUsedBytes": 543534104,
+      "profile": {
+        "totalMs": 794.449,
+        "areas": [
+          {
+            "area": "idle (waiting for I/O, child processes, DuckDB threads)",
+            "ms": 777.308,
+            "share": 0.9784240398062053
+          },
+          {
+            "area": "node built-ins",
+            "ms": 4.503,
+            "share": 0.0056680793858384865
+          },
+          {
+            "area": "native code",
+            "ms": 3.765,
+            "share": 0.004739133663709061
+          },
+          {
+            "area": "package @duckdb/node-api",
+            "ms": 2.561,
+            "share": 0.0032236178785548224
+          },
+          {
+            "area": "V8 and native code",
+            "ms": 2.507,
+            "share": 0.00315564624035023
+          },
+          {
+            "area": "package zod",
+            "ms": 1.864,
+            "share": 0.002346280252099254
+          },
+          {
+            "area": "package hono",
+            "ms": 0.692,
+            "share": 0.0008710439562514396
+          },
+          {
+            "area": "package @hono/node-server",
+            "ms": 0.636,
+            "share": 0.000800554849965196
+          },
+          {
+            "area": "server app",
+            "ms": 0.613,
+            "share": 0.0007716039670262031
+          }
+        ],
+        "functions": [
+          {
+            "name": "(program)",
+            "where": "",
+            "ms": 2.507,
+            "share": 0.00315564624035023
+          },
+          {
+            "name": "(anonymous)",
+            "where": "",
+            "ms": 1.939,
+            "share": 0.0024406853051611873
+          },
+          {
+            "name": "readAll",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBResultReader.js:118",
+            "ms": 0.727,
+            "share": 0.0009150996476803419
+          },
+          {
+            "name": "resume",
+            "where": "node:internal/streams/readable:1282",
+            "ms": 0.723,
+            "share": 0.0009100647115170389
+          },
+          {
+            "name": "run",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBPreparedStatement.js:193",
+            "ms": 0.718,
+            "share": 0.00090377104131291
+          },
+          {
+            "name": "addListener",
+            "where": "node:events:615",
+            "ms": 0.717,
+            "share": 0.0009025123072720841
+          },
+          {
+            "name": "json",
+            "where": "node_modules/hono/dist/context.js:336",
+            "ms": 0.692,
+            "share": 0.0008710439562514396
+          },
+          {
+            "name": "Readable.read",
+            "where": "node:internal/streams/readable:657",
+            "ms": 0.682,
+            "share": 0.0008584566158431819
+          },
+          {
+            "name": "fn",
+            "where": "node_modules/zod/v4/core/parse.js:9",
+            "ms": 0.671,
+            "share": 0.0008446105413940983
+          },
+          {
+            "name": "shutdown",
+            "where": "",
+            "ms": 0.668,
+            "share": 0.0008408343392716209
+          },
+          {
+            "name": "normalizeIncomingMethod",
+            "where": "node_modules/@hono/node-server/dist/index.mjs:345",
+            "ms": 0.636,
+            "share": 0.000800554849965196
+          },
+          {
+            "name": "(anonymous)",
+            "where": "server/dist/app.js:28",
+            "ms": 0.613,
+            "share": 0.0007716039670262031
+          },
+          {
+            "name": "webidl.converters.ByteString",
+            "where": "node:internal/deps/undici/undici:5273",
+            "ms": 0.608,
+            "share": 0.0007653102968220741
+          },
+          {
+            "name": "inst._zod.parse",
+            "where": "node_modules/zod/v4/core/schemas.js:1199",
+            "ms": 0.607,
+            "share": 0.0007640515627812484
+          },
+          {
+            "name": "nextTick",
+            "where": "node:internal/process/task_queues:113",
+            "ms": 0.607,
+            "share": 0.0007640515627812484
+          },
+          {
+            "name": "removeAt",
+            "where": "node:internal/priority_queue:94",
+            "ms": 0.595,
+            "share": 0.000748946754291339
+          },
+          {
+            "name": "writeUtf8String",
+            "where": "",
+            "ms": 0.589,
+            "share": 0.0007413943500463844
+          },
+          {
+            "name": "deduplicatedColumnNames",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBResult.js:103",
+            "ms": 0.587,
+            "share": 0.0007388768819647328
+          },
+          {
+            "name": "runChecks",
+            "where": "node_modules/zod/v4/core/schemas.js:34",
+            "ms": 0.586,
+            "share": 0.0007376181479239071
+          },
+          {
+            "name": "IncomingMessage",
+            "where": "node:_http_incoming:58",
+            "ms": 0.571,
+            "share": 0.0007187371373115203
+          },
+          {
+            "name": "writeString",
+            "where": "",
+            "ms": 0.569,
+            "share": 0.0007162196692298687
+          },
+          {
+            "name": "destroySync",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBPreparedStatementWeakRefCollection.js:15",
+            "ms": 0.529,
+            "share": 0.0006658703075968376
+          }
+        ]
+      }
+    },
+    {
+      "id": "L2",
+      "label": "Switch the main currency ×10",
+      "usage": {
+        "wallMs": 1862.4414169999945,
+        "containerCpuMs": 3071.3709999999846,
+        "nodeCpuMs": 2520,
+        "childCpuMs": 0,
+        "peakBytes": 2119655424,
+        "peakRssBytes": 1997000704
+      },
+      "heapUsedBytes": 64293048,
+      "profile": {
+        "totalMs": 1975.238,
+        "areas": [
+          {
+            "area": "idle (waiting for I/O, child processes, DuckDB threads)",
+            "ms": 1635.082,
+            "share": 0.8277898663350948
+          },
+          {
+            "area": "native code",
+            "ms": 101.511,
+            "share": 0.051391781648591206
+          },
+          {
+            "area": "V8 and native code",
+            "ms": 84.667,
+            "share": 0.04286420168101262
+          },
+          {
+            "area": "package @duckdb/node-api",
+            "ms": 40.958,
+            "share": 0.020735729061510562
+          },
+          {
+            "area": "server adapters/duckdb",
+            "ms": 31.537,
+            "share": 0.01596617724041356
+          },
+          {
+            "area": "package hono",
+            "ms": 30.495,
+            "share": 0.01543864587457309
+          },
+          {
+            "area": "garbage collection",
+            "ms": 26.824,
+            "share": 0.013580135659601526
+          },
+          {
+            "area": "node built-ins",
+            "ms": 12.451,
+            "share": 0.006303544180498755
+          },
+          {
+            "area": "package zod",
+            "ms": 4.81,
+            "share": 0.0024351495870371066
+          },
+          {
+            "area": "package pino",
+            "ms": 2.376,
+            "share": 0.0012028930184615728
+          },
+          {
+            "area": "package @hono/node-server",
+            "ms": 1.943,
+            "share": 0.0009836789288176918
+          },
+          {
+            "area": "server domain/widget",
+            "ms": 0.731,
+            "share": 0.0003700819850569906
+          },
+          {
+            "area": "server adapters/logs",
+            "ms": 0.644,
+            "share": 0.00032603665988604916
+          },
+          {
+            "area": "server app/settings",
+            "ms": 0.615,
+            "share": 0.0003113548848290687
+          },
+          {
+            "area": "server http/validate",
+            "ms": 0.594,
+            "share": 0.0003007232546153932
+          }
+        ],
+        "functions": [
+          {
+            "name": "(program)",
+            "where": "",
+            "ms": 84.667,
+            "share": 0.04286420168101262
+          },
+          {
+            "name": "(anonymous)",
+            "where": "",
+            "ms": 81.024,
+            "share": 0.04101986697299262
+          },
+          {
+            "name": "(garbage collector)",
+            "where": "",
+            "ms": 26.824,
+            "share": 0.013580135659601526
+          },
+          {
+            "name": "plain",
+            "where": "server/dist/adapters/duckdb/cache.js:23",
+            "ms": 22.998,
+            "share": 0.01164315388829093
+          },
+          {
+            "name": "json",
+            "where": "node_modules/hono/dist/context.js:336",
+            "ms": 21.317,
+            "share": 0.010792117203091476
+          },
+          {
+            "name": "writeUtf8String",
+            "where": "",
+            "ms": 11.163,
+            "share": 0.005651470860726657
+          },
+          {
+            "name": "convertRowObjects",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBResultReader.js:200",
+            "ms": 5.743,
+            "share": 0.002907497729387547
+          },
+          {
+            "name": "convertRowObjectsFromChunks",
+            "where": "node_modules/@duckdb/node-api/lib/convertRowObjectsFromChunks.js:4",
+            "ms": 4.864,
+            "share": 0.002462488064729415
+          },
+          {
+            "name": "get type",
+            "where": "node_modules/@duckdb/node-api/lib/vectors/DuckDBDoubleVector.js:28",
+            "ms": 4.527,
+            "share": 0.0022918757132051933
+          },
+          {
+            "name": "writeString",
+            "where": "",
+            "ms": 4.283,
+            "share": 0.0021683462954843924
+          },
+          {
+            "name": "(anonymous)",
+            "where": "server/dist/adapters/duckdb/state.js:16",
+            "ms": 3.273,
+            "share": 0.0016570155090171411
+          },
+          {
+            "name": "(anonymous)",
+            "where": "node_modules/@duckdb/node-api/lib/convertRowObjectsFromChunks.js:10",
+            "ms": 3.249,
+            "share": 0.0016448650744872264
+          },
+          {
+            "name": "decodeUTF8",
+            "where": "",
+            "ms": 3.115,
+            "share": 0.0015770251483618683
+          },
+          {
+            "name": "decode",
+            "where": "node:internal/encoding:482",
+            "ms": 2.382,
+            "share": 0.0012059306270940514
+          },
+          {
+            "name": "run",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBConnection.js:49",
+            "ms": 2.133,
+            "share": 0.0010798698688461847
+          },
+          {
+            "name": "getItem",
+            "where": "node_modules/@duckdb/node-api/lib/vectors/DuckDBDoubleVector.js:34",
+            "ms": 2.053,
+            "share": 0.001039368420413135
+          },
+          {
+            "name": "fetchChunk",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBResult.js:186",
+            "ms": 1.927,
+            "share": 0.0009755786391310819
+          },
+          {
+            "name": "(anonymous)",
+            "where": "server/dist/adapters/duckdb/cache.js:131",
+            "ms": 1.908,
+            "share": 0.0009659595451282327
+          },
+          {
+            "name": "numberFromValue",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBValueConverters.js:66",
+            "ms": 1.822,
+            "share": 0.0009224204880627044
+          },
+          {
+            "name": "nextTick",
+            "where": "node:internal/process/task_queues:113",
+            "ms": 1.735,
+            "share": 0.0008783751628917629
+          },
+          {
+            "name": "getColumnVector",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBDataChunk.js:64",
+            "ms": 1.727,
+            "share": 0.0008743250180484579
+          },
+          {
+            "name": "vectorData",
+            "where": "node_modules/@duckdb/node-api/lib/vectors/dataAccessors.js:342",
+            "ms": 1.556,
+            "share": 0.0007877531720228145
+          },
+          {
+            "name": "visitRowValues",
+            "where": "node_modules/@duckdb/node-api/lib/DuckDBDataChunk.js:205",
+            "ms": 1.401,
+            "share": 0.0007092816156837808
+          },
+          {
+            "name": "getStringBytes",
+            "where": "node_modules/@duckdb/node-api/lib/vectors/dataAccessors.js:89",
+            "ms": 1.356,
+            "share": 0.0006864995509401905
+          },
+          {
+            "name": "referencedParams",
+            "where": "server/dist/adapters/duckdb/cache.js:37",
+            "ms": 1.349,
+            "share": 0.0006829556742022987
+          }
+        ]
+      }
+    }
+  ]
+}
