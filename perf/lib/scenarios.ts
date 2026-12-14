@@ -4,6 +4,7 @@
 // container's CPU and memory counters.
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
+import http from "node:http";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { PERF_ROOT } from "../paths.ts";
@@ -116,16 +117,39 @@ export async function k6(
   };
 }
 
-export async function json<T>(
+/**
+ * One JSON request, over node:http rather than fetch: fetch gives up on a response
+ * that takes more than five minutes to start, and a save on the large journal can.
+ */
+export function json<T>(
   server: PerfServer,
   path: string,
-  init?: RequestInit,
-): Promise<{ status: number; body: T; headers: Headers }> {
-  const response = await fetch(`${server.baseUrl}${path}`, {
-    ...init,
-    headers: { "content-type": "application/json", ...init?.headers },
+  init: { method?: string; headers?: Record<string, string>; body?: string } = {},
+): Promise<{ status: number; body: T }> {
+  return new Promise((resolve, reject) => {
+    const request = http.request(
+      `${server.baseUrl}${path}`,
+      {
+        method: init.method ?? "GET",
+        headers: { "content-type": "application/json", ...init.headers },
+      },
+      (response) => {
+        let text = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk: string) => {
+          text += chunk;
+        });
+        response.on("end", () =>
+          resolve({
+            status: response.statusCode ?? 0,
+            body: (text ? JSON.parse(text) : null) as T,
+          }),
+        );
+      },
+    );
+    request.on("error", reject);
+    request.end(init.body);
   });
-  return { status: response.status, body: (await response.json()) as T, headers: response.headers };
 }
 
 /** L5: one save of a journal file from the editor, as the page sends it. */
