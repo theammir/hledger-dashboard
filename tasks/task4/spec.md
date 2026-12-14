@@ -1,4 +1,4 @@
-> 🤖 Written by AI from the author's explicit and implicit acceptance criteria: [tasks/task4/ai/01-task4-input.md](/tasks/task4/ai/01-task4-input.md) (the assignment), [tasks/task4/ai/03-scope-answers.md](/tasks/task4/ai/03-scope-answers.md), [tasks/task4/ai/04-blue-green-and-vps.md](/tasks/task4/ai/04-blue-green-and-vps.md) and [tasks/task4/ai/05-deploy-webhook.md](/tasks/task4/ai/05-deploy-webhook.md); reviewed by the author.
+> 🤖 Written by AI from the author's explicit and implicit acceptance criteria: [tasks/task4/ai/01-task4-input.md](/tasks/task4/ai/01-task4-input.md) (the assignment), [tasks/task4/ai/03-scope-answers.md](/tasks/task4/ai/03-scope-answers.md), [tasks/task4/ai/04-blue-green-and-vps.md](/tasks/task4/ai/04-blue-green-and-vps.md), [tasks/task4/ai/05-deploy-webhook.md](/tasks/task4/ai/05-deploy-webhook.md) and [tasks/task4/ai/10-staging-host.md](/tasks/task4/ai/10-staging-host.md); reviewed by the author.
 
 # Task 4: Specification
 
@@ -17,9 +17,10 @@ commit it runs, and migrations change its data on start without long downtime.
 - **Merge policy:** `master` takes changes only through a PR whose four checks are
   green; this applies to the author too; merges are merge commits.
 - **CD:** a push to `master` builds an ARM image tagged with the commit, pushes it to
-  GHCR, and calls a signed webhook on the author's VPS, which deploys it; plain HTTP
-  on port 18787; staging runs the image's test journal with the assistant off
-  ([ADR 0033](/adr/0033-cd-to-a-vps-through-a-signed-webhook.md)).
+  GHCR, and calls a signed webhook on the author's VPS, which deploys it; the app
+  and the hook listen on localhost, behind the author's reverse proxy and Cloudflare
+  at `https://hledger.ammir.dev`; staging runs the image's test journal with the
+  assistant off ([ADR 0033](/adr/0033-cd-to-a-vps-through-a-signed-webhook.md)).
 - **`/version`** returns the deployed commit's SHA (needed in task 5).
 - **Migrations** of `state.duckdb` in four steps on start: structure, seed, data
   updates, indexes; `/api/ready` for readiness
@@ -72,7 +73,9 @@ From the assignment, plus the reachability and operational state of staging
       to the real runs.
 - [ ] AC3: A commit to `master` deploys to staging without a person (D1), with a link
       to the real run; `/version` on staging returns that commit's SHA.
-- [ ] AC4: Staging is reachable from the internet at `http://<vps>:18787` and
+- [ ] AC4: Staging is reachable from the internet at `https://hledger.ammir.dev`
+      (amended by the author from `http://<vps>:18787`; see
+      [tasks/task4/ai/10-staging-host.md](/tasks/task4/ai/10-staging-host.md)) and
       operational: `/api/ready` answers 200, the dashboard shows the test journal,
       and an edit made on staging is still there after the next deploy.
 - [ ] AC5: CI has no access to the staging database and no SSH to the VPS: its only
