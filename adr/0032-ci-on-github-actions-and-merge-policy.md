@@ -51,6 +51,20 @@ tests need hledger, pricehist and git at the versions the Nix flake pins
   reported back and a second service to run. A self-hosted runner would sit on a
   machine of the author's, against the rule that CI does not reach staging.
 
+### Option D: GitHub Actions, jobs run in a Docker container (`container:`)
+
+- Pro: a familiar setup; with the image already cached on the runner, a job starts
+  quickly.
+- Con: the app image holds only the runtime (no pnpm, Biome, TypeScript or
+  devDependencies), so CI would need a second image with the tools, built and
+  published separately and rebuilt on every `flake.lock` change, or its versions
+  drift from the dev shell. Public images instead (Node, hledger, pricehist) have the
+  hledger problem of Option B.
+- Con: `pnpm test:all` itself runs `docker build` and `docker run`; inside a container
+  job that needs the host's Docker socket or Docker-in-Docker, and the test container's
+  paths and network differ from the author's machine.
+- Con: a cold pull of a tools image costs about as much as a cold Nix download.
+
 For conventional commits:
 
 - **commitlint** with `@commitlint/config-conventional`, over the PR's commits
@@ -75,6 +89,8 @@ every push to `master`:
 | `commits`  | commitlint over the PR's commits; merge commits are skipped (PRs only)  |
 
 Each job enters the flake's dev shell, with the Nix store and the pnpm store cached.
+Jobs run on GitHub's ARM Linux runner (`ubuntu-24.04-arm`), the platform staging runs
+on (ADR 0033).
 
 **Merge policy for `master`**, set as a branch protection rule through the GitHub
 API: a pull request is required; the four jobs are required status checks; the rule
@@ -87,6 +103,10 @@ PR. PRs are merged with a merge commit, as [AGENTS.md](/AGENTS.md) requires.
 - Positive: a PR that breaks formatting, types, the build, a test, the image or a
   commit message cannot be merged; the audit shows each one failing.
 - Positive: skipping the hooks locally no longer reaches `master`.
+- Negative / trade-off: the flake pins the same versions on every platform, but the
+  author works on macOS (darwin-arm64) and CI and staging run Linux (linux-arm64).
+  A bug in one platform's build of a tool, such as hledger, shows up only there;
+  CI on Linux catches the ones staging would hit.
 - Negative / trade-off: `test-all` builds the image and runs a browser; it is the
   slowest job (several minutes on a cold cache).
 - Negative / trade-off: commitlint adds two dev dependencies, which must pass the
