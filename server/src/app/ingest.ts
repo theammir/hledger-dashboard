@@ -61,15 +61,18 @@ export function createIngest(
       return { revision, skipped: true };
     }
     const mainFile = repo.mainFile();
+    const stage = performance.now();
     const [snapshot, journalPrices] = await Promise.all([
       ledger.snapshot(mainFile),
       ledger.prices(mainFile),
     ]);
+    const readMs = performance.now() - stage;
     const commodities = snapshot.commodities.map((c) => c.symbol);
     const currencies = snapshot.commodities
       .filter((c) => c.kind === "currency")
       .map((c) => c.symbol);
     const firstDate = snapshot.txns.map((t) => t.date).sort()[0] ?? today;
+    const ratesStage = performance.now();
     const rates = await ledger.rates(mainFile, {
       commodities,
       currencies,
@@ -77,6 +80,7 @@ export function createIngest(
       to: today,
       extraPrices: pending,
     });
+    const ratesMs = performance.now() - ratesStage;
 
     const valued = new Set(rates.map((r) => `${r.commodity}|${r.currency}`));
     const used = new Set(snapshot.txns.flatMap((t) => t.postings.map((p) => p.commodity)));
@@ -88,6 +92,7 @@ export function createIngest(
       }
     }
 
+    const replaceStage = performance.now();
     await cache.replace({
       key,
       ingestedAt: clock.now().toISOString(),
@@ -99,6 +104,13 @@ export function createIngest(
         ...pending.map((p) => ({ ...p, origin: "pending" as const })),
       ],
       rates,
+    });
+    // Where an ingest spends its time, for the measurements of task 5 (LOG_LEVEL=debug).
+    log.debug({
+      event: "ingest.stages",
+      readMs: Math.round(readMs),
+      ratesMs: Math.round(ratesMs),
+      replaceMs: Math.round(performance.now() - replaceStage),
     });
     log.info({
       event: "ingest.done",
