@@ -7,7 +7,12 @@
   };
 
   outputs =
-    { nixpkgs, flake-utils, ... }:
+    {
+      self,
+      nixpkgs,
+      flake-utils,
+      ...
+    }:
     flake-utils.lib.eachDefaultSystem (
       system:
       let
@@ -25,6 +30,17 @@
             pricehist
             lefthook
             git
+          ];
+        };
+
+        # Measurements for task 5 (the Makefile and perf/): the default shell plus
+        # the load generator. A separate shell, so CI and the default shell never
+        # download k6.
+        devShells.perf = pkgs.mkShell {
+          inputsFrom = [ self.devShells.${system}.default ];
+          packages = with pkgs; [
+            k6
+            gnumake
           ];
         };
 
