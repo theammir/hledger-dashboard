@@ -2,8 +2,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 
 /** The commit the running build was made from (ADR 0033). */
-export interface Version {
-  sha: string;
+export interface Version {   sha : string
 }
 
 const SHA = /^[0-9a-f]{40}$/;
