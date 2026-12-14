@@ -8,3 +8,6 @@ before the spec was drafted; the exported chat turns are added at the end of the
 | --- | --- | --- |
 | [01-task4-input.md](/tasks/task4/ai/01-task4-input.md) | 1 | **Author's input:** assignment text for task 4 (CI that blocks the merge, CD to staging, an audit that CI fails on violations, migrations without downtime, blue-green, `/version`) |
 | [02-tag-task3.md](/tasks/task4/ai/02-tag-task3.md) | 2 | Author asks to tag task 3 and update the README before the scope is discussed |
+| [03-scope-answers.md](/tasks/task4/ai/03-scope-answers.md) | 3 | **Author's answers:** how `state.duckdb` migrates; blue-green makes little sense for one user; every commit conventional, PR titles free; `/version`; staging on a VPS over plain HTTP, with its own test journal taken from the dev environment; assistant off |
+| [04-blue-green-and-vps.md](/tasks/task4/ai/04-blue-green-and-vps.md) | 4 | **Author's answers:** blue-green out of scope (one writer, one instance); maybe a webhook for an instant deploy; ARM VPS with Docker, a 5-digit port, manual one-time setup; branch protection allowed; staging uses the repo's test journal |
+| [05-deploy-webhook.md](/tasks/task4/ai/05-deploy-webhook.md) | 5 | Author confirms: the deploy is triggered by a webhook from CI, not by a timer on the VPS |
