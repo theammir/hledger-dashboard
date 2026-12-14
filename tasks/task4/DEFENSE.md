@@ -108,8 +108,20 @@
 | VPS після [setup-vps.sh](/deploy/setup-vps.sh)                                               | сервіс `hledger-deploy-webhook` активний; непідписаний запит на `127.0.0.1:9000/hooks/deploy` — 403; `hledger.ammir.dev` резолвиться через Cloudflare                                                                                                                                                                                                                                                                                                                                                                                                        |
 | CI без доступу до БД і SSH (AC5)                                                             | у [ci.yml](/.github/workflows/ci.yml) немає SSH і з'єднань з базою; до VPS — лише підписаний POST на `/hooks/deploy` і GET `/version`                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
-Деплой після мержу в `master` (AC3, AC4): посилання на прогін і перевірка стейджингу
-(`/version`, `/api/ready`, дешборд, правка, що переживає наступний деплой) — окремим PR після мержу.
+Деплой після мержу PR #4 (AC3, AC4), merge-коміт [`d7e8baf`](https://github.com/theammir/hledger-dashboard/commit/d7e8baf), прогін
+[49379956915](https://github.com/theammir/hledger-dashboard/actions/runs/49379956915):
+
+| Що                                       | Результат                                                                                                                                               |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `publish` на `master`                    | образ, що пройшов `test:all`, запушено як `ghcr.io/theammir/hledger-dashboard:sha-d7e8baf…` і `:staging`; анонімний pull працює (пакет публічний)       |
+| `deploy`, спроба 1                       | червоний: вебхук відповів 500 — підпис не збігся, бо `setup-vps.sh` вперше запущено без файлу з секретом і він згенерував новий                         |
+| `deploy`, спроба 2, після нового секрету | зелений за ~1 хв, без участі людини: вебхук прийняв запит, `deploy.sh` запустив образ, CI дочекався `/version`                                          |
+| `https://hledger.ammir.dev/version`      | `{"sha":"d7e8bafaebb7e496451d601e5ac34d7802ff19c5"}`                                                                                                    |
+| `/api/ready`                             | 200, `{"ready":true,"steps":{"ingest":"done","data":"done","index":"done"}}`                                                                            |
+| `/` і `/api/dashboard`                   | веб-застосунок; 8 віджетів із тестового журналу                                                                                                         |
+| `POST /hooks/deploy` без підпису         | 403                                                                                                                                                     |
+| контейнер на VPS                         | `sha-d7e8baf…`, `healthy`, слухає лише `127.0.0.1:18787`                                                                                                |
+| правка на стейджингу                     | коментар у `2025.journal` через API редактора, ревізія `b628525`; перевірка, що вона пережила наступний деплой, — у повідомленні тегу `task4-submitted` |
 
 <!--  -->
 
