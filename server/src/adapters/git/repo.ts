@@ -40,6 +40,12 @@ export async function createGitRepo(options: GitRepoOptions): Promise<Repo> {
     await mkdir(dirname(root), { recursive: true });
     await git(dirname(root), ["clone", "--branch", options.branch, options.remote, root]);
   }
+  // Every commit git makes here, including those a rebase rewrites, needs a committer.
+  // Without one in the copy's own config git falls back to the machine's: on a Mac it
+  // makes one up from the host name, but on Linux (CI, the Docker image) it refuses,
+  // and a save that only needed a rebase would fail as if it conflicted.
+  await run(["config", "user.name", options.author.name]);
+  await run(["config", "user.email", options.author.email]);
 
   const inside = (path: string): string => {
     const parts = normalize(path).split(sep);
@@ -133,16 +139,7 @@ export async function createGitRepo(options: GitRepoOptions): Promise<Repo> {
         }
         await run(["add", "--", ...targets.map(({ target }) => relative(root, target))]);
         if ((await run(["status", "--porcelain"])).trim() === "") return current;
-        await run([
-          "-c",
-          `user.name=${options.author.name}`,
-          "-c",
-          `user.email=${options.author.email}`,
-          "commit",
-          "--quiet",
-          "-m",
-          request.message,
-        ]);
+        await run(["commit", "--quiet", "-m", request.message]);
         await publish(true);
         return head();
       }),

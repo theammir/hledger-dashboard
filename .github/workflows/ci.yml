@@ -1,0 +1,152 @@
+# CI and CD in one workflow (ADR 0032, ADR 0033).
+#
+# On a pull request: check, test, test-all and commits must pass before the merge
+# (branch protection requires them, admins included).
+# On a push to master: the same checks, with publish in place of test-all: it runs
+# the same tests and then pushes the image it tested to GHCR. deploy then asks the
+# staging VPS to run that image.
+#
+# Every command runs in the project's dev shell (.github/actions/setup), so the tool
+# versions are the flake's. CI never connects to a database or over SSH: the signed
+# deploy webhook is its only way to the VPS.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # A new push to a PR replaces the old run; runs on master always finish, each
+  # one deploys its own commit.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: check (format, lint, types, build)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup
+      - name: Format and lint
+        run: nix develop --command pnpm exec biome ci .
+      - name: Typecheck
+        run: nix develop --command pnpm typecheck
+      - name: Build
+        run: nix develop --command pnpm build
+
+  test:
+    name: test (unit and in-process)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup
+      - name: Tests, with coverage
+        run: nix develop --command pnpm test
+
+  # The same build and tests run as two jobs, because a job's permissions cannot
+  # depend on the event: only publish, on master, may write packages (ADR 0033).
+  test-all:
+    name: test-all (integration and E2E against the image)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/test-image
+        with:
+          git-sha: ${{ github.sha }}
+
+  publish:
+    name: test-all and push the image
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/theammir/hledger-dashboard
+      SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/test-image
+        with:
+          git-sha: ${{ github.sha }}
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The image the tests ran, not a rebuild: staging runs exactly what passed.
+      - name: Push the tested image
+        run: |
+          docker tag hledger-dashboard:test "$IMAGE:sha-$SHA"
+          docker tag hledger-dashboard:test "$IMAGE:staging"
+          docker push "$IMAGE:sha-$SHA"
+          docker push "$IMAGE:staging"
+
+  commits:
+    name: commits (conventional messages)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      # Every commit of the PR, not only its title: the history is what reviewers
+      # cite from DEFENSE.md. Merge commits are ignored by commitlint's defaults.
+      - name: Commit messages
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: nix develop --command pnpm exec commitlint --from "$BASE" --to "$HEAD" --verbose
+
+  deploy:
+    name: deploy (staging)
+    if: github.event_name == 'push'
+    needs: [check, test, publish]
+    runs-on: ubuntu-24.04-arm
+    environment: staging
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    env:
+      SHA: ${{ github.sha }}
+    steps:
+      # The VPS's webhook checks the signature and the age of sentAt, then runs
+      # deploy/deploy.sh in the background, so the answer only means "accepted".
+      - name: Ask the VPS to deploy
+        env:
+          DEPLOY_HOOK_URL: ${{ secrets.DEPLOY_HOOK_URL }}
+          DEPLOY_HOOK_SECRET: ${{ secrets.DEPLOY_HOOK_SECRET }}
+        run: |
+          body=$(printf '{"sha":"%s","sentAt":%d}' "$SHA" "$(date +%s)")
+          signature=$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$DEPLOY_HOOK_SECRET" -r | cut -d' ' -f1)
+          curl --fail-with-body --silent --show-error --max-time 30 \
+            --request POST \
+            --header 'Content-Type: application/json' \
+            --header "X-Signature: sha256=$signature" \
+            --data "$body" \
+            "$DEPLOY_HOOK_URL/hooks/deploy"
+      # The proof that the deploy worked: staging serves this commit.
+      - name: Wait for staging to serve the commit
+        env:
+          STAGING_URL: ${{ secrets.STAGING_URL }}
+        run: |
+          for attempt in $(seq 60); do
+            served=$(curl --silent --max-time 5 "$STAGING_URL/version" | jq -r '.sha // empty' || true)
+            if [ "$served" = "$SHA" ]; then
+              echo "Staging serves $SHA."
+              exit 0
+            fi
+            echo "Attempt $attempt: staging serves '${served:-nothing}', waiting for $SHA."
+            sleep 10
+          done
+          echo "::error::Staging did not serve $SHA within 10 minutes."
+          exit 1

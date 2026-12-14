@@ -20,9 +20,10 @@ import { createPricehistFeed } from "./adapters/pricehist/feed.ts";
 import { systemClock } from "./adapters/system-clock.ts";
 import { createUseCases } from "./app/use-cases.ts";
 import { createApp } from "./app.ts";
-import { withWebApp } from "./http/web.ts";
+import { createServerApp, versionFrom } from "./http/web.ts";
 import { startPolling } from "./jobs/poll-timer.ts";
 import { startPriceTimer } from "./jobs/price-timer.ts";
+import { createReadiness } from "./jobs/readiness.ts";
 import { createSyncRunner } from "./jobs/sync-runner.ts";
 import { runProcess } from "./platform/context.ts";
 import { log, setLogSink } from "./platform/log.ts";
@@ -66,17 +67,19 @@ const inference =
     : null;
 if (inference) log.info({ event: "assistant.on", model: inference.model });
 else log.warn({ event: "assistant.off", reason: "AI_API_KEY or AI_MODEL is not set" });
+// Opening the state store runs step 1 of ADR 0034, the structure migrations.
+const state = await createDuckDbState({
+  path: join(dataDir, "state.duckdb"),
+  clock,
+  defaultCurrency: accounts.defaultCurrency,
+});
 const deps: Deps = {
   clock,
   ledger: createHledgerLedger(),
   draw: createEchartsDrawer(),
   docs: createOptionDocs(),
   cache: await createDuckDbCache({ path: join(dataDir, "cache.duckdb") }),
-  state: await createDuckDbState({
-    path: join(dataDir, "state.duckdb"),
-    clock,
-    defaultCurrency: accounts.defaultCurrency,
-  }),
+  state,
   repo: await createGitRepo({
     remote,
     branch,
@@ -100,10 +103,44 @@ const sync = createSyncRunner({
   record: (run) => deps.state.recordSyncRun(run),
 });
 
-await runProcess("startup", async () => {
-  await app.ingest.run();
-  await app.widgets.seedPresets();
+// Start-up in the steps of ADR 0034. Step 1 (structure migrations) ran when the
+// state store opened, above; step 2 is the seed. Then the server listens, answering
+// only /api/health, /api/ready and /version until the first ingest is done.
+await runProcess("startup", () => app.widgets.seedPresets());
+const readiness = createReadiness();
+
+const secret = process.env.SYNC_WEBHOOK_SECRET;
+if (!secret) log.warn({ event: "webhook.off", reason: "SYNC_WEBHOOK_SECRET is not set" });
+const webhook = secret ? { secret, branch } : null;
+
+const port = Number(process.env.PORT ?? 8787);
+const api = createApp(app, { events: deps.events, sync, readiness, webhook });
+// WEB_DIR: the built web app to serve next to the API (the Docker image sets it).
+// Without it only the API is served, and the Vite dev server proxies /api to it.
+const webDir = process.env.WEB_DIR;
+const version = versionFrom(process.env.GIT_SHA);
+const handler = createServerApp({ api, version, webDir });
+const server = serve({ fetch: handler.fetch, port }, (info) => {
+  log.info({ event: "server.listening", port: info.port, web: webDir ?? null, sha: version.sha });
 });
+// Docker stops a container with SIGTERM, and Node running as PID 1 ignores it unless
+// there is a handler: `docker stop` would wait out its timeout and kill the process.
+// A deploy (deploy/deploy.sh) stops the old container and then copies state.duckdb,
+// so the store is closed here first, with its write-ahead log checkpointed.
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.once(signal, () => {
+    log.info({ event: "server.stopping", signal });
+    server.close();
+    state.close();
+    process.exit(0);
+  });
+}
+
+readiness.set("ingest", "running");
+await runProcess("startup", () => app.ingest.run());
+readiness.set("ingest", "done");
+log.info({ event: "server.ready" });
+
 startPriceTimer({ refresh: () => app.prices.refresh(), intervalMs: 24 * 60 * 60 * 1000 });
 // Catch up with pushes made while the server was down, then keep polling.
 sync.trigger("poll");
@@ -112,16 +149,25 @@ startPolling({
   intervalMs: Number(process.env.SYNC_POLL_SECONDS ?? 300) * 1000,
 });
 
-const secret = process.env.SYNC_WEBHOOK_SECRET;
-if (!secret) log.warn({ event: "webhook.off", reason: "SYNC_WEBHOOK_SECRET is not set" });
-const webhook = secret ? { secret, branch } : null;
-
-const port = Number(process.env.PORT ?? 8787);
-const api = createApp(app, { events: deps.events, sync, webhook });
-// WEB_DIR: the built web app to serve next to the API (the Docker image sets it).
-// Without it only the API is served, and the Vite dev server proxies /api to it.
-const webDir = process.env.WEB_DIR;
-const handler = webDir ? withWebApp(api, webDir) : api;
-serve({ fetch: handler.fetch, port }, (info) => {
-  log.info({ event: "server.listening", port: info.port, web: webDir ?? null });
-});
+// Steps 3 and 4 (data updates, indexes) run in the background; the server is already
+// ready and stays so if one fails. A failed step is tried again on the next start.
+readiness.set("data", "running");
+readiness.set("index", "running");
+void runProcess("startup", async () => {
+  for (const result of await state.runDeferredMigrations()) {
+    const step = result.step === "data" ? "data" : "index";
+    if (result.ok) {
+      readiness.set(step, "done");
+      log.info({ event: "migrations.deferred", step, applied: result.applied });
+    } else {
+      readiness.set(step, "failed");
+      log.error({ event: "migrations.deferred_failed", step, err: result.error });
+    }
+  }
+})
+  // Caught: logged — even a connection that cannot open must not stop a ready server.
+  .catch((error: unknown) => {
+    readiness.set("data", "failed");
+    readiness.set("index", "failed");
+    log.error({ event: "migrations.deferred_failed", err: error });
+  });

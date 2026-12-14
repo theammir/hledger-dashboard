@@ -1,7 +1,7 @@
 // The same contract for both state stores: in memory (stage A, unit tests) and
 // state.duckdb (stage B). DuckDB-only behaviour (restarts, migrations) follows.
 import assert from "node:assert/strict";
-import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
@@ -26,6 +26,8 @@ const sectionOf = async (s: StateStore) =>
   (await s.listSections())[0]?.id ?? (await s.insertSection({ title: "S", collapsed: false })).id;
 const clock = fixedClock("2026-01-15");
 const options = { clock, defaultCurrency: "UAH" };
+/** A structure step over a test folder of migrations. */
+const step = (dir: URL) => ({ name: "structure", dir, table: "schema_migration" });
 
 const dir = await mkdtemp(join(tmpdir(), "state-test-"));
 after(() => rm(dir, { recursive: true, force: true }));
@@ -265,20 +267,20 @@ describe("state.duckdb across restarts", () => {
     const instance = await DuckDBInstance.create(":memory:");
     const connection = await instance.connect();
 
-    assert.deepEqual(await migrate(connection, url), [1]);
-    assert.deepEqual(await migrate(connection, url), []);
+    assert.deepEqual(await migrate(connection, step(url)), [1]);
+    assert.deepEqual(await migrate(connection, step(url)), []);
 
     await writeFile(join(migrations, "0002-b.sql"), "INSERT INTO a VALUES (1);");
-    assert.deepEqual(await migrate(connection, url), [2]);
+    assert.deepEqual(await migrate(connection, step(url)), [2]);
 
     await writeFile(join(migrations, "0003-broken.sql"), "INSERT INTO a VALUES (2); SELEC;");
-    await assert.rejects(migrate(connection, url), /0003-broken.sql failed/);
+    await assert.rejects(migrate(connection, step(url)), /0003-broken.sql failed/);
     const rows = await connection.runAndReadAll("SELECT count(*)::INTEGER AS n FROM a");
     assert.equal(rows.getRowObjectsJS()[0]?.n, 1, "a failed migration is rolled back");
 
     await rm(join(migrations, "0003-broken.sql"));
     await connection.run("INSERT INTO schema_migration VALUES (9, '0009-x.sql', now())");
-    await assert.rejects(migrate(connection, url), /migration 9, newer than this server/);
+    await assert.rejects(migrate(connection, step(url)), /migration 9, newer than this server/);
     connection.closeSync();
     instance.closeSync();
   });
@@ -292,7 +294,7 @@ describe("state.duckdb across restarts", () => {
     const url = pathToFileURL(`${migrations}/`);
     const instance = await DuckDBInstance.create(":memory:");
     const connection = await instance.connect();
-    await migrate(connection, url);
+    await migrate(connection, step(url));
     await connection.run(
       `INSERT INTO pending_price VALUES
          ('2026-12-01', 'USD', 'UAH', '41.50', NULL, now()),
@@ -303,7 +305,7 @@ describe("state.duckdb across restarts", () => {
       new URL("0003-drop-stub-prices.sql", real),
       join(migrations, "0003-drop-stub-prices.sql"),
     );
-    assert.deepEqual(await migrate(connection, url), [3]);
+    assert.deepEqual(await migrate(connection, step(url)), [3]);
     const rows = await connection.runAndReadAll("SELECT rate FROM pending_price");
     assert.deepEqual(rows.getRowObjectsJS(), [{ rate: "43.70" }]);
     connection.closeSync();
@@ -318,14 +320,14 @@ describe("state.duckdb across restarts", () => {
     const url = pathToFileURL(`${migrations}/`);
     const instance = await DuckDBInstance.create(":memory:");
     const connection = await instance.connect();
-    await migrate(connection, url);
+    await migrate(connection, step(url));
     await connection.run(
       `INSERT INTO widget VALUES (uuidv7(), $d, '{"x":1,"y":2,"w":3,"h":4}', 'preset', 1, now())`,
       { d: JSON.stringify(definition) },
     );
 
     await copyFile(new URL("0004-sections.sql", real), join(migrations, "0004-sections.sql"));
-    assert.deepEqual(await migrate(connection, url), [4]);
+    assert.deepEqual(await migrate(connection, step(url)), [4]);
     const rows = await connection.runAndReadAll(
       `SELECT s.title, s.collapsed, w.grid FROM widget w JOIN section s ON s.id = w.section_id`,
     );
@@ -341,5 +343,77 @@ describe("state.duckdb across restarts", () => {
     const state = await createDuckDbState({ ...options, path });
     assert.deepEqual(await state.listSections(), []);
     state.close();
+  });
+
+  test("each step records its own versions, numbered on its own", async () => {
+    const structure = await mkdtemp(join(dir, "structure-"));
+    const data = await mkdtemp(join(dir, "data-"));
+    await writeFile(join(structure, "0001-a.sql"), "CREATE TABLE a (x INTEGER);");
+    await writeFile(join(data, "0001-fill-a.sql"), "INSERT INTO a VALUES (1);");
+    const instance = await DuckDBInstance.create(":memory:");
+    const connection = await instance.connect();
+    const dataStep = { name: "data", dir: pathToFileURL(`${data}/`), table: "data_migration" };
+
+    assert.deepEqual(await migrate(connection, step(pathToFileURL(`${structure}/`))), [1]);
+    assert.deepEqual(await migrate(connection, dataStep), [1], "data 0001 is not structure 0001");
+    assert.deepEqual(await migrate(connection, dataStep), []);
+    const rows = await connection.runAndReadAll("SELECT name FROM data_migration");
+    assert.deepEqual(rows.getRowObjectsJS(), [{ name: "0001-fill-a.sql" }]);
+    await assert.rejects(
+      migrate(connection, { ...dataStep, table: "x; DROP TABLE a" }),
+      /Bad migration table name/,
+    );
+    connection.closeSync();
+    instance.closeSync();
+  });
+
+  test("the deferred steps run after opening; one failing does not stop the other", async () => {
+    const structure = await mkdtemp(join(dir, "structure-"));
+    const data = await mkdtemp(join(dir, "data-"));
+    const index = await mkdtemp(join(dir, "index-"));
+    const real = new URL("../migrations/state/", import.meta.url);
+    for (const name of await readdir(real)) {
+      if (name.endsWith(".sql")) await copyFile(new URL(name, real), join(structure, name));
+    }
+    await writeFile(join(data, "0001-broken.sql"), "UPDATE no_such_table SET x = 1;");
+    await writeFile(
+      join(index, "0001-widget-origin.sql"),
+      "CREATE INDEX w_origin ON widget (origin);",
+    );
+    const state = await createDuckDbState({
+      ...options,
+      path: nextFile(),
+      steps: {
+        structure: step(pathToFileURL(`${structure}/`)),
+        deferred: [
+          { name: "data", dir: pathToFileURL(`${data}/`), table: "data_migration" },
+          { name: "index", dir: pathToFileURL(`${index}/`), table: "index_migration" },
+        ],
+      },
+    });
+    const section = await state.insertSection({ title: "S", collapsed: false });
+
+    const [dataResult, indexResult] = await state.runDeferredMigrations();
+    assert.equal(dataResult?.ok, false);
+    assert.match(dataResult?.ok === false ? dataResult.error.message : "", /0001-broken.sql/);
+    assert.deepEqual(indexResult, { step: "index", ok: true, applied: [1] });
+    assert.deepEqual(
+      (await state.listSections()).map((s) => s.id),
+      [section.id],
+      "the store still works after a failed deferred step",
+    );
+    const again = await state.runDeferredMigrations();
+    assert.equal(again[0]?.ok, false, "the failed step is tried again");
+    assert.deepEqual(again[1], { step: "index", ok: true, applied: [] });
+    state.close();
+  });
+
+  test("the real deferred folders hold only well-named migrations", async () => {
+    for (const folder of ["state-data", "state-index"]) {
+      const names = await readdir(new URL(`../migrations/${folder}/`, import.meta.url));
+      for (const name of names.filter((n) => n.endsWith(".sql"))) {
+        assert.match(name, /^\d{4}-[a-z0-9-]+\.sql$/, `${folder}/${name}`);
+      }
+    }
   });
 });

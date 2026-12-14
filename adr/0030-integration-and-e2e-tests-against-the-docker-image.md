@@ -2,7 +2,7 @@
 
 # 0030. Integration and E2E tests run against the Docker image
 
-- Status: accepted
+- Status: accepted, amended by [adr/0032-ci-on-github-actions-and-merge-policy.md](/adr/0032-ci-on-github-actions-and-merge-policy.md)
 - Date: 2026-12-11
 - Assignment: task3
 

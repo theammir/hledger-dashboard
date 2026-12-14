@@ -140,7 +140,7 @@ test("fetch fast-forwards to what the author pushed", async () => {
 });
 
 test("a save after the remote moved elsewhere is rebased and pushed", async () => {
-  const { repo, push, remoteHead } = await setup();
+  const { repo, options, push, remoteHead } = await setup();
   const head = await repo.head();
   await push("2024.journal", (text) => `${text}\n; laptop edit\n`);
   const next = await commitEdit(
@@ -151,6 +151,13 @@ test("a save after the remote moved elsewhere is rebased and pushed", async () =
   assert.equal(next, await remoteHead());
   assert.match(await repo.readFile("2024.journal"), /laptop edit/);
   assert.equal(await repo.readFile("2025.journal"), "; web edit\n");
+  // The rebase commits as the configured author, not as whatever the machine's git
+  // would guess: on Linux it guesses nothing and the rebase fails.
+  const identity = await git(options.dir, ["log", "-1", "--format=%an <%ae> / %cn <%ce>"]);
+  assert.equal(
+    identity.trim(),
+    "dashboard <dashboard@localhost> / dashboard <dashboard@localhost>",
+  );
 });
 
 test("a save that conflicts with the remote is refused and nothing is pushed", async () => {

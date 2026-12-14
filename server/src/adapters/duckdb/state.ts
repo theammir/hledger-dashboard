@@ -1,7 +1,8 @@
 // Stage B state store: state.duckdb (tasks/task2/domain.md, "State is the app's
 // own data"). SQL stays in this file and rows are parsed with zod (ADR 0015).
 // One connection; every write is a single statement, so none of them needs an
-// explicit transaction.
+// explicit transaction. The deferred migration steps (ADR 0034) get a connection of
+// their own, so their transactions never take in a request's writes.
 import { randomUUIDv7 } from "node:crypto";
 import { type DuckDBConnection, DuckDBInstance, type DuckDBValue } from "@duckdb/node-api";
 import { z } from "zod";
@@ -23,7 +24,7 @@ import type {
   StateStore,
   SyncRun,
 } from "../../ports/state.ts";
-import { migrate, STATE_MIGRATIONS } from "./migrate.ts";
+import { DATA, INDEXES, type MigrationStep, migrate, STRUCTURE } from "./migrate.ts";
 
 type Params = Record<string, DuckDBValue>;
 
@@ -161,17 +162,35 @@ const AssistRunRow = z
     }),
   );
 
+/** What one deferred step did: the versions it applied, or why it failed. */
+export type DeferredStepResult =
+  | { step: string; ok: true; applied: number[] }
+  | { step: string; ok: false; error: Error };
+
 export async function createDuckDbState(options: {
   path: string;
   clock: Clock;
   defaultCurrency: string;
-}): Promise<StateStore & { close(): void }> {
+  /** Tests swap the folders; the server uses the real ones. */
+  steps?: { structure: MigrationStep; deferred: MigrationStep[] };
+}): Promise<
+  StateStore & {
+    /**
+     * Steps 3 and 4 of ADR 0034 (data updates, then indexes), for after the server
+     * listens. A failed step is reported, not thrown, so the other still runs; it is
+     * tried again on the next start.
+     */
+    runDeferredMigrations(): Promise<DeferredStepResult[]>;
+    close(): void;
+  }
+> {
+  const steps = options.steps ?? { structure: STRUCTURE, deferred: [DATA, INDEXES] };
   const instance = await DuckDBInstance.create(options.path, {
     autoinstall_known_extensions: "false",
     autoload_known_extensions: "false",
   });
   const connection: DuckDBConnection = await instance.connect();
-  await migrate(connection, STATE_MIGRATIONS);
+  await migrate(connection, steps.structure);
   const now = () => options.clock.now().toISOString();
 
   async function select<T>(schema: z.ZodType<T>, sql: string, params: Params = {}): Promise<T[]> {
@@ -474,6 +493,21 @@ export async function createDuckDbState(options: {
          FROM assist_run ORDER BY started_at DESC, process_id DESC LIMIT $limit`,
         { limit },
       ),
+
+    async runDeferredMigrations() {
+      const own = await instance.connect();
+      const results: DeferredStepResult[] = [];
+      for (const step of steps.deferred) {
+        // Caught: reported — a failed data or index step must not stop the server (ADR 0034).
+        try {
+          results.push({ step: step.name, ok: true, applied: await migrate(own, step) });
+        } catch (error) {
+          results.push({ step: step.name, ok: false, error: error as Error });
+        }
+      }
+      own.closeSync();
+      return results;
+    },
 
     close() {
       connection.closeSync();
