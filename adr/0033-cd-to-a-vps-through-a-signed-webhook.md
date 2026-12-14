@@ -1,0 +1,103 @@
+> 🤖 Drafted by AI from [tasks/task4/ai/01-task4-input.md](/tasks/task4/ai/01-task4-input.md), [tasks/task4/ai/03-scope-answers.md](/tasks/task4/ai/03-scope-answers.md), [tasks/task4/ai/04-blue-green-and-vps.md](/tasks/task4/ai/04-blue-green-and-vps.md) and [tasks/task4/ai/05-deploy-webhook.md](/tasks/task4/ai/05-deploy-webhook.md); reviewed by the author.
+
+# 0033. CD to a VPS: an image in GHCR, deployed by a signed webhook
+
+- Status: proposed
+- Date: 2026-12-14
+- Assignment: task4
+
+## Context
+
+Task 4 asks that a commit to `master` deploys itself to a staging environment
+reachable from the internet. Staging is the author's ARM VPS with Docker, served
+over plain HTTP on a 5-digit port; it runs the test journal built into the image,
+with the assistant off ([tasks/task4/ai/03-scope-answers.md](/tasks/task4/ai/03-scope-answers.md),
+[tasks/task4/ai/04-blue-green-and-vps.md](/tasks/task4/ai/04-blue-green-and-vps.md)).
+The CI runner must not reach the staging database, and GitHub Actions must not SSH
+into the machine. Migrations run when the container starts, the same way everywhere
+(ADR 0034). Task 5 needs `/version` to return the deployed commit's SHA.
+
+## Decision Drivers
+
+- A push to `master` reaches staging without a person, and CI can show it did.
+- No SSH from Actions; no CI access to the database or the volume.
+- Deploy right after the image exists, not on a timer
+  ([tasks/task4/ai/05-deploy-webhook.md](/tasks/task4/ai/05-deploy-webhook.md)).
+- The same image and start-up path on staging as on a future production.
+- Little to run on the VPS; the one-time setup is done by hand.
+
+## Considered Options
+
+### Option A: the VPS polls the registry (timer or Watchtower)
+
+- Pro: nothing listens on the VPS for deploys; no secret leaves GitHub.
+- Con: the deploy waits for the next poll; the author asked for a deploy right after
+  the build.
+
+### Option B: CI calls a webhook on the VPS, signed with a shared secret
+
+- Pro: the deploy starts as soon as the image is pushed; the request carries only the
+  commit SHA, and the VPS pulls the image itself.
+- Pro: a signature (HMAC-SHA256 over the body) and a timestamp keep a forged or
+  replayed request from deploying, even over plain HTTP; the worst a replay can do
+  is deploy a SHA that was already built.
+- Con: one more port and a small service on the VPS.
+
+### Option C: a platform that deploys from an API (Fly.io, Render, Railway)
+
+- Pro: health checks and rollbacks built in.
+- Con: the author has a VPS for this; a platform adds an account and a bill, and its
+  volume rules (one machine, one volume) would still rule out two instances.
+
+### Option D: a self-hosted Actions runner on the VPS
+
+- Pro: no webhook.
+- Con: the CI runner would then sit next to the staging database, which the task
+  forbids.
+
+## Decision
+
+Chosen: **Option B**, because it deploys right after the build, keeps every
+connection going from GitHub to the VPS over HTTP (no SSH), and keeps the runner away
+from the data.
+
+**Build.** A `deploy` workflow runs on every push to `master` after the CI jobs pass.
+It builds the image on GitHub's ARM runner (`ubuntu-24.04-arm`), passing the commit
+SHA as a build argument, and pushes it to GHCR as
+`ghcr.io/theammir/hledger-dashboard:sha-<sha>` and `:staging`. The package is public,
+so the VPS needs no registry credentials.
+
+**`/version`.** The image sets `GIT_SHA` from the build argument; `GET /version`
+returns `{ "sha": "<40 hex>" }`, and `unknown` for a local build.
+
+**Deploy.** The workflow then sends `POST http://<vps>:<hook port>/hooks/deploy` with
+`{ "sha", "sentAt" }` and an `X-Signature: sha256=<hmac>` header. On the VPS,
+[adnanh/webhook](https://github.com/adnanh/webhook) (a systemd service) checks the
+signature and runs `deploy/deploy.sh`, which:
+
+1. refuses a SHA that is not 40 hex characters, or a `sentAt` older than 5 minutes;
+2. pulls `sha-<sha>` while the old container still serves; then stops the old
+   container and copies `state.duckdb` to a backup;
+3. starts the new container on the same volume and waits for `/api/ready` (ADR 0034);
+4. if it does not get ready in time, stops it, restores the backup and starts the
+   previous image again.
+
+The workflow finally polls `http://<vps>:<port>/version` until it returns the pushed
+SHA, so a green deploy run is the proof that staging serves the commit.
+
+**Secrets.** `DEPLOY_HOOK_URL` and `DEPLOY_HOOK_SECRET` in GitHub; the same secret
+in the webhook's config on the VPS. Nothing else from the VPS is known to GitHub.
+
+## Consequences
+
+- Positive: `master` is on staging minutes after the merge, with the run as evidence;
+  `/version` gives task 5 the deployed SHA.
+- Positive: a failed start does not leave staging down: the previous image and data
+  come back.
+- Negative / trade-off: each deploy stops the old container before the new one
+  starts (one writer to `state.duckdb`, ADR 0034); staging is down for those seconds.
+- Negative / trade-off: plain HTTP: the signature protects the deploy hook, but the
+  app's traffic is readable on the wire. Acceptable for a test journal; TLS is the
+  author's follow-up.
+- Follow-up: `deploy/README.md` describes the one-time setup (webhook service,
+  secret, volume, ports), done by hand on the author's instruction.

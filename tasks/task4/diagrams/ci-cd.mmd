@@ -1,0 +1,42 @@
+flowchart LR
+  subgraph GitHub
+    direction TB
+    PR["Pull request into master"]
+    subgraph CI["ci.yml (ADR 0032), in nix develop"]
+      direction TB
+      Check["check<br/>biome ci, typecheck, build"]
+      Test["test<br/>server + web tests, coverage"]
+      All["test-all<br/>image, integration, E2E"]
+      Commits["commits<br/>commitlint over the PR's commits"]
+    end
+    Protect{"branch protection<br/>4 required checks"}
+    Master["master"]
+    subgraph CD["deploy.yml (ADR 0033)"]
+      direction TB
+      Build["ARM image, GIT_SHA baked in<br/>→ GHCR :sha-&lt;sha&gt;, :staging"]
+      Hook["POST /hooks/deploy<br/>{sha, sentAt} + HMAC"]
+      Wait["poll /version until it is &lt;sha&gt;"]
+    end
+    PR --> CI --> Protect -->|all green| Master --> CD
+    Build --> Hook --> Wait
+  end
+
+  subgraph VPS["VPS (ARM, Docker), plain HTTP"]
+    direction TB
+    Webhook["webhook service<br/>checks signature and age"]
+    Script["deploy.sh<br/>pull → stop old → back up state<br/>→ start new → wait /api/ready<br/>→ else restore and roll back"]
+    subgraph Container["container :18787"]
+      direction TB
+      Steps["start: 1 structure → 2 seed → listen<br/>→ 3 data, 4 indexes in background<br/>(ADR 0034)"]
+      Endpoints["/version, /api/ready, /api/health"]
+    end
+    Volume[("volume<br/>state.duckdb, cache.duckdb,<br/>test journal repo")]
+    Webhook --> Script --> Container
+    Container --- Volume
+  end
+
+  Hook -.->|HTTP, no SSH| Webhook
+  Wait -.->|HTTP| Endpoints
+  GHCR[("GHCR")] 
+  Build --> GHCR
+  Script -->|docker pull| GHCR
