@@ -69,6 +69,8 @@ EXPOSE 8787
 # (ADR 0034), and the deploy waits for this.
 HEALTHCHECK --interval=10s --timeout=5s --start-period=30s \
   CMD node -e "fetch('http://localhost:8787/api/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+# Links the package in GHCR to the repository (ADR 0033).
+LABEL org.opencontainers.image.source=https://github.com/theammir/hledger-dashboard
 # The commit, for /version (ADR 0033). Last, so that a build of the same tree with
 # another commit reuses every layer above from the cache.
 ARG GIT_SHA=""
