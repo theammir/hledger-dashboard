@@ -2,7 +2,7 @@
 
 # 0032. CI on GitHub Actions in the Nix dev shell; a merge needs every check green
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-14
 - Assignment: task4
 
@@ -140,7 +140,5 @@ PR. PRs are merged with a merge commit, as [AGENTS.md](/AGENTS.md) requires.
   slowest job (several minutes on a cold cache).
 - Negative / trade-off: commitlint adds two dev dependencies, which must pass the
   author's minimum release age policy.
-- Follow-up: when this ADR is accepted, ADR 0030's status becomes
-  `accepted, amended by 0032`.
 - Follow-up: [standards/checks.md](/standards/checks.md) gets a CI column; the hooks
   stay as the fast local loop.

@@ -2,7 +2,7 @@
 
 # 0034. State migrations in separate steps on start; blue-green out of scope
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-14
 - Assignment: task4
 

@@ -2,7 +2,7 @@
 
 # 0033. CD to a VPS: an image in GHCR, deployed by a signed webhook
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-14
 - Assignment: task4
 
