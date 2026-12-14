@@ -1,4 +1,4 @@
-> 🤖 Drafted by AI from [tasks/task3/ai/01-task3-input.md](/tasks/task3/ai/01-task3-input.md) and [tasks/task3/ai/02-scope-answers.md](/tasks/task3/ai/02-scope-answers.md); reviewed by the author.
+> 🤖 Written by AI from the author's explicit and implicit acceptance criteria: [tasks/task3/ai/10-own-acceptance-criteria.md](/tasks/task3/ai/10-own-acceptance-criteria.md) (explicit), [tasks/task3/ai/01-task3-input.md](/tasks/task3/ai/01-task3-input.md) and [tasks/task3/ai/02-scope-answers.md](/tasks/task3/ai/02-scope-answers.md) (implicit); reviewed by the author.
 
 # Task 3: Specification
 
@@ -59,17 +59,18 @@ n/a for this assignment: no new entities. Tests use the generated fixture journa
 
 ## Acceptance criteria
 
-- [ ] AC1: `pnpm test:all` builds the image, starts it, runs unit, integration and E2E
-      tests, tears down, and exits non-zero if any fails.
-- [ ] AC2: `server/test/format.test.ts` covers 100% of lines and branches of
-      `server/src/view/format.ts`.
-- [ ] AC3: `pnpm test` prints branch coverage per file and lists files below 80% of
-      branches; nothing fails on coverage (ADR 0031).
-- [ ] AC4: Integration tests I1–I2 pass against the container; only `pricehist` is
-      faked.
-- [ ] AC5: E2E tests E1–E4 pass in Chromium against the container.
-- [ ] AC6: `pnpm test:mutation` runs Stryker on `format.ts` and `prices-journal.ts`;
-      `tasks/task3/mutation.md` lists the scores and classifies every surviving mutant.
-- [ ] AC7: ADRs [0030](/adr/0030-integration-and-e2e-tests-against-the-docker-image.md)–[0031](/adr/0031-coverage-reported-not-gated.md)
-      exist; the diagram exists as `.mmd` and `.svg` in [tasks/task3/diagrams/](/tasks/task3/diagrams/).
-- [ ] AC8: `pnpm verify` passes.
+The author's own criteria
+([tasks/task3/ai/10-own-acceptance-criteria.md](/tasks/task3/ai/10-own-acceptance-criteria.md)):
+
+- [ ] AC1: A mutation report exists: [tasks/task3/mutation.md](/tasks/task3/mutation.md),
+      from `pnpm test:mutation`, with the scores and every surviving mutant classified.
+- [ ] AC2: The file agreed on, `server/src/view/format.ts`, is fully covered by tests:
+      100% of its lines and branches by `server/test/format.test.ts`.
+- [ ] AC3: The ADRs in question,
+      [0030](/adr/0030-integration-and-e2e-tests-against-the-docker-image.md) and
+      [0031](/adr/0031-coverage-reported-not-gated.md), are fully implemented, and
+      handed off to the author for testing, review and verification. For 0030: the
+      Docker image, `pnpm test:all`, integration tests I1–I2 and E2E tests E1–E4
+      against the container, with only `pricehist` faked. For 0031: `pnpm test`
+      reports branch coverage per file and lists files below 80%, without failing.
+- [ ] AC4: The usual checks and validations pass: `pnpm verify` and `pnpm test:all`.
