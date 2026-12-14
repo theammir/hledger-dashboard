@@ -20,7 +20,7 @@ import { createPricehistFeed } from "./adapters/pricehist/feed.ts";
 import { systemClock } from "./adapters/system-clock.ts";
 import { createUseCases } from "./app/use-cases.ts";
 import { createApp } from "./app.ts";
-import { withWebApp } from "./http/web.ts";
+import { createServerApp, versionFrom } from "./http/web.ts";
 import { startPolling } from "./jobs/poll-timer.ts";
 import { startPriceTimer } from "./jobs/price-timer.ts";
 import { createSyncRunner } from "./jobs/sync-runner.ts";
@@ -121,7 +121,8 @@ const api = createApp(app, { events: deps.events, sync, webhook });
 // WEB_DIR: the built web app to serve next to the API (the Docker image sets it).
 // Without it only the API is served, and the Vite dev server proxies /api to it.
 const webDir = process.env.WEB_DIR;
-const handler = webDir ? withWebApp(api, webDir) : api;
+const version = versionFrom(process.env.GIT_SHA);
+const handler = createServerApp({ api, version, webDir });
 serve({ fetch: handler.fetch, port }, (info) => {
-  log.info({ event: "server.listening", port: info.port, web: webDir ?? null });
+  log.info({ event: "server.listening", port: info.port, web: webDir ?? null, sha: version.sha });
 });
