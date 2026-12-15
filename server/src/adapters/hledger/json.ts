@@ -28,10 +28,6 @@ export interface HTransaction {
   tsourcepos: Array<{ sourceName: string; sourceLine: number }>;
   tpostings: HPosting[];
 }
-export interface HPeriodicReport {
-  prDates: Array<[{ contents: string }, { contents: string }]>;
-  prRows: Array<{ prrName: string; prrAmounts: HAmount[][] }>;
-}
 
 /** JSON.parse that keeps decimalMantissa exact (it can exceed 2^53). */
 export function parseHledgerJson<T>(text: string): T {

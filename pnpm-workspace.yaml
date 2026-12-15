@@ -2,5 +2,10 @@ packages:
   - server
   - web
   - tests
+  # Libraries the server uses through an injected contract (ADR 0035).
+  - packages/*
+  # Measurement scripts for task 5 (Makefile). CI installs and typechecks them but
+  # never runs them.
+  - perf
 allowBuilds:
   lefthook: true

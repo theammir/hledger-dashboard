@@ -5,6 +5,7 @@ import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createHledgerLedger } from "../src/adapters/hledger/ledger.ts";
+import { createHledgerRates } from "../src/adapters/hledger/rates.ts";
 import { UnavailableError, ValidationError } from "../src/domain/errors.ts";
 
 const MAIN = fileURLToPath(new URL("../fixtures/journal/main.journal", import.meta.url));
@@ -76,13 +77,18 @@ test("amounts are copied as exact decimal strings, as hledger wrote them", async
   );
 });
 
-test("rates come from hledger's valuation, one row per day", async () => {
-  const rows = await ledger.rates(MAIN, {
+test("rates of the journal's prices come from hledger's valuation, one row per day", async () => {
+  const rates = createHledgerRates({ concurrency: 2 });
+  const { rows } = await rates.update({
+    prices: [
+      ...(await ledger.prices(MAIN)),
+      { date: "2025-06-20", base: "USD", quote: "UAH", rate: "99.5" },
+    ],
     commodities: ["UAH", "USD", "VOO"],
     currencies: ["UAH"],
     from: "2025-06-01",
     to: "2025-06-30",
-    extraPrices: [{ date: "2025-06-20", base: "USD", quote: "UAH", rate: "99.5" }],
+    previous: null,
   });
   const at = (commodity: string, date: string) =>
     rows.find((r) => r.commodity === commodity && r.date === date)?.rate;
@@ -91,6 +97,21 @@ test("rates come from hledger's valuation, one row per day", async () => {
   // Valued through USD with the 2025-06-01 prices: 411.10 USD × 40.75 UAH.
   assert.equal(at("VOO", "2025-06-10"), 16752.325);
   assert.equal(rows.filter((r) => r.commodity === "UAH").length, 30);
+});
+
+test("a failed rates run is a ValidationError with hledger's message", async () => {
+  const rates = createHledgerRates({ concurrency: 1 });
+  await assert.rejects(
+    rates.update({
+      prices: [{ date: "2025-13-01", base: "USD", quote: "UAH", rate: "40" }],
+      commodities: ["USD"],
+      currencies: ["UAH"],
+      from: "2025-06-01",
+      to: "2025-06-02",
+      previous: null,
+    }),
+    ValidationError,
+  );
 });
 
 test("check reports the file and line, relative to the journal directory", async () => {

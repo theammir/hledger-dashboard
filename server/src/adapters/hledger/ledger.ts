@@ -8,17 +8,9 @@ import type {
   Ledger,
   LedgerAccount,
   LedgerTxn,
-  PriceRow,
-  RateRow,
   TxnStatus,
 } from "../../ports/ledger.ts";
-import {
-  type HAmount,
-  type HBalanceReport,
-  type HPeriodicReport,
-  type HTransaction,
-  parseHledgerJson,
-} from "./json.ts";
+import { type HAmount, type HBalanceReport, type HTransaction, parseHledgerJson } from "./json.ts";
 import { runHledger } from "./run.ts";
 
 const STATUS: Record<HTransaction["tstatus"], TxnStatus> = {
@@ -92,28 +84,24 @@ function parseAccounts(text: string): LedgerAccount[] {
 
 /**
  * A probe journal includes the real one and posts one unit of each commodity to
- * its own account (ADR 0006). Valuing those accounts gives daily rates; their
- * postings also inherit commodity tags, which is how `kind:` is read.
+ * its own account. Their postings inherit commodity tags, which is how `kind:` is
+ * read. (Daily rates use a probe of their own, without the journal's transactions:
+ * the rates library, ADR 0036.)
  */
 async function withProbe<T>(
   mainFile: string,
   commodities: readonly string[],
   date: string,
-  extraPrices: readonly PriceRow[],
   fn: (probeFile: string) => Promise<T>,
 ): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), "hledger-probe-"));
   try {
-    const prices = extraPrices
-      .map((p) => `P ${p.date} "${p.base}" ${p.rate} "${p.quote}"`)
-      .join("\n");
-    await writeFile(join(dir, "pending-prices.journal"), `${prices}\n`);
     const postings = commodities
       .map((c, i) => `    (probe:c${i})   1 "${c.replaceAll('"', "")}"`)
       .join("\n");
     await writeFile(
       join(dir, "probe.journal"),
-      `include ${mainFile}\ninclude pending-prices.journal\n\n${date} probe\n${postings}\n`,
+      `include ${mainFile}\n\n${date} probe\n${postings}\n`,
     );
     return await fn(join(dir, "probe.journal"));
   } finally {
@@ -166,7 +154,6 @@ export function createHledgerLedger(options: { bin?: string | undefined } = {}):
         mainFile,
         symbols,
         "1900-01-01",
-        [],
         async (probe) => {
           const [printedProbe, balanced] = await Promise.all([
             runHledger(bin, ["-f", probe, "print", "acct:^probe:", "-O", "json"], root),
@@ -196,60 +183,6 @@ export function createHledgerLedger(options: { bin?: string | undefined } = {}):
           precision: precisions.get(symbol) ?? 2,
         })),
       };
-    },
-
-    async rates(given, request) {
-      const mainFile = await realMain(given);
-      const root = dirname(mainFile);
-      const end = new Date(`${request.to}T00:00:00Z`);
-      end.setUTCDate(end.getUTCDate() + 1);
-      const endExclusive = end.toISOString().slice(0, 10);
-      return withProbe(
-        mainFile,
-        request.commodities,
-        request.from,
-        request.extraPrices,
-        async (probe) => {
-          // One hledger run per currency; they are independent, so they run in parallel.
-          const perCurrency = await Promise.all(
-            request.currencies.map(async (currency) => {
-              const rows: RateRow[] = [];
-              const out = await runHledger(
-                bin,
-                [
-                  "-f",
-                  probe,
-                  "bal",
-                  "^probe:",
-                  "-D",
-                  "-H",
-                  `--value=end,${currency}`,
-                  "-b",
-                  request.from,
-                  "-e",
-                  endExclusive,
-                  "-O",
-                  "json",
-                ],
-                root,
-              );
-              const report = parseHledgerJson<HPeriodicReport>(out);
-              for (const row of report.prRows) {
-                const commodity = request.commodities[Number(row.prrName.slice("probe:c".length))];
-                if (commodity === undefined) continue;
-                row.prrAmounts.forEach((amounts, i) => {
-                  const valued = amounts.find((a) => a.acommodity === currency);
-                  const date = report.prDates[i]?.[0].contents;
-                  if (valued && date)
-                    rows.push({ date, commodity, currency, rate: valued.aquantity.floatingPoint });
-                });
-              }
-              return rows;
-            }),
-          );
-          return perCurrency.flat();
-        },
-      );
     },
   };
 }

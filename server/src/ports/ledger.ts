@@ -48,19 +48,6 @@ export interface PriceRow {
   quote: string;
   rate: string;
 }
-export interface RateRow {
-  date: string;
-  commodity: string;
-  currency: string;
-  rate: number;
-}
-export interface RateRequest {
-  commodities: readonly string[];
-  currencies: readonly string[];
-  from: string;
-  to: string;
-  extraPrices: readonly PriceRow[];
-}
 export interface Ledger {
   version(): Promise<string>;
   /** Throws ValidationError with hledger's message; file paths relative to the journal's directory. */
@@ -70,6 +57,4 @@ export interface Ledger {
   snapshot(mainFile: string): Promise<LedgerSnapshot>;
   /** The `P` records of the journal and its includes, rates as written. */
   prices(mainFile: string): Promise<PriceRow[]>;
-  /** One row per day and (commodity, currency) where hledger can value the commodity. */
-  rates(mainFile: string, request: RateRequest): Promise<RateRow[]>;
 }

@@ -16,3 +16,7 @@ server/.data/
 server/.stryker-tmp/
 server/reports/
 .test-run/
+
+# Measurements (task 5): fetched prices, generated journals, run data
+perf/.cache/
+perf/.data/

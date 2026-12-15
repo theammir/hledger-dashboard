@@ -6,6 +6,7 @@ import type { Inference } from "./inference.ts";
 import type { Ledger } from "./ledger.ts";
 import type { OptionDocs } from "./option-docs.ts";
 import type { PriceFeed } from "./prices.ts";
+import type { Rates } from "./rates.ts";
 import type { Repo } from "./repo.ts";
 import type { StateStore } from "./state.ts";
 
@@ -15,6 +16,8 @@ import type { StateStore } from "./state.ts";
  */
 export interface Deps {
   ledger: Ledger;
+  /** Daily exchange rates, computed by hledger through the rates library (ADR 0035). */
+  rates: Rates;
   cache: Cache;
   state: StateStore;
   repo: Repo;

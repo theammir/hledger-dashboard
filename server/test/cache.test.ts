@@ -69,7 +69,11 @@ const snapshot: CacheSnapshot = {
     { symbol: "UAH", kind: "currency", precision: 2 },
   ],
   prices: [{ date: "2025-01-03", base: "USD", quote: "UAH", rate: "40", origin: "journal" }],
-  rates: [{ date: "2025-01-03", commodity: "USD", currency: "UAH", rate: 40 }],
+  rates: {
+    keep: null,
+    rows: [{ date: "2025-01-03", commodity: "USD", currency: "UAH", rate: 40 }],
+    basis: null,
+  },
 };
 
 test("replace, revision and typed rows from the w1 views", async () => {
@@ -132,7 +136,13 @@ test("valued_postings multiplies by the rate of the posting's own date and drops
       // USD has a rate only on 2025-01-03, so this posting has no value and is left out.
       txn(3, "2025-01-04", "USD", "7"),
     ],
-    rates: [...snapshot.rates, { date: "2025-01-03", commodity: "EUR", currency: "UAH", rate: 45 }],
+    rates: {
+      ...snapshot.rates,
+      rows: [
+        ...snapshot.rates.rows,
+        { date: "2025-01-03", commodity: "EUR", currency: "UAH", rate: 45 },
+      ],
+    },
   });
   const { rows } = await cache.query(
     "SELECT account, commodity, value, roles FROM valued_postings($currency) ORDER BY account, commodity",
@@ -154,6 +164,58 @@ test("a second replace swaps the data atomically", async () => {
   await cache.replace({ ...snapshot, key: { revision: "r2", inputs: "i1" }, txns: [] });
   assert.equal(await cache.revision(), "r2");
   assert.deepEqual((await cache.query("SELECT count(*) AS n FROM posting", {})).rows, [{ n: 0 }]);
+});
+
+test("a replace keeps the rates `keep` names, adds the new ones and stores the basis", async () => {
+  const cache = await createDuckDbCache();
+  const rate = (date: string, commodity: string, currency: string, value: number) => ({
+    date,
+    commodity,
+    currency,
+    rate: value,
+  });
+  const basis = { from: "2025-01-01", to: "2025-01-03", commodities: [], currencies: [], days: {} };
+  await cache.replace({
+    ...snapshot,
+    rates: {
+      keep: null,
+      rows: [
+        rate("2025-01-01", "USD", "UAH", 40),
+        rate("2025-01-02", "USD", "UAH", 41),
+        rate("2025-01-01", "EUR", "UAH", 44),
+        rate("2025-01-01", "USD", "EUR", 0.9),
+      ],
+      basis,
+    },
+  });
+  assert.deepEqual(await cache.rateBasis(), basis);
+  const next = { ...basis, to: "2025-01-04" };
+  await cache.replace({
+    ...snapshot,
+    key: { revision: "r2", inputs: "i1" },
+    rates: {
+      keep: { before: "2025-01-02", commodities: ["USD"], currencies: ["UAH"] },
+      rows: [rate("2025-01-02", "USD", "UAH", 42), rate("2025-01-03", "USD", "UAH", 43)],
+      basis: next,
+    },
+  });
+  const { rows } = await cache.query(
+    "SELECT date, commodity, currency, rate FROM rate ORDER BY date, commodity, currency",
+    {},
+  );
+  // EUR and the EUR currency are not kept; USD in UAH is kept before 2025-01-02 only.
+  assert.deepEqual(rows, [
+    rate("2025-01-01", "USD", "UAH", 40),
+    rate("2025-01-02", "USD", "UAH", 42),
+    rate("2025-01-03", "USD", "UAH", 43),
+  ]);
+  assert.deepEqual(await cache.rateBasis(), next);
+  assert.deepEqual(await cache.valuedPairs(), [{ commodity: "USD", currency: "UAH" }]);
+  assert.deepEqual(
+    (await cache.columns()).map((t) => t.table).filter((t) => t.includes("basis")),
+    [],
+    "widgets do not see the basis",
+  );
 });
 
 for (const [name, sql, message] of [

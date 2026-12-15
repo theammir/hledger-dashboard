@@ -62,6 +62,15 @@ Tests ([standards/checks.md](/standards/checks.md#tests-by-layer), ADR 0030):
 (`TEST_TARGET=docker`, as `test:all` does). Each run gets its own data and journal
 remote under `.test-run/`, where the server's logs and Playwright's report stay.
 
+**Measurements.** `make` runs the load tests, profiles, query plans and Lighthouse
+against the Docker image, on the test journal or a generated 10-year one; never in
+CI. Targets and knobs: [Makefile](/Makefile) and [perf/README.md](/perf/README.md).
+The latest numbers: [tasks/task5/bottlenecks.md](/tasks/task5/bottlenecks.md).
+
+**Packages.** `server/` and `web/` are the app. `packages/rates/` computes the daily
+exchange rates through hledger, with hledger passed in by the server (ADR 0035).
+`tests/` holds the integration and E2E tests, `perf/` the measurement scripts.
+
 **Docker.** The [Dockerfile](/Dockerfile) builds the whole app into one image: the
 API and the web app on one port, and hledger, pricehist and git from the project's
 Nix flake.
@@ -119,6 +128,7 @@ Repository layout and conventions: [AGENTS.md](/AGENTS.md). Project standards:
 | Task 2     | [tasks/task2/DEFENSE.md](/tasks/task2/DEFENSE.md) | [spec](/tasks/task2/spec.md) | [0010](/adr/0010-layers-and-dependency-injection.md)–[0029](/adr/0029-assistant-reads-examples-and-echarts-docs.md)      | tag `task2-submitted` |
 | Task 3     | [tasks/task3/DEFENSE.md](/tasks/task3/DEFENSE.md) | [spec](/tasks/task3/spec.md) | [0030](/adr/0030-integration-and-e2e-tests-against-the-docker-image.md)–[0031](/adr/0031-coverage-reported-not-gated.md) | tag `task3-submitted` |
 | Task 4     | [tasks/task4/DEFENSE.md](/tasks/task4/DEFENSE.md) | [spec](/tasks/task4/spec.md) | [0032](/adr/0032-ci-on-github-actions-and-merge-policy.md)–[0034](/adr/0034-state-migrations-in-steps-no-blue-green.md)  | tag `task4-submitted` |
+| Task 5     | [tasks/task5/DEFENSE.md](/tasks/task5/DEFENSE.md) | [spec](/tasks/task5/spec.md) | [0035](/adr/0035-daily-rates-library-with-hledger-injected.md)–[0036](/adr/0036-rates-from-first-changed-price.md)       | in progress           |
 
 Each assignment folder (`tasks/taskN/`) contains:
 

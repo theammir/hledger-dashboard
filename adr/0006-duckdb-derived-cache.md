@@ -2,7 +2,7 @@
 
 # 0006. DuckDB as a rebuildable cache, with valuation done by hledger
 
-- Status: accepted
+- Status: accepted, amended by [adr/0036-rates-from-first-changed-price.md](/adr/0036-rates-from-first-changed-price.md)
 - Date: 2026-12-06
 - Assignment: task1
 

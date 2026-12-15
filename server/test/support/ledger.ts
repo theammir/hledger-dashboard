@@ -8,7 +8,9 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createHledgerLedger } from "../../src/adapters/hledger/ledger.ts";
+import { createHledgerRates } from "../../src/adapters/hledger/rates.ts";
 import type { Ledger } from "../../src/ports/ledger.ts";
+import type { Rates, RatesUpdate } from "../../src/ports/rates.ts";
 
 function contentKey(mainFile: string, request: unknown): string {
   const root = dirname(mainFile);
@@ -44,5 +46,21 @@ export const sharedLedger: Ledger = {
   files: (mainFile) => real.files(mainFile),
   snapshot: memoised((mainFile) => real.snapshot(mainFile)),
   prices: memoised((mainFile) => real.prices(mainFile)),
-  rates: memoised((mainFile, request) => real.rates(mainFile, request)),
+};
+
+const realRates = createHledgerRates({ concurrency: 4 });
+const updates = new Map<string, Promise<RatesUpdate>>();
+
+/** The rates library over hledger, memoised by the whole request (prices included). */
+export const sharedRates: Rates = {
+  update(request) {
+    const key = JSON.stringify(request);
+    let result = updates.get(key);
+    if (!result) {
+      result = realRates.update(request);
+      updates.set(key, result);
+      result.catch(() => updates.delete(key));
+    }
+    return result;
+  },
 };
