@@ -113,6 +113,13 @@ journal one ingest took 116 s at start-up
   next to a model round. Known gap, deferred by the author: the check covers 12
   months, while the page also offers all time, so a query near the 5 s timeout
   could pass the check and fail on the page.
+- **Price fetching.** `make prices` fetched 10 years of daily prices for 28 tickers
+  from Yahoo through pricehist, one request after another with no pause, in about
+  27 s; no request was refused or slowed down. The app's own fetch also sends one
+  request per commodity, one at a time, from the last known price
+  ([server/src/app/prices.ts](/server/src/app/prices.ts)), so a rate limit is not
+  expected at a journal's number of commodities. Not a guarantee: Yahoo publishes no
+  limits.
 - **Indexes.** There is no explicit index. The primary keys are ART indexes, and the
   one on `rate (date, commodity, currency)` makes the ingest's table swap 10 times
   slower: 1.87 s with the keys, 0.19 s without
