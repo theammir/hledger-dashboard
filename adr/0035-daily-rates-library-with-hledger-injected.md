@@ -2,7 +2,7 @@
 
 # 0035. Daily rates move into a library with hledger injected
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-15
 - Assignment: task5
 

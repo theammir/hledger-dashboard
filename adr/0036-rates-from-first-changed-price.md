@@ -2,7 +2,7 @@
 
 # 0036. Daily rates recomputed from the first changed price, from prices only, as CSV
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-15
 - Assignment: task5
 
