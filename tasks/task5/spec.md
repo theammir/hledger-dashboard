@@ -62,15 +62,12 @@ Each runs at two journal sizes (test and large), several times, with concurrency
 
 ## Acceptance criteria
 
-- [ ] AC1: `make journal` produces the same large journal on every run from the same
-      seed and price cache; prices are fetched only when missing from the cache.
-- [ ] AC2: `make load` and `make profile` run L1–L6 against the image and write
-      p50/p95/p99, spread over repeats, CPU vs waiting and peak RAM, with the
-      `/version` SHA; nothing in CI calls them.
-- [ ] AC3: The slowest queries have `EXPLAIN ANALYZE` plans, row counts and an index
-      review; `make lighthouse` reports L7.
-- [ ] AC4: An audit names the top 3 bottlenecks, each backed by the numbers above.
-- [ ] AC5: The weakest module is a separate library with a typed public contract and
-      its dependencies injected; it does not import their implementations (ADR 0035).
-- [ ] AC6: Measurements after the move are compared with the baseline; `pnpm verify`,
-      `pnpm test:all` and CI pass.
+- [ ] AC1: `make journal` generates a random large test journal with a number of transactions and commodities over a significant period of time.
+
+- [ ] AC2: Using the test journals, the main user flows are performance-tested with real numbers reported in `bottlenecks.md`. Front-end performance is tested with Lighthouse.
+
+- [ ] AC3: Heaviest SQL queries and the most time consuming processes are audited, suggestions to improve performance are recorded.
+
+- [ ] AC4: An optimized version of the codebase, with slow/inefficient processes refactored into a separate module with public contracts is written, formatted and tested.
+
+- [ ] AC5: The optimized version is deployed on staging via established CI/CD flows and its performace compared with the old version using the same tools and fake data. Improvements are recorded in `bottlenecks.md`.
