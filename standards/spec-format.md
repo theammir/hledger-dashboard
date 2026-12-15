@@ -31,6 +31,8 @@ The first line marks authorship, as required by [AGENTS.md](/AGENTS.md):
 6. **Acceptance criteria.** A numbered checklist (`AC1`, `AC2`, …). Each criterion is
    verifiable by a command, a test, or a link to an artifact. The DEFENSE audit and
    the [Definition of Done](/standards/definition-of-done.md) refer to these numbers.
+   The criteria come from the author; the agent only checks, suggests and formats
+   them (see [AGENTS.md](/AGENTS.md)).
 
 Sections may be marked "n/a for this assignment" but are not removed.
 
