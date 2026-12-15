@@ -21,7 +21,8 @@ CREATE TABLE ${schema}.price (
   origin VARCHAR NOT NULL);
 CREATE TABLE ${schema}.rate (
   date DATE NOT NULL, commodity VARCHAR NOT NULL, currency VARCHAR NOT NULL, rate DOUBLE NOT NULL
-  ${keys ? ", PRIMARY KEY (date, commodity, currency)" : ""});`;
+  ${keys ? ", PRIMARY KEY (date, commodity, currency)" : ""});
+CREATE TABLE ${schema}.rate_basis (basis VARCHAR NOT NULL);`;
 
 export const TABLES = [
   "revision",
@@ -32,6 +33,12 @@ export const TABLES = [
   "price",
   "rate",
 ] as const;
+
+/**
+ * Swapped in with the others but not shown to widgets: what the rates were computed
+ * from, as JSON, so the next ingest computes only the days that changed (ADR 0036).
+ */
+export const INTERNAL_TABLES = ["rate_basis"] as const;
 
 export const SCHEMA_SQL = `
 CREATE SCHEMA store; CREATE SCHEMA staging; CREATE SCHEMA w1;

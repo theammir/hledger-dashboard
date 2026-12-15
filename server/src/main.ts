@@ -3,6 +3,7 @@
 // JOURNAL_REMOTE, a local bare repository seeded from the test journal stands in
 // for the remote.
 import { mkdirSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
@@ -13,6 +14,7 @@ import { createEchartsDrawer } from "./adapters/echarts/draw.ts";
 import { createOptionDocs } from "./adapters/echarts-docs/option-docs.ts";
 import { createGitRepo, seedBareRemote } from "./adapters/git/repo.ts";
 import { createHledgerLedger } from "./adapters/hledger/ledger.ts";
+import { createHledgerRates } from "./adapters/hledger/rates.ts";
 import { dailyLogFiles, teeSinks } from "./adapters/logs/daily-files.ts";
 import { createMemoryEvents } from "./adapters/memory/events.ts";
 import { createOpenAiCompatibleInference } from "./adapters/openai/inference.ts";
@@ -76,6 +78,9 @@ const state = await createDuckDbState({
 const deps: Deps = {
   clock,
   ledger: createHledgerLedger(),
+  // One hledger run per CPU the container may use: they are CPU-bound, and more at
+  // once only adds memory (task 5, tasks/task5/bottlenecks.md).
+  rates: createHledgerRates({ concurrency: availableParallelism() }),
   draw: createEchartsDrawer(),
   docs: createOptionDocs(),
   cache: await createDuckDbCache({ path: join(dataDir, "cache.duckdb") }),

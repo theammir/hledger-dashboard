@@ -10,7 +10,7 @@ import { createMemoryState } from "../src/adapters/memory/state.ts";
 import { createIngest } from "../src/app/ingest.ts";
 import { parseAccountsConfig } from "../src/domain/roles.ts";
 import { fixedClock } from "./support/clock.ts";
-import { sharedLedger } from "./support/ledger.ts";
+import { sharedLedger, sharedRates } from "./support/ledger.ts";
 import { captureLogs } from "./support/logs.ts";
 
 /** One ingest over `deps` (ADR 0028); the queue of each is its own. */
@@ -24,6 +24,7 @@ async function depsFor(source: string) {
   const clock = fixedClock("2026-01-15");
   return {
     ledger: sharedLedger,
+    rates: sharedRates,
     cache: await createDuckDbCache(),
     repo: await createFsRepo({ source, main: "main.journal" }),
     state: createMemoryState({ clock, defaultCurrency: "UAH" }),
@@ -65,6 +66,39 @@ test("ingest is skipped only while the revision and the other inputs are the sam
 
   const nextDay = { ...deps, clock: fixedClock("2026-01-16") };
   assert.equal((await ingest(nextDay)).skipped, false, "rates must reach the new day");
+});
+
+const rateTable = async (deps: Awaited<ReturnType<typeof depsFor>>) =>
+  (
+    await deps.cache.query(
+      "SELECT date, commodity, currency, rate FROM rate ORDER BY date, commodity, currency",
+      {},
+    )
+  ).rows;
+
+test("a later ingest computes only the changed days, and the rates equal a fresh ingest", async () => {
+  const deps = await depsFor(FIXTURE);
+  await ingest(deps);
+  const logs = captureLogs();
+  // A new day and a pending price a few days back.
+  const later = { ...deps, clock: fixedClock("2026-01-20") };
+  await deps.state.addPendingPrices([
+    { date: "2026-01-17", base: "USD", quote: "UAH", rate: "50" },
+  ]);
+  try {
+    await ingest(later);
+  } finally {
+    logs.restore();
+  }
+  const done = logs.lines.find((l) => l.event === "ingest.done");
+  assert.equal(done?.ratesKeptBefore, "2026-01-16", "kept up to the first day not cached");
+
+  const fresh = { ...(await depsFor(FIXTURE)), clock: fixedClock("2026-01-20") };
+  await fresh.state.addPendingPrices([
+    { date: "2026-01-17", base: "USD", quote: "UAH", rate: "50" },
+  ]);
+  await ingest(fresh);
+  assert.deepEqual(await rateTable(later), await rateTable(fresh));
 });
 
 test("a commodity without a price path is reported", async () => {

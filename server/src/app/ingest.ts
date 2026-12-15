@@ -24,9 +24,11 @@ function inputsDigest(
 }
 
 export function createIngest(
-  deps: Pick<Deps, "ledger" | "cache" | "repo" | "state" | "clock"> & { accounts: AccountsConfig },
+  deps: Pick<Deps, "ledger" | "rates" | "cache" | "repo" | "state" | "clock"> & {
+    accounts: AccountsConfig;
+  },
 ) {
-  const { ledger, cache, repo, state, clock, accounts } = deps;
+  const { ledger, rates, cache, repo, state, clock, accounts } = deps;
   let queue: Promise<unknown> = Promise.resolve();
 
   /**
@@ -73,24 +75,17 @@ export function createIngest(
       .map((c) => c.symbol);
     const firstDate = snapshot.txns.map((t) => t.date).sort()[0] ?? today;
     const ratesStage = performance.now();
-    const rates = await ledger.rates(mainFile, {
+    // Pending prices come after the journal's: on the same day, hledger uses the
+    // one it read last.
+    const update = await rates.update({
+      prices: [...journalPrices, ...pending],
       commodities,
       currencies,
       from: firstDate,
       to: today,
-      extraPrices: pending,
+      previous: await cache.rateBasis(),
     });
     const ratesMs = performance.now() - ratesStage;
-
-    const valued = new Set(rates.map((r) => `${r.commodity}|${r.currency}`));
-    const used = new Set(snapshot.txns.flatMap((t) => t.postings.map((p) => p.commodity)));
-    for (const commodity of used) {
-      for (const currency of currencies) {
-        if (!valued.has(`${commodity}|${currency}`)) {
-          log.warn({ event: "ingest.rate_missing", commodity, currency });
-        }
-      }
-    }
 
     const replaceStage = performance.now();
     await cache.replace({
@@ -103,20 +98,32 @@ export function createIngest(
         ...journalPrices.map((p) => ({ ...p, origin: "journal" as const })),
         ...pending.map((p) => ({ ...p, origin: "pending" as const })),
       ],
-      rates,
+      rates: update,
     });
+    const replaceMs = performance.now() - replaceStage;
+
+    const valued = new Set((await cache.valuedPairs()).map((p) => `${p.commodity}|${p.currency}`));
+    const used = new Set(snapshot.txns.flatMap((t) => t.postings.map((p) => p.commodity)));
+    for (const commodity of used) {
+      for (const currency of currencies) {
+        if (!valued.has(`${commodity}|${currency}`)) {
+          log.warn({ event: "ingest.rate_missing", commodity, currency });
+        }
+      }
+    }
     // Where an ingest spends its time, for the measurements of task 5 (LOG_LEVEL=debug).
     log.debug({
       event: "ingest.stages",
       readMs: Math.round(readMs),
       ratesMs: Math.round(ratesMs),
-      replaceMs: Math.round(performance.now() - replaceStage),
+      replaceMs: Math.round(replaceMs),
     });
     log.info({
       event: "ingest.done",
       revision,
       txns: snapshot.txns.length,
-      rates: rates.length,
+      rates: update.rows.length,
+      ratesKeptBefore: update.keep?.before ?? null,
       ms: Math.round(performance.now() - started),
     });
     return { revision, skipped: false };

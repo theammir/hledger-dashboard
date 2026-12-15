@@ -19,7 +19,7 @@ import { createIngest } from "../src/app/ingest.ts";
 import { createPrices } from "../src/app/prices.ts";
 import { createSync } from "../src/app/sync.ts";
 import { fixedClock } from "./support/clock.ts";
-import { sharedLedger } from "./support/ledger.ts";
+import { sharedLedger, sharedRates } from "./support/ledger.ts";
 
 /** UC6 over `deps`, with the modules it uses built the way main.ts builds them (ADR 0028). */
 function syncOnce(deps: Awaited<ReturnType<typeof setup>>["deps"]) {
@@ -43,6 +43,7 @@ async function setup() {
   events.subscribe((event) => published.push(event.type));
   const deps = {
     ledger: sharedLedger,
+    rates: sharedRates,
     cache: await createDuckDbCache(),
     state: createMemoryState({ clock, defaultCurrency: "UAH" }),
     repo: await createGitRepo({

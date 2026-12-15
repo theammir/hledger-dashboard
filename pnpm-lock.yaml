@@ -53,6 +53,12 @@ importers:
       '@duckdb/node-api':
         specifier: 2.0.1-r.1
         version: 2.0.1-r.1
+      '@hledger-dashboard/rates':
+        specifier: workspace:*
+        version: link:../packages/rates
+      '@hledger-dashboard/rates':
+        specifier: workspace:*
+        version: link:../packages/rates
       '@hono/node-server':
         specifier: ^2.1.11
         version: 2.1.11(hono@4.13.23)

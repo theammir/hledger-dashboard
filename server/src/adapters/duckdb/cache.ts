@@ -25,7 +25,8 @@ import type {
   QueryResult,
 } from "../../ports/cache.ts";
 import type { CommodityRow } from "../../ports/ledger.ts";
-import { SCHEMA_SQL, TABLES } from "./schema.ts";
+import type { RatesBasis } from "../../ports/rates.ts";
+import { INTERNAL_TABLES, SCHEMA_SQL, TABLES } from "./schema.ts";
 
 const DEFAULT_TIMEOUT_MS = 5000;
 
@@ -201,7 +202,9 @@ export async function createDuckDbCache(
     },
 
     async replace(snapshot: CacheSnapshot) {
-      for (const table of TABLES) await writer.run(`DELETE FROM staging.${table}`);
+      for (const table of [...TABLES, ...INTERNAL_TABLES]) {
+        await writer.run(`DELETE FROM staging.${table}`);
+      }
       await append("revision", [[snapshot.key.revision, snapshot.ingestedAt, snapshot.key.inputs]]);
       await append(
         "txn",
@@ -261,13 +264,58 @@ export async function createDuckDbCache(
       );
       await append(
         "rate",
-        snapshot.rates.map((r) => [r.date, r.commodity, r.currency, r.rate]),
+        snapshot.rates.rows.map((r) => [r.date, r.commodity, r.currency, r.rate]),
       );
-      await writer.run(
-        `BEGIN TRANSACTION;
-         ${TABLES.map((t) => `DELETE FROM store.${t}; INSERT INTO store.${t} SELECT * FROM staging.${t};`).join("\n")}
-         COMMIT;`,
+      const { keep, basis } = snapshot.rates;
+      if (basis) await append("rate_basis", [[JSON.stringify(basis)]]);
+      // Every table is replaced but `rate`: its rows that are still valid stay where
+      // they are, and only the new ones go in (ADR 0036). Copying them through
+      // staging would re-insert hundreds of thousands of rows under the primary key.
+      // The swap runs on a connection of its own: other calls share `writer`, and
+      // while it awaits they would run inside this open transaction.
+      const swap = await instance.connect();
+      await swap.run("BEGIN TRANSACTION");
+      // Caught: rethrows — rolls the swap back, so readers keep the cache as it was.
+      try {
+        for (const table of [...TABLES, ...INTERNAL_TABLES].filter((t) => t !== "rate")) {
+          await swap.run(`DELETE FROM store.${table}`);
+          await swap.run(`INSERT INTO store.${table} SELECT * FROM staging.${table}`);
+        }
+        if (keep) {
+          await swap.run(
+            `DELETE FROM store.rate WHERE NOT (date < $before::DATE
+               AND list_contains($commodities, commodity) AND list_contains($currencies, currency))`,
+            {
+              before: keep.before,
+              commodities: listValue(keep.commodities),
+              currencies: listValue(keep.currencies),
+            },
+            { before: VARCHAR, commodities: LIST(VARCHAR), currencies: LIST(VARCHAR) },
+          );
+        } else {
+          await swap.run("DELETE FROM store.rate");
+        }
+        await swap.run("INSERT INTO store.rate SELECT * FROM staging.rate");
+        await swap.run("COMMIT");
+      } catch (error) {
+        await swap.run("ROLLBACK");
+        throw error;
+      } finally {
+        swap.closeSync();
+      }
+    },
+
+    async rateBasis() {
+      const reader = await writer.runAndReadAll("SELECT basis FROM store.rate_basis");
+      const text = reader.getRowObjectsJS()[0]?.basis as string | undefined;
+      return text === undefined ? null : (JSON.parse(text) as RatesBasis);
+    },
+
+    async valuedPairs() {
+      const reader = await writer.runAndReadAll(
+        "SELECT DISTINCT commodity, currency FROM store.rate ORDER BY commodity, currency",
       );
+      return reader.getRowObjectsJS() as Array<{ commodity: string; currency: string }>;
     },
 
     async commodities() {

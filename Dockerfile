@@ -35,10 +35,12 @@ COPY flake.nix flake.lock ./
 RUN nix develop --command true
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY server/package.json server/
+COPY packages/rates/package.json packages/rates/
 COPY web/package.json web/
 RUN nix develop --command pnpm install --frozen-lockfile --ignore-scripts
 COPY tsconfig.base.json ./
 COPY server server
+COPY packages packages
 COPY web web
 RUN nix develop --command sh -c '\
       pnpm build \
@@ -75,4 +77,6 @@ LABEL org.opencontainers.image.source=https://github.com/theammir/hledger-dashbo
 # another commit reuses every layer above from the cache.
 ARG GIT_SHA=""
 ENV GIT_SHA=${GIT_SHA}
-CMD ["node", "server/dist/main.js"]
+# `compiled` makes workspace libraries resolve to their built dist/ (ADR 0035): Node
+# does not strip TypeScript types inside node_modules.
+CMD ["node", "--conditions=compiled", "server/dist/main.js"]

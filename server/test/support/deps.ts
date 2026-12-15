@@ -10,7 +10,7 @@ import { createStubPrices } from "../../src/adapters/stub/prices.ts";
 import { createUseCases } from "../../src/app/use-cases.ts";
 import type { Deps } from "../../src/ports/deps.ts";
 import { fixedClock } from "./clock.ts";
-import { sharedLedger } from "./ledger.ts";
+import { sharedLedger, sharedRates } from "./ledger.ts";
 
 /** The account roles in config/accounts.json, as main.ts loads them. */
 export const testAccounts = loadAccountsConfig();
@@ -24,6 +24,7 @@ export async function createTestDeps(): Promise<Deps> {
   const deps: Deps = {
     clock,
     ledger: sharedLedger,
+    rates: sharedRates,
     draw: createEchartsDrawer(),
     docs: createOptionDocs(),
     cache: await createDuckDbCache(),
