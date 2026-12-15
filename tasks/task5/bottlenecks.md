@@ -105,6 +105,14 @@ journal one ingest took 116 s at start-up
   ([database](/perf/results/7ea8fd0-10y-explain.md)). The plans join `posting` to
   `rate` with hash joins over all rows; no index would help an analytical scan of
   this size.
+- **The assistant's checks.** Each proposal runs its widget's query over the
+  journal's last 12 months, once more for a drill-down, and draws it on the server.
+  Built-in widgets aggregate per bucket, so a check draws at most hundreds of
+  points; a widget with one row per posting would draw about 10,000 points a year on
+  the 10y journal. Not measured separately: the queries are the 43 ms above, small
+  next to a model round. Known gap, deferred by the author: the check covers 12
+  months, while the page also offers all time, so a query near the 5 s timeout
+  could pass the check and fail on the page.
 - **Indexes.** There is no explicit index. The primary keys are ART indexes, and the
   one on `rate (date, commodity, currency)` makes the ingest's table swap 10 times
   slower: 1.87 s with the keys, 0.19 s without
