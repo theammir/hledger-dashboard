@@ -62,12 +62,19 @@ Each runs at two journal sizes (test and large), several times, with concurrency
 
 ## Acceptance criteria
 
-- [ ] AC1: `make journal` generates a random large test journal with a number of transactions and commodities over a significant period of time.
-
-- [ ] AC2: Using the test journals, the main user flows are performance-tested with real numbers reported in `bottlenecks.md`. Front-end performance is tested with Lighthouse.
-
-- [ ] AC3: Heaviest SQL queries and the most time consuming processes are audited, suggestions to improve performance are recorded.
-
-- [ ] AC4: An optimized version of the codebase, with slow/inefficient processes refactored into a separate module with public contracts is written, formatted and tested.
-
-- [ ] AC5: The optimized version is deployed on staging via established CI/CD flows and its performace compared with the old version using the same tools and fake data. Improvements are recorded in `bottlenecks.md`.
+- [ ] AC1: `make journal` generates a large journal from a fixed seed (about 50k
+      transactions, about 30 commodities, 10 years); the same seed and price cache
+      give the same journal.
+- [ ] AC2: `make load` and `make profile` run L1–L6 at both journal sizes and record a
+      baseline with p50/p95/p99, spread over repeats, CPU vs waiting and peak RAM,
+      each tagged with the `/version` SHA; `make lighthouse` reports L7. The numbers
+      are in `bottlenecks.md`.
+- [ ] AC3: The heaviest queries have `EXPLAIN ANALYZE` plans, row counts and an index
+      review; the audit names the top 3 bottlenecks, each backed by the measured
+      numbers, with suggested fixes.
+- [ ] AC4: The weakest module, chosen from the audit, is a separate library with a
+      typed public contract; its dependencies (hledger, concurrency) are injected,
+      and it imports no implementation; `pnpm verify` and `pnpm test:all` pass.
+- [ ] AC5: The optimized version reaches staging through the task 4 CI/CD (`/version`
+      shows its merge commit). It is measured with the same tools, journals and
+      scenarios as the baseline, and `bottlenecks.md` compares the two.
