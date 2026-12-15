@@ -1,4 +1,9 @@
 > 🤖 Drafted by AI from [tasks/task5/ai/01-task5-input.md](/tasks/task5/ai/01-task5-input.md) (the assignment) and [tasks/task5/ai/02-scope-answers.md](/tasks/task5/ai/02-scope-answers.md); reviewed by the author.
+>
+> ✍️ The acceptance criteria are written by the author
+> ([`fa9ef7e`](https://github.com/theammir/hledger-dashboard/commit/fa9ef7e)); the AI
+> checked them against the assignment and reworded them so that each can be verified,
+> at the author's request ([tasks/task5/ai/09-author-acceptance-criteria.md](/tasks/task5/ai/09-author-acceptance-criteria.md)).
 
 # Task 5: Specification
 
