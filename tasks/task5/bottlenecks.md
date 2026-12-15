@@ -136,3 +136,41 @@ the rate and snapshot parts of `server/src/adapters/hledger/ledger.ts`. It holds
 bottlenecks 1 and 2: 98% of a write's time and the memory that kills the server.
 Its scope and the DI design of the library are to be agreed with the author before
 any code moves (ADR 0035).
+
+## After the move (AC6)
+
+The rates now come from `packages/rates`
+([ADR 0035](/adr/0035-daily-rates-library-with-hledger-injected.md)), computed only
+from the first changed price, from a prices-only probe, read as CSV, one run per CPU
+([ADR 0036](/adr/0036-rates-from-first-changed-price.md)). Same image settings (2
+CPUs, 4 GB) and the same scenarios, at commit `bc1da0d`. Reports: load
+[test](/perf/results/bc1da0d-test-load.md), [10y](/perf/results/bc1da0d-10y-load.md);
+profile [test](/perf/results/bc1da0d-test-profile.md),
+[10y](/perf/results/bc1da0d-10y-profile.md).
+
+| #   | Scenario (10y)                       | Before                         | After                        |
+| --- | ------------------------------------ | ------------------------------ | ---------------------------- |
+| L6  | Start-up to ready (first ingest)     | 116 s (73–117 s), peak 3.4 GB  | 95 s (95–97 s), peak 1.8 GB  |
+| L5  | Save a journal file                  | killed at 4 GB; 351 s at 7 GB  | 61 s (53–68 s), peak 3.4 GB  |
+| L6  | Sync now after a push                | killed at 4 GB; 418 s at 7 GB  | 72 s (64–106 s), peak 3.5 GB |
+|     | Daily-rate stage of a save (log)     | 94 s at start-up, every ingest | 0.16 s (no hledger run)      |
+|     | `parseHledgerJson`, start-up profile | 8.4 s                          | 1.8 s                        |
+| L1  | Open the dashboard, 1 user (p50)     | 110 ms                         | 122 ms                       |
+| L3  | Unfold Exchange rates, 1 user (p50)  | 250 ms                         | 266 ms                       |
+
+On the test journal a save takes 0.8 s instead of 1.8 s, and a sync 1.0 s instead
+of 2.0 s. Start-up there is slower, 2.1 s instead of 1.5 s: three currencies now
+share two CPUs instead of running at once.
+
+What this leaves:
+
+- **A save is now the cost of reading the journal.** The saves and syncs above
+  changed no price, so no rate was computed. Their minute goes to `hledger print -O
+  json` (37 s p50) and the other reads of the journal, all CPU-bound on 2 CPUs.
+- **Memory of a save is still close to the limit.** 3.4 GB of 4 GB, from the same
+  `print` JSON (135 MB) parsed into transactions. It no longer crashes, but there is
+  little room for a parallel request.
+- **A changed old price still costs a full computation** from its day on. Start-up
+  is the upper bound of that case: 67 s of rate runs on 2 CPUs (server log).
+- Bottleneck 3 (large widget results) is unchanged, as planned: it is outside the
+  module.
