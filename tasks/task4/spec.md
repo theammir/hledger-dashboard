@@ -1,4 +1,9 @@
-> 🤖 Written by AI from the author's explicit and implicit acceptance criteria: [tasks/task4/ai/01-task4-input.md](/tasks/task4/ai/01-task4-input.md) (the assignment), [tasks/task4/ai/03-scope-answers.md](/tasks/task4/ai/03-scope-answers.md), [tasks/task4/ai/04-blue-green-and-vps.md](/tasks/task4/ai/04-blue-green-and-vps.md), [tasks/task4/ai/05-deploy-webhook.md](/tasks/task4/ai/05-deploy-webhook.md) and [tasks/task4/ai/10-staging-host.md](/tasks/task4/ai/10-staging-host.md); reviewed by the author.
+> 🤖 Drafted by AI from the author's input: [tasks/task4/ai/01-task4-input.md](/tasks/task4/ai/01-task4-input.md) (the assignment), [tasks/task4/ai/03-scope-answers.md](/tasks/task4/ai/03-scope-answers.md), [tasks/task4/ai/04-blue-green-and-vps.md](/tasks/task4/ai/04-blue-green-and-vps.md), [tasks/task4/ai/05-deploy-webhook.md](/tasks/task4/ai/05-deploy-webhook.md) and [tasks/task4/ai/10-staging-host.md](/tasks/task4/ai/10-staging-host.md); reviewed by the author.
+>
+> ✍️ The acceptance criteria are written by the author
+> ([`a9bea5f`](https://github.com/theammir/hledger-dashboard/commit/a9bea5f)); the AI
+> checked them against the assignment and reworded them so that each can be verified,
+> at the author's request ([tasks/task4/ai/13-author-acceptance-criteria.md](/tasks/task4/ai/13-author-acceptance-criteria.md)).
 
 # Task 4: Specification
 
@@ -64,24 +69,18 @@ reads it.
 
 ## Acceptance criteria
 
-From the assignment, plus the reachability and operational state of staging
-(AC4), which the author added.
-
-- [ ] AC1: CI checks style, lint, build, tests and conventional commits; a PR into
-      `master` cannot be merged until every check is green, for the author too.
-- [ ] AC2: The audit shows CI failing on purpose-made violations (C1–C3), with links
-      to the real runs.
-- [ ] AC3: A commit to `master` deploys to staging without a person (D1), with a link
-      to the real run; `/version` on staging returns that commit's SHA.
-- [ ] AC4: Staging is reachable from the internet at `https://hledger.ammir.dev`
-      (amended by the author from `http://<vps>:18787`; see
-      [tasks/task4/ai/10-staging-host.md](/tasks/task4/ai/10-staging-host.md)) and
-      operational: `/api/ready` answers 200, the dashboard shows the test journal,
-      and an edit made on staging is still there after the next deploy.
-- [ ] AC5: CI has no access to the staging database and no SSH to the VPS: its only
-      way in is the signed deploy webhook.
-- [ ] AC6: Structure migrations, seed, data updates and indexes run as separate
-      steps on container start; data updates and indexes do not hold readiness (M1).
-- [ ] AC7: ADRs 0032–0034 are implemented and handed off to the author for testing,
-      review and verification; `pnpm verify`, `pnpm test:all` and CI on the task 4
-      PR pass.
+- [ ] AC1: CI: GitHub Actions checks style, lint, build, tests and conventional
+      commits, and all checks pass on the task PR. A PR into `master` cannot be
+      merged until every check is green, for the author too. A PR broken on purpose
+      shows each check failing (C1–C3).
+- [ ] AC2: CD: a merge into `master` is built and deployed to staging without a
+      person (D1). The image deployed is the one CI tested on `master`, not a second
+      build. `/version` on staging returns the merge commit's SHA.
+- [ ] AC3: Staging env: set up and reachable at `https://hledger.ammir.dev`;
+      `/api/ready` answers 200. Migrations run on container start, from the image,
+      in separate steps: structure and seed before the server listens, data updates
+      and indexes after (M1). Data is not reseeded, reset or lost: an edit made on
+      staging is still there after the next deploy.
+- [ ] AC4: Staging env: upgraded by push: CI pushes the image to GHCR and calls the
+      signed deploy webhook. CI has no SSH to the VPS and no access to the staging
+      database; the webhook is its only way in.

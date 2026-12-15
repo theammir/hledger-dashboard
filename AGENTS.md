@@ -54,6 +54,10 @@ AI's. Keep that boundary visible:
   `tasks/taskN/ai/` before the spec is written and linked from the spec header. The
   author reviews the spec; their corrections go into the feedback trail, not silently
   into the spec.
+- Acceptance criteria in `spec.md` come from the author. The agent may check them
+  (against the assignment, and whether each one can be verified), suggest changes for
+  the author to accept or reject, and format them. It does not write new criteria or
+  change what an existing one means on its own.
 - Files written by hand start with `> ✍️ Written by the author.`; AI-drafted
   documents start with `> 🤖 Drafted by AI from <root-relative link to input>; reviewed by the author.`
 - Never paraphrase or "clean up" prompts in `tasks/taskN/ai/`. They are kept verbatim,

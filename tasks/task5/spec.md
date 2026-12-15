@@ -1,4 +1,9 @@
 > 🤖 Drafted by AI from [tasks/task5/ai/01-task5-input.md](/tasks/task5/ai/01-task5-input.md) (the assignment) and [tasks/task5/ai/02-scope-answers.md](/tasks/task5/ai/02-scope-answers.md); reviewed by the author.
+>
+> ✍️ The acceptance criteria are written by the author
+> ([`fa9ef7e`](https://github.com/theammir/hledger-dashboard/commit/fa9ef7e)); the AI
+> checked them against the assignment and reworded them so that each can be verified,
+> at the author's request ([tasks/task5/ai/09-author-acceptance-criteria.md](/tasks/task5/ai/09-author-acceptance-criteria.md)).
 
 # Task 5: Specification
 
@@ -62,15 +67,19 @@ Each runs at two journal sizes (test and large), several times, with concurrency
 
 ## Acceptance criteria
 
-- [ ] AC1: `make journal` produces the same large journal on every run from the same
-      seed and price cache; prices are fetched only when missing from the cache.
-- [ ] AC2: `make load` and `make profile` run L1–L6 against the image and write
-      p50/p95/p99, spread over repeats, CPU vs waiting and peak RAM, with the
-      `/version` SHA; nothing in CI calls them.
-- [ ] AC3: The slowest queries have `EXPLAIN ANALYZE` plans, row counts and an index
-      review; `make lighthouse` reports L7.
-- [ ] AC4: An audit names the top 3 bottlenecks, each backed by the numbers above.
-- [ ] AC5: The weakest module is a separate library with a typed public contract and
-      its dependencies injected; it does not import their implementations (ADR 0035).
-- [ ] AC6: Measurements after the move are compared with the baseline; `pnpm verify`,
-      `pnpm test:all` and CI pass.
+- [ ] AC1: `make journal` generates a large journal from a fixed seed (about 50k
+      transactions, about 30 commodities, 10 years); the same seed and price cache
+      give the same journal.
+- [ ] AC2: `make load` and `make profile` run L1–L6 at both journal sizes and record a
+      baseline with p50/p95/p99, spread over repeats, CPU vs waiting and peak RAM,
+      each tagged with the `/version` SHA; `make lighthouse` reports L7. The numbers
+      are in `bottlenecks.md`.
+- [ ] AC3: The heaviest queries have `EXPLAIN ANALYZE` plans, row counts and an index
+      review; the audit names the top 3 bottlenecks, each backed by the measured
+      numbers, with suggested fixes.
+- [ ] AC4: The weakest module, chosen from the audit, is a separate library with a
+      typed public contract; its dependencies (hledger, concurrency) are injected,
+      and it imports no implementation; `pnpm verify` and `pnpm test:all` pass.
+- [ ] AC5: The optimized version reaches staging through the task 4 CI/CD (`/version`
+      shows its merge commit). It is measured with the same tools, journals and
+      scenarios as the baseline, and `bottlenecks.md` compares the two.
