@@ -64,10 +64,18 @@ reads it.
 
 ## Acceptance criteria
 
-- [ ] AC1: CI: Github Actions workflows to lint and test exist and are passing for the task PR.
-
-- [ ] AC2: CD: PRs merged into `master` are built and deployed on staging with as little overhead of additional workflow steps as possible.
-
-- [ ] AC3: Staging env: is set up, healthy and reachable from `https://hledger.ammir.dev`, migrations are applied during deployment, the data is not reseeded, reset or lost.
-
-- [ ] AC4: Staging env: is upgraded via push-based model (webhook) and a GHCR container. with no access from CD flows to the staging VPS.
+- [ ] AC1: CI: GitHub Actions checks style, lint, build, tests and conventional
+      commits, and all checks pass on the task PR. A PR into `master` cannot be
+      merged until every check is green, for the author too. A PR broken on purpose
+      shows each check failing (C1–C3).
+- [ ] AC2: CD: a merge into `master` is built and deployed to staging without a
+      person (D1). The image deployed is the one CI tested on `master`, not a second
+      build. `/version` on staging returns the merge commit's SHA.
+- [ ] AC3: Staging env: set up and reachable at `https://hledger.ammir.dev`;
+      `/api/ready` answers 200. Migrations run on container start, from the image,
+      in separate steps: structure and seed before the server listens, data updates
+      and indexes after (M1). Data is not reseeded, reset or lost: an edit made on
+      staging is still there after the next deploy.
+- [ ] AC4: Staging env: upgraded by push: CI pushes the image to GHCR and calls the
+      signed deploy webhook. CI has no SSH to the VPS and no access to the staging
+      database; the webhook is its only way in.
