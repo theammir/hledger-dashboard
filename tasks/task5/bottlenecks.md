@@ -152,7 +152,7 @@ bottlenecks 1 and 2: 98% of a write's time and the memory that kills the server.
 Its scope and the DI design of the library are to be agreed with the author before
 any code moves (ADR 0035).
 
-## After the move (AC6)
+## After the move (AC5)
 
 The rates now come from `packages/rates`
 ([ADR 0035](/adr/0035-daily-rates-library-with-hledger-injected.md)), computed only
