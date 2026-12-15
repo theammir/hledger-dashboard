@@ -111,7 +111,7 @@ json на csv, полегшивши серверу парсинг і конве�
 | `pnpm test:all` на `bc1da0d`                                        | exit 0: образ зібрано з `packages/rates` (`--conditions=compiled`), інтеграційні 3/3, E2E 6/6 у Chromium проти контейнера                                                                                                                                                 |
 | Інкремент дорівнює повному перерахунку                              | тест проти справжнього hledger, 10 кроків змін журналу ([rates.test.ts:133](/packages/rates/test/rates.test.ts?plain=1#L133)); навмисно зламаний день перерахунку тест ловить; те саме для інжесту сервера ([ingest.test.ts:79](/server/test/ingest.test.ts?plain=1#L79)) |
 | CSV замість JSON без втрати точності                                | 110 400 значень UAH на 10y: з 10 знаками точно дорівнюють старим JSON-числам ([0036:78](/adr/0036-rates-from-first-changed-price.md?plain=1#L78))                                                                                                                         |
-| CI на PR [#8](https://github.com/theammir/hledger-dashboard/pull/8) | CI_RESULT                                                                                                                                                                                                                                                                 |
+| CI на PR [#8](https://github.com/theammir/hledger-dashboard/pull/8) | прогін [49449663922](https://github.com/theammir/hledger-dashboard/actions/runs/49449663922) на `7736e6d`: `check`, `test`, `test-all`, `commits` — зелені                                                                                                                |
 
 <!--  -->
 
