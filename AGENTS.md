@@ -20,6 +20,9 @@ AGENTS.md               this file
 server/                 backend: Node + Hono (src/, test/)
 web/                    frontend: Svelte SPA built with Vite
 tests/                  integration (node:test) and E2E (Playwright) suites, run against a started server (ADR 0030)
+packages/rates/         library: daily exchange rates through an injected hledger runner (ADR 0035, 0036)
+perf/                   measurement scripts (load, profile, query plans, Lighthouse); results in perf/results/
+Makefile                entry point for the measurements; never run in CI or the hooks
 Dockerfile              the whole app in one image; `pnpm test:all` tests it
 adr/NNNN-<slug>.md      architecture decisions, numbered across the whole project (MADR)
 standards/              spec format, ADR rules + template, Definition of Done, list of checks
