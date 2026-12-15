@@ -55,8 +55,6 @@
 
 ## Ключове рішення — які альтернативи зважив і чому обрав цю (ADR):
 
-<!-- This section is filled in by Claude -->
-
 Відмовився від blue-green: source of truth для даних, окрім локальних
 налаштувань користувача і стану системи, знаходиться у текстових файлах, які
 процесяться заново після кожної зміни у duckdb. Цей формат був спеціально
@@ -66,6 +64,8 @@
 
 Залежності у `Dockerfile` беруться з `flake.lock` і CI відбувається у `nix develop` шеллі -- ніколи так не пробував робити, але таким чином джерело
 залежностей збігається з локальним дев-середовищем.
+
+<!-- References are filled in by Claude -->
 
 - Мої рішення: blue-green поза скоупом [03-scope-answers.md:10](/tasks/task4/ai/03-scope-answers.md?plain=1#L10),
   [04-blue-green-and-vps.md:10](/tasks/task4/ai/04-blue-green-and-vps.md?plain=1#L10); одне середовище для дев, CI і
