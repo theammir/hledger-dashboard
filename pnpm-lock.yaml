@@ -24,6 +24,12 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
+  packages/rates:
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+
   perf:
     devDependencies:
       '@duckdb/node-api':
