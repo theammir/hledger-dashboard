@@ -94,3 +94,33 @@ Edits: ACs first (keeping your labels and meaning), then the header.
 - 🔧 `bash` — Check DEFENSE header markers
 - 🔧 `edit` `tasks/task4/DEFENSE.md` — Renumber AC references
 - 🔧 `bash` — Commit DEFENSE, export and review trace
+- 🔧 `bg` — Wait review
+
+All the findings are already public in the repo or were kept in earlier traces, so I'm not redacting anything. Next I'll check the end of the trace and add the README row.
+
+- 🔧 `bash` — Check trace end
+- 🔧 `bash` — Index trace, commit trace and header
+
+I rewrote the four criteria, revised the spec header, renumbered the references in task 4's `DEFENSE.md` and saved the trace. Each change is its own commit. Biome passed on every commit; I didn't run the full `pnpm verify`, since only Markdown changed. Nothing is pushed yet.
+
+| Commit | Change |
+|---|---|
+| `3bf583a` | **Criteria:** your four, with your labels (CI, CD, Staging env), reworded so each one can be checked. |
+| `c4a6282` | **`DEFENSE.md`:** the broken PR #6 is now AC1, "CI без доступу до БД і SSH" is AC4, and the deploy after merging PR #4 is AC2–AC4. Nothing else in your text changed. |
+| `c537ea6` | **Trace:** `tasks/task4/ai/13-author-acceptance-criteria.md` (session turns 133–134), plus a row in task 4's `ai/README.md`. |
+| `e806055` | **Spec header:** "Drafted by AI from the author's input". A ✍️ line says the criteria are yours, linking to `a9bea5f` and the trace. |
+
+The rule itself is in `a6ef41d` (`AGENTS.md` and `spec-format.md`).
+
+**What each criterion now checks:**
+- **AC1:** all five CI checks pass on the task PR, merging is blocked until they're green (for the author too), and the broken PR shows them failing (C1–C3).
+- **AC2:** a merge is deployed without a person (D1), and `/version` returns its SHA. Your "as little overhead as possible" became "the deployed image is the one CI tested, not a second build". That's my reading, based on the double-build discussion (`tasks/task4/ai/07-double-build.md`); check that it's what you meant.
+- **AC3:** staging answers `/api/ready` with 200, migrations run in separate steps on container start (M1), and an edit made on staging survives the next deploy.
+- **AC4:** the deploy is pushed: an image in GHCR and a signed webhook, with no SSH from CI and no access to the database.
+
+**Decisions to check:**
+- **Blue-green:** I didn't add a criterion for it. The spec's Scope already leaves it out, citing ADR 0034.
+- **Trace review:** the leak review flagged only things already public (session id, commit hashes, the ADR numbers, VPS and GHCR mentions), so I redacted nothing.
+- **Trace numbering:** the trace's turns are given as session turns, because they happened after task 4 was submitted.
+
+**Before pushing:** the trace is missing this final reply, because the session file only saves a turn after it ends. I'll re-export turn 134 in the next turn, then push.
