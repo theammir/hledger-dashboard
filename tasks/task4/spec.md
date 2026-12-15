@@ -64,24 +64,10 @@ reads it.
 
 ## Acceptance criteria
 
-From the assignment, plus the reachability and operational state of staging
-(AC4), which the author added.
+- [ ] AC1: CI: Github Actions workflows to lint and test exist and are passing for the task PR.
 
-- [ ] AC1: CI checks style, lint, build, tests and conventional commits; a PR into
-      `master` cannot be merged until every check is green, for the author too.
-- [ ] AC2: The audit shows CI failing on purpose-made violations (C1–C3), with links
-      to the real runs.
-- [ ] AC3: A commit to `master` deploys to staging without a person (D1), with a link
-      to the real run; `/version` on staging returns that commit's SHA.
-- [ ] AC4: Staging is reachable from the internet at `https://hledger.ammir.dev`
-      (amended by the author from `http://<vps>:18787`; see
-      [tasks/task4/ai/10-staging-host.md](/tasks/task4/ai/10-staging-host.md)) and
-      operational: `/api/ready` answers 200, the dashboard shows the test journal,
-      and an edit made on staging is still there after the next deploy.
-- [ ] AC5: CI has no access to the staging database and no SSH to the VPS: its only
-      way in is the signed deploy webhook.
-- [ ] AC6: Structure migrations, seed, data updates and indexes run as separate
-      steps on container start; data updates and indexes do not hold readiness (M1).
-- [ ] AC7: ADRs 0032–0034 are implemented and handed off to the author for testing,
-      review and verification; `pnpm verify`, `pnpm test:all` and CI on the task 4
-      PR pass.
+- [ ] AC2: CD: PRs merged into `master` are built and deployed on staging with as little overhead of additional workflow steps as possible.
+
+- [ ] AC3: Staging env: is set up, healthy and reachable from `https://hledger.ammir.dev`, migrations are applied during deployment, the data is not reseeded, reset or lost.
+
+- [ ] AC4: Staging env: is upgraded via push-based model (webhook) and a GHCR container. with no access from CD flows to the staging VPS.
