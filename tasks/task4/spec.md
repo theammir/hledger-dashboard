@@ -1,4 +1,9 @@
-> 🤖 Written by AI from the author's explicit and implicit acceptance criteria: [tasks/task4/ai/01-task4-input.md](/tasks/task4/ai/01-task4-input.md) (the assignment), [tasks/task4/ai/03-scope-answers.md](/tasks/task4/ai/03-scope-answers.md), [tasks/task4/ai/04-blue-green-and-vps.md](/tasks/task4/ai/04-blue-green-and-vps.md), [tasks/task4/ai/05-deploy-webhook.md](/tasks/task4/ai/05-deploy-webhook.md) and [tasks/task4/ai/10-staging-host.md](/tasks/task4/ai/10-staging-host.md); reviewed by the author.
+> 🤖 Drafted by AI from the author's input: [tasks/task4/ai/01-task4-input.md](/tasks/task4/ai/01-task4-input.md) (the assignment), [tasks/task4/ai/03-scope-answers.md](/tasks/task4/ai/03-scope-answers.md), [tasks/task4/ai/04-blue-green-and-vps.md](/tasks/task4/ai/04-blue-green-and-vps.md), [tasks/task4/ai/05-deploy-webhook.md](/tasks/task4/ai/05-deploy-webhook.md) and [tasks/task4/ai/10-staging-host.md](/tasks/task4/ai/10-staging-host.md); reviewed by the author.
+>
+> ✍️ The acceptance criteria are written by the author
+> ([`a9bea5f`](https://github.com/theammir/hledger-dashboard/commit/a9bea5f)); the AI
+> checked them against the assignment and reworded them so that each can be verified,
+> at the author's request ([tasks/task4/ai/13-author-acceptance-criteria.md](/tasks/task4/ai/13-author-acceptance-criteria.md)).
 
 # Task 4: Specification
 
